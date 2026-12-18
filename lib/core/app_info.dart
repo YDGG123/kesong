@@ -1,6 +1,6 @@
 /// 应用版本信息的兜底值。
-const String kAppVersion = '1.0.0';
-const int kAppBuild = 2;
+const String kAppVersion = '1.0.1';
+const int kAppBuild = 3;
 
 /// 传入的版本号与构建号，用于更新比较与设置页展示。
 class AppVersion {

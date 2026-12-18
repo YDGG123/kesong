@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
+import '../../../core/haptics.dart';
 import '../engine/playback_clock.dart';
 import '../models/lyric.dart';
 
@@ -14,6 +15,7 @@ class LyricStage extends StatefulWidget {
     required this.clock,
     required this.offset,
     required this.onSeek,
+    required this.onShowCover,
     this.reduceMotion = false,
     this.fontScale = 1.0,
   });
@@ -22,6 +24,9 @@ class LyricStage extends StatefulWidget {
   final PlaybackClock clock;
   final double offset;
   final ValueChanged<double> onSeek;
+
+  /// 未滑动时轻点歌词：返回封面。
+  final VoidCallback onShowCover;
   final bool reduceMotion;
 
   /// 用户在设置里选择的歌词字号倍率（叠加系统字体缩放）。
@@ -35,7 +40,9 @@ class _LyricStageState extends State<LyricStage> {
   final Stopwatch _stopwatch = Stopwatch()..start();
   final ValueNotifier<double> _scroll = ValueNotifier<double>(0);
   final ValueNotifier<int> _active = ValueNotifier<int>(-1);
-  final ValueNotifier<int> _dragIndex = ValueNotifier<int>(-1);
+
+  /// 预览选中行（-1 表示不在预览态）。
+  final ValueNotifier<int> _previewIndex = ValueNotifier<int>(-1);
 
   _LyricLayout? _layout;
   Object? _layoutDoc;
@@ -66,7 +73,7 @@ class _LyricStageState extends State<LyricStage> {
     }
     if (oldWidget.lyric != widget.lyric) {
       _pendingJump = true;
-      _dragIndex.value = -1;
+      _previewIndex.value = -1;
       _dragging = false;
     } else if (oldWidget.offset != widget.offset) {
       _lastMicros = _stopwatch.elapsedMicroseconds;
@@ -79,13 +86,13 @@ class _LyricStageState extends State<LyricStage> {
     widget.clock.removeListener(_onClock);
     _scroll.dispose();
     _active.dispose();
-    _dragIndex.dispose();
+    _previewIndex.dispose();
     super.dispose();
   }
 
   void _onClock() {
     final layout = _layout;
-    if (layout == null || _dragging || layout.lines.isEmpty) return;
+    if (layout == null || layout.lines.isEmpty) return;
     final active = widget.lyric.activeIndexAt(
       widget.clock.position,
       offset: widget.offset,
@@ -93,6 +100,8 @@ class _LyricStageState extends State<LyricStage> {
     if (active != _active.value) {
       _active.value = active;
     }
+    // 拖动或预览态不自动跟随。
+    if (_dragging || _previewIndex.value >= 0) return;
     final target = layout.targetFor(active);
     final now = _stopwatch.elapsedMicroseconds;
     final dt = ((now - _lastMicros).clamp(0, 120000)) / 1000000.0;
@@ -180,24 +189,36 @@ class _LyricStageState extends State<LyricStage> {
     return bestIndex;
   }
 
-  void _handleTapUp(TapUpDetails details) {
+  /// 轻点歌词：返回封面或退出预览。
+  void _handleTap() {
+    if (_previewIndex.value >= 0) {
+      _exitPreview();
+      return;
+    }
+    widget.onShowCover();
+  }
+
+  /// 退出预览态。
+  void _exitPreview() {
+    _previewIndex.value = -1;
+    _dragging = false;
+    _pendingJump = true;
+    _lastMicros = _stopwatch.elapsedMicroseconds;
+    setState(() {});
+  }
+
+  /// 点箭头跳到选中句。
+  void _handleJump() {
     final layout = _layout;
-    if (layout == null || layout.lines.isEmpty) return;
-    final contentY = details.localPosition.dy + _scroll.value;
-    for (final line in layout.lines) {
-      if (contentY >= line.top - 10 && contentY <= line.bottom + 10) {
-        widget.onSeek(line.time);
-        return;
-      }
-    }
-    // 行与行之间有空隙：点在空隙里时落到最近的一行，避免「点了没反应」。
-    final nearest = _nearestLine(contentY);
-    if (nearest < 0 || nearest >= layout.lines.length) return;
-    final line = layout.lines[nearest];
-    final distance = (line.top + line.height / 2 - contentY).abs();
-    if (distance <= line.height + 16) {
-      widget.onSeek(line.time);
-    }
+    final index = _previewIndex.value;
+    if (layout == null || index < 0 || index >= layout.lines.length) return;
+    final time = layout.lines[index].time;
+    _previewIndex.value = -1;
+    _dragging = false;
+    _pendingJump = true;
+    _lastMicros = _stopwatch.elapsedMicroseconds;
+    setState(() {});
+    widget.onSeek(time);
   }
 
   void _handleDragStart(DragStartDetails details) {
@@ -206,7 +227,10 @@ class _LyricStageState extends State<LyricStage> {
     setState(() {
       _dragging = true;
     });
-    _dragIndex.value = _active.value >= 0 ? _active.value : 0;
+    final current = _active.value >= 0
+        ? _active.value
+        : _nearestLine(_scroll.value + layout.anchorY);
+    _previewIndex.value = current < 0 ? 0 : current;
     _lastMicros = _stopwatch.elapsedMicroseconds;
   }
 
@@ -220,21 +244,23 @@ class _LyricStageState extends State<LyricStage> {
     _scroll.value = nextScroll.toDouble();
     final contentY = _scroll.value + layout.anchorY;
     final index = _nearestLine(contentY);
-    if (index >= 0) _dragIndex.value = index;
+    if (index >= 0) _previewIndex.value = index;
   }
 
   void _handleDragEnd([DragEndDetails? details]) {
     final layout = _layout;
     if (layout == null || !_dragging) return;
-    final index = _dragIndex.value;
     setState(() {
       _dragging = false;
     });
-    _dragIndex.value = -1;
+    final index = _previewIndex.value;
     _lastMicros = _stopwatch.elapsedMicroseconds;
-    if (index >= 0 && index < layout.lines.length) {
-      widget.onSeek(layout.lines[index].time);
+    if (index < 0 || index >= layout.lines.length) {
+      _previewIndex.value = -1;
+      return;
     }
+    // 松手只吸附到选中行，点箭头才跳转。
+    _scroll.value = layout.targetFor(index);
   }
 
   @override
@@ -261,20 +287,20 @@ class _LyricStageState extends State<LyricStage> {
           offset: widget.offset,
           scroll: _scroll,
           active: _active,
-          dragIndex: _dragIndex,
+          previewIndex: _previewIndex,
           colors: MoeColors.of(context),
           scaleActive: !widget.reduceMotion,
           repaint: Listenable.merge(<Listenable>[
             widget.clock,
             _scroll,
             _active,
-            _dragIndex,
+            _previewIndex,
           ]),
         );
 
         final stage = GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapUp: _handleTapUp,
+          onTap: _handleTap,
           onVerticalDragStart: _handleDragStart,
           onVerticalDragUpdate: _handleDragUpdate,
           onVerticalDragEnd: _handleDragEnd,
@@ -297,46 +323,38 @@ class _LyricStageState extends State<LyricStage> {
                 ).createShader(rect),
                 child: CustomPaint(painter: painter, size: Size(width, height)),
               ),
+              // 预览态底部浮出跳转箭头按钮。
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: 6,
-                child: IgnorePointer(
+                bottom: 2,
+                child: Center(
                   child: ValueListenableBuilder<int>(
-                    valueListenable: _dragIndex,
-                    builder: (context, index, child) {
-                      if (!_dragging ||
-                          index < 0 ||
-                          index >= layout.lines.length) {
-                        return const SizedBox.shrink();
-                      }
-                      final line = layout.lines[index];
-                      final colors = MoeColors.of(context);
-                      final theme = Theme.of(context);
-                      return Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.accentInk,
-                            borderRadius: BorderRadius.circular(MoeRadius.pill),
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: colors.shadowCard,
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            '松手跳到 ${_formatTime(line.time)}',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onAccent,
-                            ),
+                    valueListenable: _previewIndex,
+                    builder: (context, index, _) {
+                      final visible = index >= 0 && index < layout.lines.length;
+                      return AnimatedSwitcher(
+                        duration: widget.reduceMotion
+                            ? MoeMotion.instant
+                            : MoeMotion.normal,
+                        switchInCurve: MoeMotion.emphasized,
+                        switchOutCurve: MoeMotion.exit,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: animation,
+                            child: child,
                           ),
                         ),
+                        child: visible
+                            ? _LyricJumpArrow(
+                                key: const ValueKey<String>('lyric-jump-arrow'),
+                                time: layout.lines[index].time,
+                                onTap: _handleJump,
+                              )
+                            : const SizedBox.shrink(
+                                key: ValueKey<String>('lyric-jump-arrow-off'),
+                              ),
                       );
                     },
                   ),
@@ -358,7 +376,7 @@ class _LyricStageState extends State<LyricStage> {
               container: true,
               liveRegion: true,
               label: line.isEmpty ? '歌词' : '当前歌词：$line',
-              hint: '点按歌词跳转，上下拖动预览，左右滑动切换歌曲',
+              hint: '上下拖动预览歌词，点箭头跳转，轻点返回封面，左右滑动切换歌曲',
               child: child,
             );
           },
@@ -373,6 +391,99 @@ String _formatTime(double seconds) {
   final min = total ~/ 60;
   final sec = (total % 60).toString().padLeft(2, '0');
   return '$min:$sec';
+}
+
+const double _kJumpArrowHeight = MoeTouch.minTarget;
+
+/// 预览态的跳转箭头按钮。
+class _LyricJumpArrow extends StatefulWidget {
+  const _LyricJumpArrow({super.key, required this.time, required this.onTap});
+
+  final double time;
+  final VoidCallback onTap;
+
+  @override
+  State<_LyricJumpArrow> createState() => _LyricJumpArrowState();
+}
+
+class _LyricJumpArrowState extends State<_LyricJumpArrow> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  void _handleTap() {
+    MoeHaptics.tap();
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    final theme = Theme.of(context);
+    final label = '跳到 ${_formatTime(widget.time)}';
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: _handleTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.94 : 1.0,
+          duration: MoeMotion.fast,
+          curve: MoeMotion.emphasized,
+          child: Container(
+            height: _kJumpArrowHeight,
+            constraints: const BoxConstraints(minWidth: MoeTouch.minTarget),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: BoxDecoration(
+              color: colors.accentInk,
+              borderRadius: BorderRadius.circular(MoeRadius.pill),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: colors.shadowCard,
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+                if (colors.isJelly)
+                  BoxShadow(
+                    color: colors.accent.withValues(alpha: 0.30),
+                    blurRadius: 18,
+                    offset: const Offset(0, 4),
+                  ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onAccent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: colors.onAccent,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LyricLayout {
@@ -441,7 +552,7 @@ class _LyricLayout {
           _MeasuredToken.measure(token, normalStyle, accentStyle, textScaler),
         );
       }
-      final rows = _wrap(measured, contentWidth, rowHeight);
+      final rows = _wrap(measured, contentWidth, width, rowHeight);
       final lineHeight = math.max(1, rows.length) * rowHeight;
       final lineBox = _LyricLineBox(
         index: i,
@@ -526,6 +637,7 @@ class _LyricLayout {
   static List<_LyricRowBox> _wrap(
     List<_MeasuredToken> tokens,
     double maxWidth,
+    double canvasWidth,
     double rowHeight,
   ) {
     final rows = <List<_MeasuredToken>>[];
@@ -550,7 +662,7 @@ class _LyricLayout {
         0,
         (sum, token) => sum + token.width,
       );
-      var x = (maxWidth - rowWidth) / 2;
+      var x = lyricRowStartX(canvasWidth: canvasWidth, rowWidth: rowWidth);
       final placed = <_PlacedToken>[];
       for (final token in rowTokens) {
         placed.add(_PlacedToken(token: token, x: x));
@@ -562,6 +674,11 @@ class _LyricLayout {
     }
     return boxes;
   }
+}
+
+/// 一行歌词的横向起点。
+double lyricRowStartX({required double canvasWidth, required double rowWidth}) {
+  return math.max(0.0, (canvasWidth - rowWidth) / 2);
 }
 
 class _TokenSpec {
@@ -664,7 +781,7 @@ class _LyricPainter extends CustomPainter {
     required this.offset,
     required this.scroll,
     required this.active,
-    required this.dragIndex,
+    required this.previewIndex,
     required this.colors,
     required this.scaleActive,
     required super.repaint,
@@ -675,15 +792,15 @@ class _LyricPainter extends CustomPainter {
   final double offset;
   final ValueNotifier<double> scroll;
   final ValueNotifier<int> active;
-  final ValueNotifier<int> dragIndex;
+  final ValueNotifier<int> previewIndex;
   final MoeColors colors;
   final bool scaleActive;
 
   @override
   void paint(Canvas canvas, Size size) {
     final scrollY = scroll.value;
-    final activeIndex = dragIndex.value >= 0 ? dragIndex.value : active.value;
-    final preview = dragIndex.value >= 0;
+    final preview = previewIndex.value >= 0;
+    final activeIndex = preview ? previewIndex.value : active.value;
     final cursor = clock.position + offset;
     final width = size.width;
     final height = size.height;

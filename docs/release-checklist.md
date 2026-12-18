@@ -5,7 +5,7 @@
 ## 1. 版本与门禁
 
 - [x] 开源许可已定为 GPL-3.0，仓库根目录已放 `LICENSE` 并在 README 说明。
-- [x] 确定版本号并同步修改 `pubspec.yaml` 的 `version`（当前 `1.0.0+2`，Android versionCode / iOS build number 跟随后缀 `+N`）。
+- [x] 确定版本号并同步修改 `pubspec.yaml` 的 `version`（当前 `1.0.1+3`，Android versionCode / iOS build number 跟随后缀 `+N`）。
 - [x] `./scripts/check.sh` 全绿（format、analyze 0 问题、全部测试通过）。
 - [ ] `flutter build ios --simulator --debug` 与 `flutter build apk --debug` 均通过。
 - [ ] README / `docs/roadmap.md` / `docs/architecture.md` / `docs/performance.md` 已更新到本次版本。

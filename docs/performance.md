@@ -11,7 +11,7 @@
 | Android 调试包冷启动 | API 35 无头模拟器 `moe35`（720×1600@320，4 核 / 4 GB，软件 GPU） | `TotalTime 7054 ms`（重启模拟器后复测；另一次 7252 ms） | debug JIT + 软件渲染，不能代表真机 |
 | Android 调试包运行内存 | 同上，首屏静止 6 秒后 | `TOTAL PSS 333866 KB`（约 326 MB） | debug 包含 JIT、调试服务与未裁剪资源，不代表 release |
 | Android 发布包冷启动 | 同上，无 Vulkan | 未取得有效数据 | 见下方「已知限制」 |
-| 单测 / 静态检查 | 本机 | 390 个测试全绿，`analyze` 0 问题，`format` 干净 | `./scripts/check.sh`（M14.1 双源更新后复测） |
+| 单测 / 静态检查 | 本机 | 392 个测试全绿，`analyze` 0 问题，`format` 干净 | `./scripts/check.sh`（M14.1 双源更新后复测） |
 
 ## 已落实的性能设计
 

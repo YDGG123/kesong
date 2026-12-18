@@ -329,3 +329,18 @@
 - 清单生成脚本：新增 `scripts/gen_update_json.py`，传入 `--version/--build/--tag/--notes` 与三个安装包，自动算 `size` / `sha256`、填 Gitee 主地址与 GitHub 镜像，并用 `--previous` 把上一版收进 `history`。
 - 文档：`docs/update-manifest.md`（配置、示例、`mirrors` 字段）、`docs/release-checklist.md`（构建命令、发版顺序）、`README.md`（Releases 链接与默认构建命令）。
 - 测试：新增 9 项（镜像地址解析、清单地址配置、主清单失败回退/主清单正常不请求回退、主备都失败重试成功、主下载失败切镜像成功、镜像校验失败不安装、主备下载都失败清理、取消不试镜像）。`./scripts/check.sh` 全绿（390 个测试，format / analyze 0 问题）。
+
+## M15：播放页两行歌词、歌词居中与拖拽箭头跳转（已完成）
+
+- 播放页两行歌词：`_PlayerPanel` 在歌名/歌手/专辑与操作药丸行之间新增 `_PlayerLyricPreview`，显示当前句（主色加粗）+ 下一句（灰色），随播放时钟局部刷新（仅在当前句变化时重建，不触发整页 setState），点按进入歌词页；无歌词时隐藏。
+- 歌词页居中：`_LyricLayout._wrap` 之前按「扣除左右留白后的内容宽」居中再从 x=0 起画，整块歌词偏左 32dp；现改为按舞台整宽居中（`lyricRowStartX`，左右留白对称）。
+- 歌词交互：点击歌词不再直接跳转。上下拖动进入预览（松手不 seek、保留预览位置），舞台底部浮出「跳到 m:ss →」箭头按钮，点它才 seek 到预览句并恢复自动跟随；未滑动时轻点歌词返回封面；预览态轻点空白取消预览回到跟随；提示文案更新为「上下拖动预览 · 点箭头跳转 · 轻点返回封面」。
+- 测试：新增「歌词行按舞台整宽居中，左右留白对称」「播放页封面下方显示两行歌词并随播放切换，点歌词预览进入歌词页」，改写歌词页点击/拖动回归（轻点返回封面、拖动只出箭头不跳转、点箭头才跳到 6.0s 并收起箭头、轻点空白取消预览）。`./scripts/check.sh` 全绿（392 个测试，format / analyze 0 问题）。
+- 验收（2026-12-19，Android 15 模拟器 `moe35` 调试包，真实账号「益达」概念版 VIP）：播放《晴天》封面页显示当前句「我好想再淋一遍」+ 下一句「没想到失去的勇气我还留着」；歌词页各行左右留白对称居中；上滑预览出现「跳到 1:17 →」，点击后进度跳到 1:17 并恢复逐字高亮；未滑动轻点歌词返回封面。截图 `docs/screenshots/m15-player-lyric-lines.png`、`docs/screenshots/m15-lyrics-centered.png`、`docs/screenshots/m15-lyrics-jump-arrow.png`、`docs/screenshots/m15-lyrics-after-jump.png`。
+
+## M16：1.0.1 发布（已完成）
+
+- 版本号：`pubspec.yaml` 升到 `1.0.1+3`，兜底常量 `kAppVersion`/`kAppBuild` 同步为 `1.0.1`/`3`。
+- 安装包：`kesong-1.0.1-arm64-v8a.apk`、`kesong-1.0.1-armeabi-v7a.apk`、`kesong-1.0.1-unsigned.ipa`，已上传到 Gitee 与 GitHub 两边 Release 并打 tag `v1.0.1`；`update.json` 主面板只显示 1.0.1 一条更新说明，1.0.0 收进「查看更新历史」。
+- 测试：`./scripts/check.sh` 全绿（392 个测试，format / analyze 0 问题）。
+- App 内更新回归：待用户用 1.0.0 旧包在真机点「检查更新 → 下载 → 覆盖安装」，确认保留登录与本地数据。

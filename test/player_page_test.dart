@@ -238,7 +238,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('点封面切到歌词页，点歌词跳转，校准偏移并重置', (tester) async {
+  test('歌词行按舞台整宽居中，左右留白对称', () {
+    expect(lyricRowStartX(canvasWidth: 390, rowWidth: 200), 95);
+    const canvasWidth = 358.0;
+    const rowWidth = 260.0;
+    final x = lyricRowStartX(canvasWidth: canvasWidth, rowWidth: rowWidth);
+    expect(x, closeTo((canvasWidth - rowWidth) / 2, 0.0001));
+    expect(canvasWidth - x - rowWidth, closeTo(x, 0.0001));
+    // 超窄舞台不出现负坐标。
+    expect(lyricRowStartX(canvasWidth: 100, rowWidth: 180), 0);
+  });
+
+  testWidgets('播放页封面下方显示两行歌词并随播放切换，点歌词预览进入歌词页', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    // 默认样例歌词：第 1 句 0~7s，第 2 句 7~12s；封面页直接显示当前句 + 下一句。
+    expect(find.text('还记得你说家是唯一的城堡'), findsOneWidget);
+    expect(find.text('随着稻香河流继续奔跑'), findsOneWidget);
+
+    // 播到第二句：第一行换成第二句。
+    h.now = 8000000;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('还记得你说家是唯一的城堡'), findsNothing);
+    expect(find.text('随着稻香河流继续奔跑'), findsOneWidget);
+
+    // 点两行歌词预览进入歌词页。
+    await tester.tap(find.bySemanticsLabel('歌词预览，点一下看完整歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(LyricStage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点封面切到歌词页，轻点返回封面，拖动后点箭头才跳转，校准偏移并重置', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
     await h.pump(tester);
@@ -250,18 +284,40 @@ void main() {
     expect(find.byType(LyricStage), findsOneWidget);
     expect(find.text('封面'), findsOneWidget);
     expect(find.text('校准'), findsOneWidget);
-    expect(find.text('点歌词跳转 · 上下拖动预览'), findsOneWidget);
+    expect(find.text('上下拖动预览 · 点箭头跳转 · 轻点返回封面'), findsOneWidget);
     expect(find.text('稻香'), findsNothing);
     // 读屏语义：歌词舞台只暴露当前句并作为 liveRegion 播报。
     expect(find.bySemanticsLabel(RegExp('^当前歌词：')), findsOneWidget);
 
-    // 点歌词任意一行跳转。
+    // 没有滑动时轻点歌词：返回封面，不触发跳转。
     h.engine.seeks.clear();
-    final stage = find.byType(LyricStage);
-    await tester.tapAt(tester.getCenter(stage));
+    await tester.tapAt(tester.getCenter(find.byType(LyricStage)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(h.engine.seeks, isEmpty);
+    expect(find.byType(LyricStage), findsNothing);
+    expect(find.text('稻香'), findsOneWidget);
+
+    // 回到歌词页：滑动预览后出现箭头，松手不跳转，点箭头才跳到对应时间点。
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.timedDrag(
+      find.byType(LyricStage),
+      const Offset(0, -80),
+      const Duration(milliseconds: 240),
+    );
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(h.engine.seeks, isEmpty);
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
     await tester.pump();
     expect(h.engine.seeks, isNotEmpty);
-    expect(h.engine.seeks.last, anyOf(0.0, 6.0));
+    expect(h.engine.seeks.last, 6.0);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
 
     // 校准弹层。
     await tester.tap(find.text('校准'));
@@ -303,6 +359,8 @@ void main() {
     );
     _cleanup(tester, h);
     await h.pump(tester);
+    // 没有歌词时封面页不显示两行歌词预览。
+    expect(find.bySemanticsLabel('歌词预览，点一下看完整歌词'), findsNothing);
 
     await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
     await tester.pump();
@@ -459,7 +517,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('歌词舞台：缓慢拖动显示松手跳转提示，松手后回调跳转', (tester) async {
+  testWidgets('歌词舞台：拖动出现箭头不直接跳转，点箭头才跳转，轻点空白取消预览', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
     await h.pump(tester);
@@ -469,15 +527,53 @@ void main() {
 
     final stage = find.byType(LyricStage);
     h.engine.seeks.clear();
+
+    // 拖动：箭头出现，松手后保留但还没跳转。
     final gesture = await tester.startGesture(tester.getCenter(stage));
-    await gesture.moveBy(const Offset(0, -140));
+    await gesture.moveBy(const Offset(0, -24));
+    await tester.pump(const Duration(milliseconds: 16));
+    await gesture.moveBy(const Offset(0, -80));
     await tester.pump(const Duration(milliseconds: 80));
-    expect(find.textContaining('松手跳到'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^跳到 ')), findsOneWidget);
 
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    expect(h.engine.seeks, isEmpty);
+
+    // 预览态轻点空白：取消预览回到跟随，既不跳转也不返回封面。
+    await tester.tapAt(tester.getTopLeft(stage) + const Offset(24, 24));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+    expect(h.engine.seeks, isEmpty);
+    expect(find.byType(LyricStage), findsOneWidget);
+
+    // 再次拖动并点箭头：跳到预览选中句的时间点，箭头收起并恢复跟随。
+    await tester.timedDrag(
+      stage,
+      const Offset(0, -120),
+      const Duration(milliseconds: 240),
+    );
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(h.engine.seeks, isEmpty);
+
+    await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
+    await tester.pump();
     expect(h.engine.seeks, isNotEmpty);
-    expect(find.textContaining('松手跳到'), findsNothing);
+    expect(h.engine.seeks.last, 6.0);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+
+    // 没有滑动时轻点歌词返回封面。
+    await tester.tapAt(tester.getCenter(stage));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(LyricStage), findsNothing);
+    expect(find.text('稻香'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -502,6 +598,7 @@ void main() {
                 offset: 0.2,
                 reduceMotion: true,
                 onSeek: seeks.add,
+                onShowCover: () {},
               ),
             ),
           ),

@@ -25,6 +25,7 @@ import '../library/widgets/library_sheets.dart';
 import 'engine/playback_clock.dart';
 import 'dislike_actions.dart';
 import 'dislike_controller.dart';
+import 'models/lyric.dart';
 import 'models/track.dart';
 import 'models/quality_preference.dart';
 import 'player_controller.dart';
@@ -383,6 +384,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                   cacheProgress: cacheProgress,
                                   tint: _palette?.primary,
                                   reduceMotion: reduceMotion,
+                                  clock: clock,
+                                  lyric:
+                                      state.lyricStatus == LyricLoadStatus.ready
+                                      ? state.lyric
+                                      : const LyricDocument.empty(),
+                                  lyricOffset: state.lyricOffset,
                                   onToggleLyrics: _toggleLyrics,
                                   onToggleFavorite: () async {
                                     var loggedIn = ref
@@ -812,6 +819,9 @@ class _PlayerPanel extends StatelessWidget {
     required this.cacheProgress,
     required this.tint,
     required this.reduceMotion,
+    required this.clock,
+    required this.lyric,
+    required this.lyricOffset,
     required this.onToggleLyrics,
     required this.onToggleFavorite,
     required this.onAddToPlaylist,
@@ -829,6 +839,9 @@ class _PlayerPanel extends StatelessWidget {
   final CacheProgress? cacheProgress;
   final Color? tint;
   final bool reduceMotion;
+  final PlaybackClock clock;
+  final LyricDocument lyric;
+  final double lyricOffset;
   final VoidCallback onToggleLyrics;
   final VoidCallback onToggleFavorite;
   final VoidCallback onAddToPlaylist;
@@ -843,7 +856,7 @@ class _PlayerPanel extends StatelessWidget {
       builder: (context, constraints) {
         final available = constraints.maxHeight;
         final coverSize = math
-            .min(constraints.maxWidth - 12, available * 0.54)
+            .min(constraints.maxWidth - 12, available * 0.52)
             .clamp(140.0, 340.0)
             .toDouble();
         return Column(
@@ -897,6 +910,13 @@ class _PlayerPanel extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
+            _PlayerLyricPreview(
+              lyric: lyric,
+              clock: clock,
+              offset: lyricOffset,
+              onTap: onToggleLyrics,
+            ),
+            const SizedBox(height: 10),
             _TrackActionsRow(
               isFavorite: isFavorite,
               isDisliked: isDisliked,
@@ -912,6 +932,131 @@ class _PlayerPanel extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// 播放页封面下方的两行歌词预览。
+class _PlayerLyricPreview extends StatefulWidget {
+  const _PlayerLyricPreview({
+    required this.lyric,
+    required this.clock,
+    required this.offset,
+    required this.onTap,
+  });
+
+  final LyricDocument lyric;
+  final PlaybackClock clock;
+  final double offset;
+  final VoidCallback onTap;
+
+  @override
+  State<_PlayerLyricPreview> createState() => _PlayerLyricPreviewState();
+}
+
+class _PlayerLyricPreviewState extends State<_PlayerLyricPreview> {
+  final ValueNotifier<int> _index = ValueNotifier<int>(-1);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.clock.addListener(_sync);
+    _refresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlayerLyricPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clock != widget.clock) {
+      oldWidget.clock.removeListener(_sync);
+      widget.clock.addListener(_sync);
+    }
+    if (oldWidget.lyric != widget.lyric || oldWidget.offset != widget.offset) {
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.clock.removeListener(_sync);
+    _index.dispose();
+    super.dispose();
+  }
+
+  void _sync() {
+    if (!mounted) return;
+    _refresh();
+  }
+
+  void _refresh() {
+    if (widget.lyric.isEmpty) {
+      if (_index.value != -1) _index.value = -1;
+      return;
+    }
+    final next = widget.lyric.activeIndexAt(
+      widget.clock.position,
+      offset: widget.offset,
+    );
+    if (next != _index.value) _index.value = next;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.lyric.isEmpty) return const SizedBox.shrink();
+    final colors = MoeColors.of(context);
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: '歌词预览，点一下看完整歌词',
+      child: MoePressable(
+        onTap: widget.onTap,
+        scale: 0.98,
+        haptic: false,
+        child: SizedBox(
+          height: 46,
+          child: ValueListenableBuilder<int>(
+            valueListenable: _index,
+            builder: (context, index, _) {
+              final lines = widget.lyric.lines;
+              final currentIndex = index >= 0 ? index : 0;
+              final nextIndex = currentIndex + 1;
+              final currentText = lines[currentIndex].text.trim();
+              final nextText = nextIndex < lines.length
+                  ? lines[nextIndex].text.trim()
+                  : '';
+              return Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Text(
+                    currentText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 15,
+                      height: 1.36,
+                      fontWeight: FontWeight.w700,
+                      color: index >= 0 ? colors.accentInk : colors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    nextText.isEmpty ? ' ' : nextText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 13,
+                      height: 1.3,
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1382,6 +1527,7 @@ class _LyricsPanel extends StatelessWidget {
                     reduceMotion: reduceMotion,
                     fontScale: lyricFontScale,
                     onSeek: onSeek,
+                    onShowCover: onShowCover,
                   ),
                 ),
               ],
@@ -1415,7 +1561,7 @@ class _LyricsPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 4),
             child: Text(
-              '点歌词跳转 · 上下拖动预览',
+              '上下拖动预览 · 点箭头跳转 · 轻点返回封面',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: colors.muted.withValues(alpha: 0.72),
                 fontSize: 10,

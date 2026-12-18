@@ -337,7 +337,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.byType(LyricStage), findsOneWidget);
-    expect(find.text('点歌词跳转 · 上下拖动预览'), findsOneWidget);
+    expect(find.text('上下拖动预览 · 点箭头跳转 · 轻点返回封面'), findsOneWidget);
     expect(find.text('校准'), findsOneWidget);
 
     await tester.tap(find.byTooltip('收起播放页'));
