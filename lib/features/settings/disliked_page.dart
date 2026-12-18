@@ -1,0 +1,315 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme/tokens.dart';
+import '../../core/widgets/moe_background.dart';
+import '../../core/widgets/moe_card.dart';
+import '../../core/widgets/moe_page_header.dart';
+import '../../core/widgets/moe_pressable.dart';
+import '../../core/widgets/moe_mascot.dart';
+import '../../core/widgets/moe_state_view.dart';
+import '../account/account_controller.dart';
+import '../player/dislike_controller.dart';
+import '../player/models/disliked_track.dart';
+
+/// 「不喜欢的歌」管理页：查看、单首恢复推荐、清空。
+class DislikedPage extends ConsumerStatefulWidget {
+  const DislikedPage({super.key});
+
+  @override
+  ConsumerState<DislikedPage> createState() => _DislikedPageState();
+}
+
+class _DislikedPageState extends ConsumerState<DislikedPage> {
+  final Set<String> _busy = <String>{};
+
+  String _entryKey(DislikedTrack entry) =>
+      '${entry.ref}|${entry.title}|${entry.artist}|${entry.at}';
+
+  Future<void> _restore(DislikedTrack entry) async {
+    final key = _entryKey(entry);
+    if (_busy.contains(key)) return;
+    setState(() => _busy.add(key));
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(dislikeControllerProvider.notifier).undislikeEntry(entry);
+      if (!mounted) return;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('已恢复推荐《${entry.title}》')));
+    } catch (error) {
+      if (!mounted) return;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('恢复没成功：$error')));
+    } finally {
+      if (mounted) setState(() => _busy.remove(key));
+    }
+  }
+
+  Future<void> _clearAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('清空不喜欢的歌？'),
+        content: const Text('清空后这些歌会重新参与私人 FM 和每日推荐；已登录时会一并清掉酷狗账号里的「不喜欢」。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref.read(dislikeControllerProvider.notifier).clearAll();
+      if (!mounted) return;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('已清空，这些歌会重新参与推荐')));
+    } catch (error) {
+      if (!mounted) return;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('清空没成功：$error')));
+    }
+  }
+
+  Future<void> _retrySync() async {
+    await ref.read(dislikeControllerProvider.notifier).refreshFromAccount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    final theme = Theme.of(context);
+    final dislike = ref.watch(dislikeControllerProvider);
+    final loggedIn = ref.watch(
+      accountControllerProvider.select((state) => state.isLoggedIn),
+    );
+    final entries = dislike.items;
+
+    final String subtitle;
+    if (entries.isEmpty) {
+      subtitle = loggedIn ? '标过「不喜欢」的歌会收在这里，并同步酷狗账号' : '标过「不喜欢」的歌会收在这里，仅本机生效';
+    } else {
+      final synced = entries.where((entry) => entry.synced).length;
+      subtitle = !loggedIn
+          ? '共 ${entries.length} 首 · 未登录，仅本机生效'
+          : synced == entries.length
+          ? '共 ${entries.length} 首 · 已同步酷狗账号'
+          : '共 ${entries.length} 首 · $synced 首已同步，其余仅本机生效';
+    }
+
+    return Scaffold(
+      backgroundColor: colors.bg,
+      body: MoeBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  MoeGutter.page,
+                  12,
+                  MoeGutter.page,
+                  0,
+                ),
+                child: MoePageHeader(
+                  title: '不喜欢的歌',
+                  subtitle: subtitle,
+                  trailing: entries.isEmpty
+                      ? null
+                      : TextButton(
+                          onPressed: _clearAll,
+                          child: const Text('清空'),
+                        ),
+                ),
+              ),
+              if (dislike.syncing)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: MoeGutter.page),
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              if (dislike.syncError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    MoeGutter.page,
+                    MoeSpace.xs,
+                    MoeGutter.page,
+                    0,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          '账号同步没成功：${dislike.syncError}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.danger,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: loggedIn ? _retrySync : null,
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: entries.isEmpty
+                    ? MoeStateView(
+                        icon: Icons.thumb_down_outlined,
+                        mascot: MoeMascotPose.sad,
+                        title: '还没有不喜欢的歌',
+                        message:
+                            '在播放页点「不喜欢」，或在歌曲的更多操作里选择「不喜欢这首歌」，它们会收在这里，随时可以恢复推荐。',
+                        actionLabel: '去听几首歌',
+                        actionIcon: Icons.search_rounded,
+                        onAction: () => context.go('/search'),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                          12,
+                          MoeSpace.md,
+                          12,
+                          120,
+                        ),
+                        children: <Widget>[
+                          MoeCard(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              children: <Widget>[
+                                for (final entry in entries)
+                                  _DislikedRow(
+                                    key: ValueKey<String>(_entryKey(entry)),
+                                    entry: entry,
+                                    busy: _busy.contains(_entryKey(entry)),
+                                    onRestore: () => _restore(entry),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: MoeSpace.sm),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: MoeSpace.xs,
+                            ),
+                            child: Text(
+                              loggedIn
+                                  ? '这里的增删会同步到酷狗账号的「不喜欢」；恢复推荐后，这些歌会重新出现在私人 FM 与每日推荐里。'
+                                  : '未登录时只在本机生效；登录酷狗账号后会把能匹配到酷狗的歌补传到官方「不喜欢」。',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DislikedRow extends StatelessWidget {
+  const _DislikedRow({
+    super.key,
+    required this.entry,
+    required this.busy,
+    required this.onRestore,
+  });
+
+  final DislikedTrack entry;
+  final bool busy;
+  final VoidCallback onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = MoeColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: MoeSpace.sm, vertical: 4),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: colors.surfaceSoft,
+              borderRadius: BorderRadius.circular(MoeRadius.sm),
+            ),
+            child: Icon(
+              Icons.thumb_down_outlined,
+              size: 19,
+              color: colors.muted,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  entry.title.isEmpty ? '未知歌曲' : entry.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  entry.artist.isEmpty ? '未知歌手' : entry.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            enabled: !busy,
+            label: '把${entry.title}恢复推荐',
+            child: MoePressable(
+              onTap: busy ? null : onRestore,
+              haptic: false,
+              scale: 0.95,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: busy ? colors.surfaceSoft : colors.accentSoft,
+                  borderRadius: BorderRadius.circular(MoeRadius.pill),
+                ),
+                child: Text(
+                  busy ? '恢复中…' : '恢复推荐',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: busy ? colors.muted : colors.accentInk,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

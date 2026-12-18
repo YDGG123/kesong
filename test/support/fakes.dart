@@ -1,0 +1,475 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:kesong/features/library/data/cache_native.dart';
+import 'package:kesong/features/player/data/community_resolvers.dart';
+import 'package:kesong/features/player/data/kugou_client.dart';
+import 'package:kesong/features/player/data/music_catalog.dart';
+import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/engine/player_engine.dart';
+import 'package:kesong/features/player/models/quality_preference.dart';
+import 'package:kesong/features/player/models/track.dart';
+
+const Track kTrackA = Track(
+  id: 'kugou:hashA',
+  source: MusicSource.kugou,
+  title: '稻香',
+  artist: '周杰伦',
+  ref: 'hashA',
+  album: '魔杰座',
+  duration: 223,
+  quality: 'flac',
+  cloudAudioId: 1001,
+);
+
+const Track kTrackB = Track(
+  id: 'kugou:hashB',
+  source: MusicSource.kugou,
+  title: '晴天',
+  artist: '周杰伦',
+  ref: 'hashB',
+  album: '叶惠美',
+  duration: 269,
+  quality: '320k',
+  cloudAudioId: 1002,
+);
+
+const Track kTrackC = Track(
+  id: 'kugou:hashC',
+  source: MusicSource.kugou,
+  title: '青花瓷',
+  artist: '周杰伦',
+  ref: 'hashC',
+  album: '我很忙',
+  duration: 239,
+  quality: '128k',
+  cloudAudioId: 1003,
+);
+
+const Track kQqTrackA = Track(
+  id: 'qq:midA',
+  source: MusicSource.qq,
+  title: '稻香',
+  artist: '周杰伦',
+  ref: 'midA',
+  album: '魔杰座',
+  duration: 223,
+  quality: 'flac',
+);
+
+const Track kQqTrackLive = Track(
+  id: 'qq:midLive',
+  source: MusicSource.qq,
+  title: '稻香 (Live)',
+  artist: '周杰伦',
+  ref: 'midLive',
+  album: '演唱会',
+  duration: 240,
+  quality: '320k',
+);
+
+const Track kKuwoTrackA = Track(
+  id: 'kuwo:ridA',
+  source: MusicSource.kuwo,
+  title: '稻香',
+  artist: '周杰伦',
+  ref: 'ridA',
+  album: '魔杰座',
+  duration: 223,
+  quality: '320k',
+);
+
+/// 合成一段真实格式的 KRC 文本：每个字 500ms，从 0 秒开始逐行排。
+String sampleKrc(List<String> lines) {
+  final buffer = StringBuffer('[id:\$00000000]\n[ti:测试]\n');
+  var lineStart = 0;
+  for (final line in lines) {
+    final chars = line.split('');
+    final lineDuration = chars.length * 500;
+    buffer.write('[$lineStart,$lineDuration]');
+    for (var i = 0; i < chars.length; i++) {
+      buffer.write('<${i * 500},500,0>${chars[i]}');
+    }
+    buffer.write('\n');
+    lineStart += lineDuration;
+  }
+  return buffer.toString();
+}
+
+class FakePlayerEngine implements PlayerEngine {
+  final StreamController<EngineEvent> _events =
+      StreamController<EngineEvent>.broadcast();
+
+  final List<LoadRequest> loads = <LoadRequest>[];
+  final List<double> seeks = <double>[];
+  final List<double> rates = <double>[];
+  final List<String> calls = <String>[];
+  final List<List<LyricCue>> lyricCues = <List<LyricCue>>[];
+  final List<double> lyricOffsets = <double>[];
+  final List<bool> lyricShares = <bool>[];
+
+  /// 当前生效的歌词时间轴。模拟 iOS `loadTrack`：加载新歌会清空旧歌歌词行，
+  /// 之后必须由 Dart 侧重新下发（setLyricCues）才会恢复。
+  List<LyricCue> activeLyricCues = <LyricCue>[];
+
+  String? loadError;
+  String? Function(LoadRequest request)? loadErrorFor;
+  String? playError;
+  String? seekError;
+
+  @override
+  Stream<EngineEvent> get events => _events.stream;
+
+  @override
+  Future<void> load(LoadRequest request) async {
+    calls.add('load');
+    loads.add(request);
+    activeLyricCues = <LyricCue>[];
+    final error = loadErrorFor?.call(request) ?? loadError;
+    if (error != null) throw PlayerEngineException(error);
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play');
+    if (playError != null) throw PlayerEngineException(playError!);
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add('pause');
+  }
+
+  @override
+  Future<void> toggle() async {
+    calls.add('toggle');
+  }
+
+  @override
+  Future<void> seek(double seconds) async {
+    calls.add('seek');
+    seeks.add(seconds);
+    if (seekError != null) throw PlayerEngineException(seekError!);
+  }
+
+  @override
+  Future<void> setRate(double rate) async {
+    calls.add('setRate');
+    rates.add(rate);
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+  }
+
+  @override
+  Future<void> setLyricCues(
+    List<LyricCue> cues, {
+    required double offset,
+    required bool share,
+  }) async {
+    lyricCues.add(cues);
+    lyricOffsets.add(offset);
+    lyricShares.add(share);
+    activeLyricCues = List<LyricCue>.of(cues);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _events.close();
+  }
+
+  void emit(EngineEvent event) {
+    if (!_events.isClosed) _events.add(event);
+  }
+}
+
+typedef SearchHandler = Future<SearchResult> Function(String keyword);
+typedef PagedSearchHandler = Future<SearchResult> Function(
+  String keyword,
+  int page,
+  int pageSize,
+);
+typedef ResolveHandler = Future<PlayUrl> Function(Track track);
+typedef LyricHandler = Future<LyricFetch?> Function(Track track);
+
+class FakeKugouClient extends KugouClient {
+  FakeKugouClient({super.store, this.onSearch, this.onResolve, this.onLyric})
+    : super(random: Random(7));
+
+  SearchHandler? onSearch;
+  PagedSearchHandler? onSearchPaged;
+  ResolveHandler? onResolve;
+  LyricHandler? onLyric;
+  List<String> trace = <String>[];
+
+  @override
+  List<String> get resolveTrace => trace;
+
+  @override
+  Future<SearchResult> search(
+    String keyword, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final paged = onSearchPaged;
+    if (paged != null) return paged(keyword, page, pageSize);
+    final handler = onSearch;
+    if (handler != null) return handler(keyword);
+    return const SearchResult(tracks: <Track>[kTrackA, kTrackB], total: 2);
+  }
+
+  @override
+  Future<PlayUrl> resolve(Track track) async {
+    final handler = onResolve;
+    if (handler != null) return handler(track);
+    return PlayUrl(
+      url: 'https://example.test/${track.ref}.mp3',
+      format: 'mp3',
+      bitrate: 320000,
+      headers: const <String, String>{'User-Agent': 'MoeTest'},
+    );
+  }
+
+  @override
+  Future<PlayUrl> resolveWithQuality(
+    Track track,
+    AudioQualityPreference preference,
+  ) => resolve(track);
+
+  @override
+  Future<LyricFetch?> lyric(Track track) async {
+    final handler = onLyric;
+    if (handler != null) return handler(track);
+    return LyricFetch(
+      raw: sampleKrc(<String>['还记得你说家是唯一的城堡', '随着稻香河流继续奔跑']),
+      isKrc: true,
+    );
+  }
+}
+
+MemoryKeyValueStore newTestStore() => MemoryKeyValueStore();
+
+/// 通用音源替身：QQ / 酷我或分页测试用。
+class FakeSourceClient implements MusicSourceClient {
+  FakeSourceClient(
+    this.source, {
+    this.onSearch,
+    this.onSearchPaged,
+    this.onResolve,
+    this.onLyric,
+  });
+
+  @override
+  final MusicSource source;
+
+  SearchHandler? onSearch;
+  PagedSearchHandler? onSearchPaged;
+  ResolveHandler? onResolve;
+  LyricHandler? onLyric;
+  List<String> trace = <String>[];
+
+  @override
+  List<String> get resolveTrace => List<String>.unmodifiable(trace);
+
+  @override
+  Future<SearchResult> search(
+    String keyword, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final paged = onSearchPaged;
+    if (paged != null) return paged(keyword, page, pageSize);
+    final handler = onSearch;
+    if (handler != null) return handler(keyword);
+    return const SearchResult(tracks: <Track>[], total: 0);
+  }
+
+  @override
+  Future<PlayUrl> resolve(Track track) async {
+    final handler = onResolve;
+    if (handler != null) return handler(track);
+    return PlayUrl(
+      url: 'https://example.test/${source.name}-${track.ref}.mp3',
+      format: 'mp3',
+      bitrate: 320000,
+      headers: const <String, String>{'User-Agent': 'MoeTest'},
+    );
+  }
+
+  @override
+  Future<LyricFetch?> lyric(Track track) async {
+    final handler = onLyric;
+    if (handler != null) return handler(track);
+    return const LyricFetch(
+      raw: '[00:01.00]测试歌词\n[00:04.00]第二句歌词',
+      isKrc: false,
+    );
+  }
+}
+
+MusicCatalog buildTestCatalog({
+  required MusicSourceClient kugou,
+  MusicSourceClient? qq,
+  MusicSourceClient? kuwo,
+  List<CommunityResolver> resolvers = const <CommunityResolver>[],
+}) {
+  return MusicCatalog(
+    clients: <MusicSource, MusicSourceClient>{
+      MusicSource.kugou: kugou,
+      MusicSource.qq: qq ?? FakeSourceClient(MusicSource.qq),
+      MusicSource.kuwo: kuwo ?? FakeSourceClient(MusicSource.kuwo),
+    },
+    resolvers: resolvers,
+  );
+}
+
+/// 内存版原生缓存内核：测试索引进度、淘汰、对账、失败与并发。
+class FakeCacheNative implements CacheNative {
+  bool available = true;
+  String unavailableMessage = '当前系统暂未接入离线缓存内核';
+  String dir = '/fake/audio';
+  String coverDir = '/fake/cover';
+
+  final Map<String, CacheFileInfo> files = <String, CacheFileInfo>{};
+  final List<String> cacheCalls = <String>[];
+  final List<String> coverCalls = <String>[];
+  final List<String> deletedKeys = <String>[];
+  final StreamController<Map<String, dynamic>> _events =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  int Function(String url, String key)? onSize;
+  bool Function(String url, String key)? onFail;
+  Duration? delay;
+  Completer<void>? gate;
+
+  int activeDownloads = 0;
+  int maxConcurrent = 0;
+  bool cleared = false;
+  String? clearError;
+  int _mtime = 1000;
+
+  String safeName(String key) => key.replaceAll(RegExp(r'[:/\\?%*|"<>]'), '_');
+
+  void _guard() {
+    if (!available) throw CacheNativeException(unavailableMessage);
+  }
+
+  /// 预先放入一个文件（模拟上次安装留下的文件或孤儿文件）。
+  void putFile(String key, int size, {String? path}) {
+    final name = safeName(key);
+    files[name] = CacheFileInfo(
+      name: name,
+      path: path ?? '$dir/$name.m4a',
+      size: size,
+      mtime: _mtime++,
+    );
+  }
+
+  @override
+  Future<CacheStatInfo> stat() async {
+    _guard();
+    final bytes = files.values.fold<int>(0, (sum, file) => sum + file.size);
+    return CacheStatInfo(
+      bytes: bytes,
+      count: files.length,
+      dir: dir,
+      coverDir: coverDir,
+    );
+  }
+
+  @override
+  Future<List<CacheFileInfo>> list() async {
+    _guard();
+    return files.values.toList();
+  }
+
+  @override
+  Future<CacheAudioResult> cacheAudio({
+    required String url,
+    required String key,
+    String? ext,
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    _guard();
+    cacheCalls.add('$key|$url');
+    activeDownloads += 1;
+    if (activeDownloads > maxConcurrent) maxConcurrent = activeDownloads;
+    try {
+      if (delay != null) await Future<void>.delayed(delay!);
+      if (gate != null) await gate!.future;
+      if (onFail?.call(url, key) == true) {
+        throw const CacheNativeException('模拟下载失败');
+      }
+      final size = onSize?.call(url, key) ?? 1024 * 1024;
+      if (size <= 0) throw const CacheNativeException('下载到的文件是空的');
+      final name = safeName(key);
+      final path = '$dir/$name.m4a';
+      files[name] = CacheFileInfo(
+        name: name,
+        path: path,
+        size: size,
+        mtime: _mtime++,
+      );
+      return CacheAudioResult(path: path, size: size);
+    } finally {
+      activeDownloads -= 1;
+    }
+  }
+
+  @override
+  Future<String> promote({required String from, required String to}) async {
+    _guard();
+    final fromName = safeName(from);
+    final toName = safeName(to);
+    final old = files.remove(fromName);
+    if (old == null) throw const CacheNativeException('没找到临时文件');
+    final path = '$dir/$toName.m4a';
+    files[toName] = CacheFileInfo(
+      name: toName,
+      path: path,
+      size: old.size,
+      mtime: _mtime++,
+    );
+    return path;
+  }
+
+  @override
+  Future<void> deleteKey(String key) async {
+    _guard();
+    final name = safeName(key);
+    deletedKeys.add(name);
+    files.remove(name);
+  }
+
+  @override
+  Future<void> clear() async {
+    _guard();
+    if (clearError != null) throw CacheNativeException(clearError!);
+    files.clear();
+    cleared = true;
+  }
+
+  @override
+  Future<String> cacheCover({required String url, required String key}) async {
+    _guard();
+    coverCalls.add('$key|$url');
+    if (url.contains('bad-cover')) {
+      throw const CacheNativeException('返回的不是图片');
+    }
+    return '$coverDir/${safeName(key)}.jpg';
+  }
+
+  @override
+  Stream<Map<String, dynamic>> get events => _events.stream;
+
+  void emitProgress(String key, int received, int total) {
+    _events.add(<String, dynamic>{
+      'key': key,
+      'state': 'progress',
+      'received': received,
+      'total': total,
+    });
+  }
+}

@@ -1,0 +1,1010 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:kesong/app/state/app_settings.dart';
+import 'package:kesong/app/theme/theme.dart';
+import 'package:kesong/app/theme/tokens.dart';
+import 'package:kesong/features/account/account_controller.dart';
+import 'package:kesong/features/account/data/account_http.dart';
+import 'package:kesong/features/account/data/account_repository.dart';
+import 'package:kesong/features/account/data/kugou_account_api.dart';
+import 'package:kesong/features/account/data/secure_session_store.dart';
+import 'package:kesong/features/account/models/account_models.dart';
+import 'package:kesong/features/player/data/kugou_client.dart';
+import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/dislike_controller.dart';
+import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/models/lyric.dart';
+import 'package:kesong/features/player/models/track.dart';
+import 'package:kesong/features/library/cache_controller.dart';
+import 'package:kesong/features/player/player_controller.dart';
+import 'package:kesong/features/player/player_page.dart';
+import 'package:kesong/features/player/widgets/lyric_stage.dart';
+
+import 'support/fakes.dart';
+
+class _NeverHttp extends AccountHttp {
+  @override
+  Future<AccountHttpResponse> send(
+    String url, {
+    String method = 'GET',
+    Map<String, String> headers = const <String, String>{},
+    List<int>? body,
+    Duration timeout = const Duration(seconds: 10),
+  }) {
+    throw UnimplementedError('测试里不应该发真实网络请求：$url');
+  }
+}
+
+class _LikeApi extends KugouAccountApi {
+  _LikeApi() : super(http: _NeverHttp(), store: MemoryKeyValueStore());
+
+  @override
+  Future<List<CloudPlaylist>> fetchCloudPlaylists(
+    String token,
+    String userid,
+  ) async {
+    return const <CloudPlaylist>[
+      CloudPlaylist(
+        listid: 'like1',
+        gid: 'g_like',
+        name: '我喜欢',
+        count: 0,
+        isOwn: false,
+        isLike: true,
+      ),
+    ];
+  }
+
+  @override
+  Future<List<Track>> fetchCloudTracks(
+    String token,
+    String userid,
+    CloudPlaylist list, {
+    int page = 1,
+    int pageSize = 300,
+  }) async {
+    return const <Track>[];
+  }
+
+  @override
+  Future<void> addSongsToCloudList(
+    String token,
+    String userid,
+    String listid,
+    List<CloudUploadSong> songs,
+  ) async {}
+
+  @override
+  Future<List<Track>> fetchDailyRecommend(String token, String userid) async {
+    return const <Track>[kTrackA];
+  }
+}
+
+class _TestRepo extends AccountRepository {
+  _TestRepo()
+    : super(
+        api: _LikeApi(),
+        sessionStore: MemorySecureSessionStore(),
+        store: MemoryKeyValueStore(),
+      );
+
+  @override
+  Future<T> withAuth<T>(
+    Future<T> Function(String token, String userid) run,
+  ) async {
+    return run('tok', 'u1');
+  }
+}
+
+class _LoggedAccount extends AccountController {
+  @override
+  AccountState build() {
+    return const AccountState(
+      session: AccountSession(token: 'tok', userid: 'u1', nickname: '小萌'),
+      ready: true,
+    );
+  }
+}
+
+class _PageHarness {
+  _PageHarness({
+    void Function(FakeKugouClient client)? configure,
+    bool loggedIn = false,
+  }) : store = MemoryKeyValueStore(),
+       engine = FakePlayerEngine(),
+       kugou = FakeKugouClient() {
+    configure?.call(kugou);
+    clock = PlaybackClock(nowMicros: () => now);
+    container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        cacheNativeProvider.overrideWithValue(FakeCacheNative()),
+        playbackClockProvider.overrideWithValue(clock),
+        playerEngineProvider.overrideWithValue(engine),
+        kugouClientProvider.overrideWithValue(kugou),
+        musicCatalogProvider.overrideWithValue(buildTestCatalog(kugou: kugou)),
+        if (loggedIn) ...[
+          accountControllerProvider.overrideWith(_LoggedAccount.new),
+          accountRepositoryProvider.overrideWithValue(_TestRepo()),
+        ],
+      ],
+    );
+  }
+
+  final MemoryKeyValueStore store;
+  final FakePlayerEngine engine;
+  final FakeKugouClient kugou;
+  late final PlaybackClock clock;
+  late final ProviderContainer container;
+  int now = 0;
+  bool _disposed = false;
+
+  PlayerController get controller =>
+      container.read(playerControllerProvider.notifier);
+  PlayerState get state => container.read(playerControllerProvider);
+
+  Future<void> pump(
+    WidgetTester tester, {
+    bool autoplay = true,
+    Track track = kTrackA,
+    List<Track>? queue,
+    ThemeData? theme,
+    double width = 390,
+  }) async {
+    tester.view.physicalSize = Size(width * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    controller; // 触发 build 与断点恢复
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    if (autoplay) {
+      await controller.playTrack(
+        track,
+        queue: queue ?? <Track>[track],
+        index: 0,
+      );
+    }
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme ?? moeLightTheme,
+          home: const PlayerPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    container.dispose();
+    clock.dispose();
+  }
+}
+
+void _cleanup(WidgetTester tester, _PageHarness h) {
+  addTearDown(() async {
+    // 先卸载页面停掉逐帧 Ticker，再释放容器，避免残留帧回调访问已销毁的容器。
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.dispose();
+  });
+}
+
+void main() {
+  testWidgets('播放页展示曲目信息、进度时间与精细控制', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    expect(find.text('正在播放'), findsOneWidget);
+    expect(find.text('酷狗 · 高品 · 无损不可用'), findsOneWidget);
+    expect(find.text('稻香'), findsOneWidget);
+    expect(find.text('周杰伦'), findsOneWidget);
+    expect(find.text('魔杰座'), findsOneWidget);
+    expect(find.text('0:00'), findsOneWidget);
+    expect(find.text('3:43'), findsOneWidget);
+    expect(find.text('顺序'), findsOneWidget);
+    expect(find.text('队列 1'), findsOneWidget);
+    expect(find.text('定时'), findsOneWidget);
+    expect(find.text('1.0x'), findsOneWidget);
+
+    h.now = 5000000;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('0:05'), findsOneWidget);
+
+    // 暂停后不再按真实时间推进，继续播放后再走。
+    await tester.tap(find.bySemanticsLabel('暂停'));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.engine.calls, contains('pause'));
+    h.now = 12000000;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('0:05'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('播放'));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(h.state.status, PlaybackStatus.playing);
+    h.now = 14000000;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('0:07'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点封面切到歌词页，点歌词跳转，校准偏移并重置', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byType(LyricStage), findsOneWidget);
+    expect(find.text('封面'), findsOneWidget);
+    expect(find.text('校准'), findsOneWidget);
+    expect(find.text('点歌词跳转 · 上下拖动预览'), findsOneWidget);
+    expect(find.text('稻香'), findsNothing);
+    // 读屏语义：歌词舞台只暴露当前句并作为 liveRegion 播报。
+    expect(find.bySemanticsLabel(RegExp('^当前歌词：')), findsOneWidget);
+
+    // 点歌词任意一行跳转。
+    h.engine.seeks.clear();
+    final stage = find.byType(LyricStage);
+    await tester.tapAt(tester.getCenter(stage));
+    await tester.pump();
+    expect(h.engine.seeks, isNotEmpty);
+    expect(h.engine.seeks.last, anyOf(0.0, 6.0));
+
+    // 校准弹层。
+    await tester.tap(find.text('校准'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('歌词校准'), findsOneWidget);
+    expect(find.text('歌词慢了就调大，歌词快了就调小'), findsOneWidget);
+
+    await tester.tap(find.text('+0.1s'));
+    await tester.pump();
+    expect(h.state.lyricOffset, closeTo(0.1, 0.0001));
+    expect(h.engine.lyricOffsets.last, closeTo(0.1, 0.0001));
+
+    await tester.tap(find.text('完成'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('已校准 +0.1s'), findsOneWidget);
+
+    // 再次打开弹层重置。
+    await tester.tap(find.text('校准'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('重置'));
+    await tester.pump();
+    expect(h.state.lyricOffset, 0);
+    await tester.tap(find.text('完成'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('已校准'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('无歌词与歌词加载失败展示对应状态，失败可重试', (tester) async {
+    final h = _PageHarness(
+      configure: (client) {
+        client.onLyric = (track) async => null;
+      },
+    );
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('没有找到歌词'), findsOneWidget);
+    expect(find.text('这首歌可能是纯音乐，或者音源暂时没有收录歌词。'), findsOneWidget);
+    expect(find.byType(LyricStage), findsNothing);
+
+    // 切到另一首歌词失败。
+    h.kugou.onLyric = (track) async => throw const SourceException('歌词服务暂时不可用');
+    await h.controller.playTrack(kTrackB);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('歌词没加载出来'), findsOneWidget);
+    expect(find.text('歌词服务暂时不可用'), findsOneWidget);
+    expect(find.text('重试歌词'), findsOneWidget);
+
+    h.kugou.onLyric = (track) async =>
+        LyricFetch(raw: sampleKrc(<String>['重试后歌词回来了']), isKrc: true);
+    await tester.tap(find.text('重试歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(LyricStage), findsOneWidget);
+    expect(find.text('歌词没加载出来'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('取流失败显示错误面板与诊断信息，点重试恢复播放', (tester) async {
+    var fail = true;
+    final h = _PageHarness(
+      configure: (client) {
+        client.onResolve = (track) async {
+          if (fail) {
+            client.trace = <String>['trackercdn v2: 2', 'getSongInfo: 需要付费'];
+            throw const SourceException('这首歌需要会员，M2 接入账号后可播放');
+          }
+          return const PlayUrl(url: 'https://example.test/ok.mp3');
+        };
+      },
+    );
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    expect(find.text('这首歌暂时放不出来'), findsOneWidget);
+    expect(find.text('这首歌需要会员，M2 接入账号后可播放'), findsOneWidget);
+    expect(find.textContaining('getSongInfo: 需要付费'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    fail = false;
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(find.text('正在播放'), findsOneWidget);
+    expect(find.text('这首歌暂时放不出来'), findsNothing);
+    expect(h.engine.loads.single.url, 'https://example.test/ok.mp3');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('倍速弹层选择 1.5x 并同步到底部按钮和原生', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.text('1.0x'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('播放倍速'), findsOneWidget);
+    expect(find.text('保持原音调，不变成花栗鼠'), findsOneWidget);
+
+    await tester.tap(find.text('1.5x'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(h.state.speed, 1.5);
+    expect(h.engine.rates.last, 1.5);
+    expect(find.text('1.5x'), findsOneWidget);
+    expect(find.text('播放倍速'), findsNothing);
+  });
+
+  testWidgets('睡眠定时弹层：选 15 分钟后再次打开仍正确选中，可关闭', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('睡眠定时'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('睡眠定时'), findsOneWidget);
+
+    await tester.tap(find.text('15 分钟'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.state.sleep?.totalMinutes, 15);
+    expect(h.state.sleep?.remaining, const Duration(minutes: 15));
+    // 底部按钮显示剩余时间（初始 15:00，倒计时中可能已到 14:59）。
+    expect(find.textContaining('15:00'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('睡眠定时'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('剩余'), findsOneWidget);
+    // 再次打开仍勾选 15 分钟（修复了倒计时后选中态丢失的问题）。
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    await tester.tap(find.text('关闭定时'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.state.sleep, isNull);
+    expect(find.text('定时'), findsOneWidget);
+  });
+
+  testWidgets('队列弹层展示多首歌并可切换播放，模式按钮循环切换', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB, kTrackC]);
+
+    expect(find.text('队列 3'), findsOneWidget);
+    await tester.tap(find.text('顺序'));
+    await tester.pump();
+    expect(h.state.mode, PlayMode.repeatAll);
+    expect(find.text('循环'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('播放队列'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('播放队列'), findsOneWidget);
+    expect(find.text('共 3 首 · 列表循环 · 拖动右侧把手排序'), findsOneWidget);
+    expect(find.text('晴天'), findsOneWidget);
+    expect(find.text('青花瓷'), findsOneWidget);
+
+    await tester.tap(find.text('晴天'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(h.state.track, kTrackB);
+    expect(h.state.index, 1);
+    expect(h.engine.loads, hasLength(2));
+    expect(find.text('播放队列'), findsNothing);
+    expect(find.text('晴天'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('没有正在播放的歌时打开播放页显示空态', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, autoplay: false);
+
+    expect(find.text('还没有正在播放的歌'), findsOneWidget);
+    expect(find.text('去搜索页找一首喜欢的歌，点一下就能开始播放。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词舞台：缓慢拖动显示松手跳转提示，松手后回调跳转', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final stage = find.byType(LyricStage);
+    h.engine.seeks.clear();
+    final gesture = await tester.startGesture(tester.getCenter(stage));
+    await gesture.moveBy(const Offset(0, -140));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.textContaining('松手跳到'), findsOneWidget);
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(h.engine.seeks, isNotEmpty);
+    expect(find.textContaining('松手跳到'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词舞台兼容 LRC 整行歌词、深浅主题与减弱动效', (tester) async {
+    final clock = PlaybackClock(nowMicros: () => 0);
+    addTearDown(clock.dispose);
+    final lrc = parseLrc('[00:00.00]第一句歌词\n[00:04.00]第二句歌词');
+    final seeks = <double>[];
+    for (final brightness in Brightness.values) {
+      final theme = brightness == Brightness.dark
+          ? moeDarkTheme
+          : moeLightTheme;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: SizedBox(
+              height: 400,
+              child: LyricStage(
+                lyric: lrc,
+                clock: clock,
+                offset: 0.2,
+                reduceMotion: true,
+                onSeek: seeks.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(LyricStage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('播放页左右滑动切下一首与上一首，轻滑不误触', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+
+    expect(h.state.track?.id, kTrackA.id);
+
+    // 只挪一点点的慢拖不切歌，避免误触。
+    await tester.timedDrag(
+      find.text('稻香'),
+      const Offset(-40, 0),
+      const Duration(milliseconds: 500),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.state.track?.id, kTrackA.id);
+
+    // 慢速但拖过 88px 阈值也切歌（不依赖松手瞬间的速度）。
+    await tester.timedDrag(
+      find.text('稻香'),
+      const Offset(-140, 0),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(h.state.track?.id, kTrackB.id);
+    expect(find.text('晴天'), findsOneWidget);
+
+    await tester.fling(find.text('晴天'), const Offset(260, 0), 1400);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(h.state.track?.id, kTrackA.id);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词页也能左右滑动切歌，上滑封面进入歌词页', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+
+    await tester.fling(find.text('稻香'), const Offset(0, -260), 1400);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LyricStage), findsOneWidget);
+    expect(find.text('封面'), findsOneWidget);
+
+    await tester.fling(find.byType(LyricStage), const Offset(-260, 0), 1400);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(h.state.track?.id, kTrackB.id);
+    expect(find.byType(LyricStage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词字号设置会传给歌词舞台', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setLyricTextSize(LyricTextSize.large);
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final stage = tester.widget<LyricStage>(find.byType(LyricStage));
+    expect(stage.fontScale, closeTo(1.15, 0.0001));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('无封面歌曲回退品牌氛围背景，不发起网络请求也不报错', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.byType(PlayerPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('队列 2.0：拖拽排序、移除单曲、清空待播与歌曲更多操作', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB, kTrackC]);
+
+    await tester.tap(find.bySemanticsLabel('播放队列'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.bySemanticsLabel('拖动排序 晴天'), findsOneWidget);
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
+    expect(find.text('共 3 首 · 顺序播放 · 拖动右侧把手排序'), findsOneWidget);
+
+    // 拖拽回调接对了：把队尾青花瓷挪到最前，当前曲索引跟着走。
+    final list = tester.widget<ReorderableListView>(
+      find.byType(ReorderableListView),
+    );
+    list.onReorderItem!(2, 0);
+    await tester.pump();
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackC.id,
+      kTrackA.id,
+      kTrackB.id,
+    ]);
+    expect(h.state.index, 1);
+    expect(h.state.track, kTrackA);
+
+    // 非当前曲可以点 × 移出队列。
+    await tester.tap(find.bySemanticsLabel('把晴天移出队列'));
+    await tester.pump();
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackC.id,
+      kTrackA.id,
+    ]);
+    expect(find.text('共 2 首 · 顺序播放 · 拖动右侧把手排序'), findsOneWidget);
+
+    // 更多菜单：下一首播放会把已在当前曲之前的歌挪到后面，且不切歌。
+    await tester.tap(find.bySemanticsLabel('青花瓷 更多操作'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final actions = find.byKey(const Key('track-actions-sheet'));
+    expect(
+      find.descendant(of: actions, matching: find.text('下一首播放')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: actions, matching: find.text('喜欢')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: actions, matching: find.text('加入歌单')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: actions, matching: find.text('离线缓存')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: actions, matching: find.text('从队列移除')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: actions, matching: find.text('下一首播放')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      kTrackC.id,
+    ]);
+    expect(h.state.index, 0);
+    expect(h.state.track, kTrackA);
+    expect(find.text('下一首播放《青花瓷》'), findsOneWidget);
+
+    // 喜欢与离线缓存：状态变化和提示都要真实生效。
+    await tester.tap(find.bySemanticsLabel('青花瓷 更多操作'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('track-actions-sheet')),
+        matching: find.text('喜欢'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // 未登录点喜欢：不写本地假收藏，直接拉起登录弹层。
+    expect(find.text('登录酷狗'), findsOneWidget);
+    expect(find.text('扫码登录'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('登录酷狗'), findsNothing);
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('播放队列')),
+    );
+
+    await tester.tap(find.bySemanticsLabel('青花瓷 更多操作'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('track-actions-sheet')),
+        matching: find.text('喜欢'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('track-actions-sheet')),
+        matching: find.text('离线缓存'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('已开始缓存《青花瓷》'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      container.read(cacheControllerProvider).entries[kTrackC.id],
+      isNotNull,
+    );
+
+    // 清空待播：只留当前曲，提示清掉的数量。
+    await tester.tap(find.bySemanticsLabel('清空待播'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+    ]);
+    expect(find.text('已清空 1 首待播'), findsOneWidget);
+    expect(find.text('共 1 首 · 顺序播放 · 拖动右侧把手排序'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌曲更多操作：加入歌单会接着打开歌单选择面板', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+
+    await tester.tap(find.bySemanticsLabel('播放队列'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.bySemanticsLabel('晴天 更多操作'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('track-actions-sheet')),
+        matching: find.text('加入歌单'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('加入账号歌单'), findsOneWidget);
+    expect(find.text('登录后同步账号歌单'), findsOneWidget);
+    await tester.tap(find.text('去登录'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('登录酷狗'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词页顶栏打开歌词海报并带入当前播放句', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    // 封面页没有海报入口，切到歌词页后才出现。
+    expect(find.byTooltip('歌词海报'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byTooltip('歌词海报'), findsOneWidget);
+    await tester.tap(find.byTooltip('歌词海报'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    expect(find.byKey(const Key('lyric-poster-sheet')), findsOneWidget);
+    expect(find.text('第 1 / 2 句'), findsOneWidget);
+    expect(find.text('还记得你说家是唯一的城堡'), findsWidgets);
+    expect(find.bySemanticsLabel('歌词海报预览：奶油手账'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('lyric-poster-sheet')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('喜欢心跳与播放键柔光动效可完整结束且不残留动画', (tester) async {
+    final h = _PageHarness(loggedIn: true);
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('暂停'));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(h.state.status, PlaybackStatus.paused);
+
+    await tester.tap(find.bySemanticsLabel('喜欢'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.bySemanticsLabel('已喜欢'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.bySemanticsLabel('播放'));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('360dp 窄屏下「已喜欢」四枚操作药丸仍完整落在屏幕内', (tester) async {
+    final h = _PageHarness(loggedIn: true);
+    _cleanup(tester, h);
+    await h.pump(tester, width: 360);
+
+    await tester.tap(find.bySemanticsLabel('喜欢'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.bySemanticsLabel('已喜欢'), findsOneWidget);
+
+    const screenWidth = 360.0;
+    for (final label in <String>['已喜欢', '不喜欢', '加入歌单']) {
+      final rect = tester.getRect(find.bySemanticsLabel(label));
+      expect(
+        rect.left,
+        greaterThanOrEqualTo(-0.5),
+        reason: '「$label」左侧越界：${rect.left}',
+      );
+      expect(
+        rect.right,
+        lessThanOrEqualTo(screenWidth + 0.5),
+        reason: '「$label」超出屏幕：${rect.right}',
+      );
+    }
+
+    // 缓存药丸的文案随状态变化（自动缓存 / 缓存中 / 已离线 · 码率），按图标定位整枚药丸。
+    final cacheIcon =
+        <IconData>[
+          Icons.offline_pin_rounded,
+          Icons.downloading_rounded,
+          Icons.cloud_off_rounded,
+          Icons.cloud_download_outlined,
+        ].firstWhere(
+          (icon) => find.byIcon(icon).evaluate().isNotEmpty,
+          orElse: () => Icons.cloud_download_outlined,
+        );
+    final cachePill = tester.getRect(
+      find
+          .ancestor(
+            of: find.byIcon(cacheIcon),
+            matching: find.byType(AnimatedContainer),
+          )
+          .first,
+    );
+    expect(
+      cachePill.right,
+      lessThanOrEqualTo(screenWidth + 0.5),
+      reason: '缓存药丸超出屏幕：${cachePill.right}',
+    );
+  });
+
+  testWidgets('播放键字形居中：播放图标只做水平视觉补偿不下沉，暂停图标零偏移', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('暂停'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(h.state.status, PlaybackStatus.paused);
+
+    Offset iconOffset(IconData icon) {
+      final transform = tester.widget<Transform>(
+        find
+            .ancestor(of: find.byIcon(icon), matching: find.byType(Transform))
+            .first,
+      );
+      final translation = transform.transform.getTranslation();
+      return Offset(translation.x, translation.y);
+    }
+
+    // 播放三角只向左补 1dp 做视觉居中，不再额外下沉。
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(iconOffset(Icons.play_arrow_rounded), const Offset(-1, 0));
+
+    await tester.tap(find.bySemanticsLabel('播放'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(iconOffset(Icons.pause_rounded), Offset.zero);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('果冻主题播放键高光铺满圆形按钮，奶油主题不渲染高光层', (tester) async {
+    final cream = _PageHarness();
+    _cleanup(tester, cream);
+    await cream.pump(tester);
+    expect(find.byKey(const Key('play-button-sheen')), findsNothing);
+
+    final jelly = _PageHarness();
+    _cleanup(tester, jelly);
+    await jelly.pump(
+      tester,
+      theme: moeThemeFor(MoeThemeStyle.jelly, Brightness.light),
+    );
+    final sheen = find.byKey(const Key('play-button-sheen'));
+    expect(sheen, findsOneWidget);
+    // 高光是整面 76dp 圆形渐变（由圆形裁切），不再是悬浮在圆内的独立小胶囊。
+    expect(tester.getSize(sheen), const Size(76, 76));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页「不喜欢」药丸：标记后可撤销，再点恢复推荐', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    // 窄屏只显示图标的药丸，靠长按提示与读屏标签表达状态。
+    expect(find.byTooltip('不喜欢'), findsOneWidget);
+    expect(find.bySemanticsLabel('不喜欢'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('不喜欢'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      h.container.read(dislikeControllerProvider).isDisliked(kTrackA),
+      isTrue,
+    );
+    expect(find.byTooltip('已不喜欢'), findsOneWidget);
+    expect(find.text('已标为不喜欢，登录酷狗账号后会同步到官方'), findsOneWidget);
+    expect(find.text('撤销'), findsOneWidget);
+
+    await tester.tap(find.text('撤销'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      h.container.read(dislikeControllerProvider).isDisliked(kTrackA),
+      isFalse,
+    );
+    expect(find.byTooltip('不喜欢'), findsOneWidget);
+    expect(find.text('已撤销，恢复推荐《稻香》'), findsOneWidget);
+
+    // 再标一次，然后直接点「已不喜欢」药丸恢复推荐。
+    await tester.tap(find.byTooltip('不喜欢'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byTooltip('已不喜欢'), findsOneWidget);
+    await tester.tap(find.byTooltip('已不喜欢'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      h.container.read(dislikeControllerProvider).isDisliked(kTrackA),
+      isFalse,
+    );
+    expect(find.byTooltip('不喜欢'), findsOneWidget);
+    expect(find.text('已恢复推荐《稻香》'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌曲更多操作面板：不喜欢当前曲会切下一首并移出队列，已不喜欢的曲可恢复推荐', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB, kTrackC]);
+
+    await tester.tap(find.bySemanticsLabel('播放队列'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // 正在播的第一行语义会和行本身合并，直接点这一行的「更多」图标。
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('不喜欢这首歌'), findsOneWidget);
+    expect(find.text('少推类似的'), findsOneWidget);
+
+    await tester.tap(find.text('不喜欢这首歌'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('track-actions-sheet')), findsNothing);
+    expect(
+      h.container.read(dislikeControllerProvider).isDisliked(kTrackA),
+      isTrue,
+    );
+    expect(find.text('已标为不喜欢，登录酷狗账号后会同步到官方'), findsOneWidget);
+    expect(h.state.track, kTrackB, reason: '正在播的被不喜欢后切下一首');
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackB.id,
+      kTrackC.id,
+    ]);
+
+    // 已经标过不喜欢的歌，更多操作里显示为「取消不喜欢，恢复推荐」。
+    await h.container.read(dislikeControllerProvider.notifier).dislike(kTrackC);
+    await tester.pump();
+    // 关掉更多操作面板后回到的还是队列面板，直接点「青花瓷」的更多操作。
+    await tester.tap(find.bySemanticsLabel('青花瓷 更多操作'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('取消不喜欢，恢复推荐'), findsOneWidget);
+    expect(find.text('少推类似的'), findsNothing);
+
+    await tester.tap(find.text('取消不喜欢，恢复推荐'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('track-actions-sheet')), findsNothing);
+    expect(
+      h.container.read(dislikeControllerProvider).isDisliked(kTrackC),
+      isFalse,
+    );
+    expect(find.text('已恢复推荐《青花瓷》'), findsOneWidget);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackB.id,
+      kTrackC.id,
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+}

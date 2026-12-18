@@ -1,0 +1,220 @@
+import '../models/track.dart';
+import 'source_models.dart';
+
+const List<MusicSource> kSourceOrder = <MusicSource>[
+  MusicSource.kugou,
+  MusicSource.qq,
+  MusicSource.kuwo,
+];
+
+class SourceSearchState {
+  const SourceSearchState({
+    required this.source,
+    required this.ok,
+    required this.count,
+    required this.total,
+    required this.elapsedMs,
+    this.error,
+  });
+
+  final MusicSource source;
+  final bool ok;
+  final int count;
+  final int total;
+  final int elapsedMs;
+  final String? error;
+}
+
+class AggregateSearchResult {
+  const AggregateSearchResult({
+    required this.items,
+    required this.total,
+    required this.states,
+    required this.rawCount,
+    required this.elapsedMs,
+  });
+
+  final List<Track> items;
+  final int total;
+  final List<SourceSearchState> states;
+  final int rawCount;
+  final int elapsedMs;
+
+  bool get allFailed => states.every((state) => !state.ok);
+  List<SourceSearchState> get failed =>
+      states.where((state) => !state.ok).toList(growable: false);
+
+  bool hasMore({required int page, required int pageSize}) {
+    for (final state in states) {
+      if (!state.ok) continue;
+      if (state.count >= pageSize) return true;
+      if (state.total > page * pageSize) return true;
+    }
+    return false;
+  }
+}
+
+/// 搜索聚合。
+Future<AggregateSearchResult> searchAcrossSources(
+  Map<MusicSource, MusicSourceClient> clients,
+  String keyword, {
+  MusicSource? only,
+  int page = 1,
+  int pageSize = 20,
+}) async {
+  final started = Stopwatch()..start();
+  final sources = only == null
+      ? kSourceOrder.where(clients.containsKey).toList(growable: false)
+      : <MusicSource>[only].where(clients.containsKey).toList(growable: false);
+  final outcomes = await Future.wait(
+    sources.map(
+      (source) => _searchOne(clients[source]!, keyword, page, pageSize),
+    ),
+  );
+  final states = <SourceSearchState>[];
+  final okTrackLists = <List<Track>>[];
+  for (final outcome in outcomes) {
+    states.add(outcome.state);
+    if (outcome.state.ok) okTrackLists.add(outcome.tracks);
+  }
+  final items = <Track>[];
+  final indexByKey = <String, int>{};
+  final maxLength = okTrackLists.fold<int>(
+    0,
+    (max, list) => list.length > max ? list.length : max,
+  );
+  var rawCount = 0;
+  for (final list in okTrackLists) {
+    rawCount += list.length;
+  }
+  // 按每个源的第 1、2、3…条交错排列，避免三个源的结果各占一大段。
+  for (var i = 0; i < maxLength; i++) {
+    for (final list in okTrackLists) {
+      if (i >= list.length) continue;
+      final track = list[i];
+      final key = mergeKey(track);
+      final existingIndex = indexByKey[key];
+      if (existingIndex == null) {
+        indexByKey[key] = items.length;
+        items.add(track.copyWith(alts: const <Track>[]));
+      } else {
+        items[existingIndex] = _mergeDuplicate(items[existingIndex], track);
+      }
+    }
+  }
+  final total = states
+      .where((state) => state.ok)
+      .fold<int>(0, (sum, state) => sum + state.total);
+  return AggregateSearchResult(
+    items: List<Track>.unmodifiable(items),
+    total: total,
+    states: List<SourceSearchState>.unmodifiable(states),
+    rawCount: rawCount,
+    elapsedMs: started.elapsedMilliseconds,
+  );
+}
+
+Future<_SourceOutcome> _searchOne(
+  MusicSourceClient client,
+  String keyword,
+  int page,
+  int pageSize,
+) async {
+  final watch = Stopwatch()..start();
+  try {
+    final result = await client.search(keyword, page: page, pageSize: pageSize);
+    return _SourceOutcome(
+      source: client.source,
+      tracks: result.tracks,
+      state: SourceSearchState(
+        source: client.source,
+        ok: true,
+        count: result.tracks.length,
+        total: result.total,
+        elapsedMs: watch.elapsedMilliseconds,
+      ),
+    );
+  } on SourceException catch (error) {
+    return _SourceOutcome.failed(
+      client.source,
+      error.message,
+      watch.elapsedMilliseconds,
+    );
+  } catch (error) {
+    return _SourceOutcome.failed(
+      client.source,
+      '搜索失败：$error',
+      watch.elapsedMilliseconds,
+    );
+  }
+}
+
+class _SourceOutcome {
+  _SourceOutcome({
+    required this.source,
+    required this.tracks,
+    required this.state,
+  }) : error = null;
+
+  _SourceOutcome.failed(this.source, this.error, int elapsedMs)
+    : tracks = const <Track>[],
+      state = SourceSearchState(
+        source: source,
+        ok: false,
+        count: 0,
+        total: 0,
+        elapsedMs: elapsedMs,
+        error: error,
+      );
+
+  final MusicSource source;
+  final List<Track> tracks;
+  final SourceSearchState state;
+  final String? error;
+}
+
+Track _mergeDuplicate(Track primary, Track other) {
+  final alts = List<Track>.of(primary.alts);
+  final already =
+      primary.source == other.source ||
+      alts.any((item) => item.source == other.source) ||
+      (primary.source == other.source && primary.ref == other.ref);
+  if (!already && alts.length < 3) {
+    // alts 只保留跨源引用，不再嵌套 alts，避免 JSON 膨胀。
+    alts.add(other.copyWith(alts: const <Track>[]));
+  }
+  return primary.copyWith(
+    cover: primary.cover ?? other.cover,
+    album: primary.album ?? other.album,
+    duration: primary.duration ?? other.duration,
+    quality: qualityOf(primary.quality) >= qualityOf(other.quality)
+        ? primary.quality
+        : other.quality,
+    // 只要有一个源是免费的，就先用这个源试，不因为另一个源标了 VIP。
+    vip: primary.vip && other.vip,
+    alts: List<Track>.unmodifiable(alts),
+  );
+}
+
+String mergeKey(Track track) =>
+    '${normalizeKeyPart(track.title)}|${normalizeKeyPart(track.artist)}';
+
+String normalizeKeyPart(String input) {
+  var text = input.toLowerCase();
+  text = text.replaceAll(RegExp(r'\s+'), '');
+  text = text.replaceAll(RegExp(r'[（）()\[\]【】·•・.．\-–—_/\\]'), '');
+  return text;
+}
+
+int qualityOf(String? quality) {
+  switch (quality) {
+    case 'flac':
+      return 4;
+    case '320k':
+      return 3;
+    case '128k':
+      return 2;
+    default:
+      return 0;
+  }
+}

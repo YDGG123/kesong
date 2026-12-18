@@ -1,0 +1,133 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme/tokens.dart';
+
+/// 封面：网络图加载中/失败时显示暖色渐变 + 音符占位，不闪烁不秃。
+class MoeCoverArt extends StatelessWidget {
+  const MoeCoverArt({
+    super.key,
+    required this.cover,
+    this.size = 56,
+    this.radius = MoeRadius.md,
+    this.iconSize,
+    this.localPath,
+  });
+
+  final String? cover;
+
+  /// 离线缓存到沙盒的封面路径；有就优先本地，失败再回退网络。
+  final String? localPath;
+  final double size;
+  final double radius;
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    final placeholder = _CoverPlaceholder(size: size, iconSize: iconSize);
+    final url = cover?.trim() ?? '';
+    final local = localPath?.trim() ?? '';
+    final Widget child;
+    if (local.isNotEmpty) {
+      child = Image.file(
+        File(local),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        frameBuilder: (context, image, frame, syncLoaded) {
+          if (syncLoaded) return image;
+          return Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              placeholder,
+              AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: MoeMotion.normal,
+                curve: MoeMotion.standard,
+                child: image,
+              ),
+            ],
+          );
+        },
+        errorBuilder: (context, error, stackTrace) =>
+            _networkOrPlaceholder(url, placeholder),
+      );
+    } else if (url.isEmpty) {
+      child = placeholder;
+    } else {
+      child = _networkOrPlaceholder(url, placeholder);
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: colors.surfaceSoft,
+          border: Border.all(color: colors.lineSoft),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _networkOrPlaceholder(String url, Widget placeholder) {
+    if (url.isEmpty) return placeholder;
+    return Image.network(
+      url,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      frameBuilder: (context, image, frame, syncLoaded) {
+        if (syncLoaded) return image;
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            placeholder,
+            AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: MoeMotion.normal,
+              curve: MoeMotion.standard,
+              child: image,
+            ),
+          ],
+        );
+      },
+      errorBuilder: (context, error, stackTrace) => placeholder,
+    );
+  }
+}
+
+class _CoverPlaceholder extends StatelessWidget {
+  const _CoverPlaceholder({required this.size, this.iconSize});
+
+  final double size;
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[colors.warmStart, colors.warmEnd],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.music_note_rounded,
+        size: iconSize ?? size * 0.42,
+        color: colors.accentInk.withValues(alpha: 0.66),
+      ),
+    );
+  }
+}

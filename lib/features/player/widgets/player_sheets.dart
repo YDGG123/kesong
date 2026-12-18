@@ -1,0 +1,743 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme/tokens.dart';
+import '../../../core/haptics.dart';
+import '../../../core/widgets/moe_pressable.dart';
+import '../models/track.dart';
+import '../player_controller.dart';
+import 'cover_art.dart';
+import 'player_progress.dart';
+import 'track_actions_sheet.dart';
+
+const List<double> kSpeedOptions = <double>[
+  0.5,
+  0.75,
+  1.0,
+  1.25,
+  1.5,
+  1.75,
+  2.0,
+];
+
+String formatSpeed(double speed) {
+  if ((speed - speed.roundToDouble()).abs() < 0.001) {
+    return '${speed.toStringAsFixed(1)}x';
+  }
+  return '${speed.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '')}x';
+}
+
+Future<T?> showMoeSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.34),
+    builder: (sheetContext) {
+      final colors = MoeColors.of(sheetContext);
+      final bottomInset = MediaQuery.paddingOf(sheetContext).bottom;
+      return Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Container(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(MoeRadius.xl),
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: colors.shadowCard,
+                blurRadius: 32,
+                offset: const Offset(0, -8),
+              ),
+            ],
+          ),
+          child: SafeArea(top: false, child: builder(sheetContext)),
+        ),
+      );
+    },
+  );
+}
+
+class _SheetHandle extends StatelessWidget {
+  const _SheetHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    return Container(
+      width: 38,
+      height: 4.5,
+      decoration: BoxDecoration(
+        color: colors.line,
+        borderRadius: BorderRadius.circular(MoeRadius.pill),
+      ),
+    );
+  }
+}
+
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.title, this.subtitle, this.trailing});
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = MoeColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        MoeSpace.xl,
+        MoeSpace.sm,
+        MoeSpace.md,
+        MoeSpace.sm,
+      ),
+      child: Column(
+        children: <Widget>[
+          const _SheetHandle(),
+          const SizedBox(height: MoeSpace.md),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(title, style: theme.textTheme.titleLarge),
+                    if (subtitle != null) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailing != null) ...<Widget>[
+                const SizedBox(width: MoeSpace.xs),
+                trailing!,
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// MARK: - 播放队列
+
+Future<void> showQueueSheet(BuildContext context) {
+  return showMoeSheet<void>(
+    context: context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(playerControllerProvider);
+        final controller = ref.read(playerControllerProvider.notifier);
+        final upcoming = state.index >= 0
+            ? state.queue.length - state.index - 1
+            : state.queue.length;
+        final canClear = upcoming > 0;
+        return FractionallySizedBox(
+          heightFactor: 0.74,
+          child: Column(
+            children: <Widget>[
+              _SheetHeader(
+                title: '播放队列',
+                subtitle:
+                    '共 ${state.queue.length} 首 · ${state.mode.label} · 拖动右侧把手排序',
+                trailing: MoePressable(
+                  haptic: false,
+                  scale: 0.94,
+                  semanticLabel: '清空待播',
+                  onTap: canClear
+                      ? () {
+                          final removed = controller.clearUpcoming();
+                          if (removed <= 0) return;
+                          final messenger = ScaffoldMessenger.maybeOf(context);
+                          messenger
+                            ?..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                content: Text('已清空 $removed 首待播'),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                        }
+                      : null,
+                  child: ExcludeSemantics(
+                    child: AnimatedContainer(
+                      duration: MoeMotion.normal,
+                      curve: MoeMotion.emphasized,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: canClear
+                            ? colorsOf(context).accentSoft
+                            : colorsOf(context).surfaceSoft,
+                        borderRadius: BorderRadius.circular(MoeRadius.pill),
+                      ),
+                      child: Text(
+                        '清空待播',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: canClear
+                              ? colorsOf(context).accentInk
+                              : colorsOf(context).muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: state.queue.isEmpty
+                    ? const Center(child: Text('队列是空的'))
+                    : ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
+                        padding: const EdgeInsets.fromLTRB(
+                          MoeSpace.md,
+                          0,
+                          MoeSpace.md,
+                          MoeSpace.lg,
+                        ),
+                        itemCount: state.queue.length,
+                        onReorderItem: (oldIndex, newIndex) =>
+                            controller.reorderQueue(oldIndex, newIndex),
+                        itemBuilder: (context, index) {
+                          final track = state.queue[index];
+                          final current = index == state.index;
+                          return Padding(
+                            key: ValueKey<String>('queue-${track.id}'),
+                            padding: const EdgeInsets.only(bottom: MoeSpace.xs),
+                            child: _QueueTile(
+                              track: track,
+                              index: index,
+                              current: current,
+                              playing: current && state.isPlaying,
+                              onTap: () {
+                                Navigator.of(sheetContext).pop();
+                                if (!current) controller.playAt(index);
+                              },
+                              onRemove: current
+                                  ? null
+                                  : () => controller.removeFromQueue(index),
+                              onMore: () => showTrackActionsSheet(
+                                sheetContext,
+                                track,
+                                onRemove: current
+                                    ? null
+                                    : () {
+                                        final live = ref
+                                            .read(playerControllerProvider)
+                                            .queue
+                                            .indexWhere(
+                                              (item) => item.id == track.id,
+                                            );
+                                        if (live >= 0) {
+                                          controller.removeFromQueue(live);
+                                        }
+                                      },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+MoeColors colorsOf(BuildContext context) => MoeColors.of(context);
+
+class _QueueTile extends StatelessWidget {
+  const _QueueTile({
+    required this.track,
+    required this.index,
+    required this.current,
+    required this.playing,
+    required this.onTap,
+    required this.onRemove,
+    required this.onMore,
+  });
+
+  final Track track;
+  final int index;
+  final bool current;
+  final bool playing;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = MoeColors.of(context);
+    return MoePressable(
+      onTap: onTap,
+      onLongPress: onMore,
+      haptic: false,
+      semanticLabel: '播放 ${track.title}，长按更多操作',
+      child: AnimatedContainer(
+        duration: MoeMotion.normal,
+        curve: MoeMotion.emphasized,
+        padding: const EdgeInsets.fromLTRB(8, 7, 2, 7),
+        decoration: BoxDecoration(
+          color: current ? colors.accentSoft : colors.surfaceSoft,
+          borderRadius: BorderRadius.circular(MoeRadius.md),
+          border: Border.all(
+            color: current
+                ? colors.accent.withValues(alpha: 0.3)
+                : colors.lineSoft,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 22,
+              child: current
+                  ? Icon(
+                      playing
+                          ? Icons.graphic_eq_rounded
+                          : Icons.pause_circle_outline_rounded,
+                      size: 19,
+                      color: colors.accentInk,
+                    )
+                  : Text(
+                      '${index + 1}',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.muted,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 4),
+            MoeCoverArt(cover: track.cover, size: 44, radius: 12),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: current ? colors.accentInk : colors.ink,
+                      fontWeight: current ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    track.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (onRemove != null)
+              Tooltip(
+                message: '移出队列',
+                child: Semantics(
+                  button: true,
+                  label: '把${track.title}移出队列',
+                  child: MoePressable(
+                    onTap: onRemove,
+                    haptic: false,
+                    scale: 0.9,
+                    child: SizedBox(
+                      width: 32,
+                      height: 40,
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: colors.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              const SizedBox(width: 4),
+            Tooltip(
+              message: '更多操作',
+              child: Semantics(
+                button: true,
+                label: '${track.title} 更多操作',
+                child: MoePressable(
+                  onTap: onMore,
+                  haptic: false,
+                  scale: 0.9,
+                  child: SizedBox(
+                    width: 32,
+                    height: 40,
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 20,
+                      color: colors.muted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ReorderableDragStartListener(
+              index: index,
+              child: Semantics(
+                container: true,
+                button: true,
+                label: '拖动排序 ${track.title}',
+                child: SizedBox(
+                  width: 30,
+                  height: 40,
+                  child: Icon(
+                    Icons.drag_handle_rounded,
+                    size: 21,
+                    color: colors.muted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// MARK: - 倍速
+
+Future<void> showSpeedSheet(BuildContext context) {
+  return showMoeSheet<void>(
+    context: context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, ref, _) {
+        final speed = ref.watch(
+          playerControllerProvider.select((state) => state.speed),
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: MoeSpace.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const _SheetHeader(title: '播放倍速', subtitle: '保持原音调，不变成花栗鼠'),
+              for (final option in kSpeedOptions)
+                _OptionRow(
+                  label: option == 1.0 ? '1.0x · 原速' : formatSpeed(option),
+                  selected: (speed - option).abs() < 0.001,
+                  onTap: () {
+                    MoeHaptics.selection();
+                    ref
+                        .read(playerControllerProvider.notifier)
+                        .setSpeed(option);
+                    Navigator.of(sheetContext).pop();
+                  },
+                ),
+              const SizedBox(height: MoeSpace.xs),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = MoeColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(MoeSpace.md, 2, MoeSpace.md, 2),
+      child: MoePressable(
+        onTap: onTap,
+        haptic: false,
+        semanticLabel: label,
+        child: Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: MoeSpace.md),
+          decoration: BoxDecoration(
+            color: selected ? colors.accentSoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(MoeRadius.md),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: selected ? colors.accentInk : colors.ink,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_rounded, size: 20, color: colors.accentInk),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// MARK: - 睡眠定时
+
+Future<void> showSleepSheet(BuildContext context) {
+  return showMoeSheet<void>(
+    context: context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, ref, _) {
+        final sleep = ref.watch(
+          playerControllerProvider.select((state) => state.sleep),
+        );
+        final controller = ref.read(playerControllerProvider.notifier);
+        String? status;
+        if (sleep != null) {
+          if (sleep.atTrackEnd) {
+            status = '当前设置：播完本曲后暂停';
+          } else if (sleep.remaining != null) {
+            status =
+                '剩余 ${formatPlaybackTime(sleep.remaining!.inSeconds.toDouble())}';
+          }
+        }
+        void close() => Navigator.of(sheetContext).pop();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: MoeSpace.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              _SheetHeader(title: '睡眠定时', subtitle: status ?? '到点自动暂停，安心睡着'),
+              for (final minutes in <int>[15, 30, 45, 60])
+                _OptionRow(
+                  label: '$minutes 分钟',
+                  selected: sleep?.totalMinutes == minutes,
+                  onTap: () {
+                    controller.startSleepTimer(Duration(minutes: minutes));
+                    close();
+                  },
+                ),
+              _OptionRow(
+                label: '播完本曲后暂停',
+                selected: sleep?.atTrackEnd == true,
+                onTap: () {
+                  controller.setSleepAtTrackEnd();
+                  close();
+                },
+              ),
+              if (sleep != null)
+                _OptionRow(
+                  label: '关闭定时',
+                  selected: false,
+                  onTap: () {
+                    controller.cancelSleepTimer();
+                    close();
+                  },
+                ),
+              const SizedBox(height: MoeSpace.xs),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+// MARK: - 歌词校准
+
+Future<void> showLyricOffsetSheet(BuildContext context) {
+  return showMoeSheet<void>(
+    context: context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, ref, _) {
+        final offset = ref.watch(
+          playerControllerProvider.select((state) => state.lyricOffset),
+        );
+        final lyricStatus = ref.watch(
+          playerControllerProvider.select((state) => state.lyricStatus),
+        );
+        final controller = ref.read(playerControllerProvider.notifier);
+        final theme = Theme.of(sheetContext);
+        final colors = MoeColors.of(sheetContext);
+        final noLyric = lyricStatus != LyricLoadStatus.ready;
+        final sign = offset > 0 ? '+' : '';
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(
+            MoeSpace.xl,
+            MoeSpace.sm,
+            MoeSpace.xl,
+            MoeSpace.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const _SheetHandle(),
+              const SizedBox(height: MoeSpace.md),
+              Text('歌词校准', style: theme.textTheme.titleLarge),
+              const SizedBox(height: MoeSpace.xs),
+              Text(
+                noLyric ? '这首歌暂时没有可用歌词，校准不会生效' : '歌词慢了就调大，歌词快了就调小',
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: MoeSpace.lg),
+              Text(
+                '$sign${offset.toStringAsFixed(1)}s',
+                style: theme.textTheme.displaySmall?.copyWith(
+                  color: colors.accentInk,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: MoeSpace.lg),
+              Row(
+                children: <Widget>[
+                  for (final item in <(String, bool, VoidCallback)>[
+                    (
+                      '-0.5s',
+                      !noLyric,
+                      () => controller.nudgeLyricOffset(-0.5),
+                    ),
+                    (
+                      '-0.1s',
+                      !noLyric,
+                      () => controller.nudgeLyricOffset(-0.1),
+                    ),
+                    (
+                      '重置',
+                      !noLyric && offset.abs() > 0.001,
+                      controller.resetLyricOffset,
+                    ),
+                    ('+0.1s', !noLyric, () => controller.nudgeLyricOffset(0.1)),
+                    ('+0.5s', !noLyric, () => controller.nudgeLyricOffset(0.5)),
+                  ]) ...<Widget>[
+                    if (item.$1 != '-0.5s') const SizedBox(width: 6),
+                    Expanded(
+                      child: _OffsetButton(
+                        label: item.$1,
+                        enabled: item.$2,
+                        onTap: item.$3,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: MoeSpace.lg),
+              SizedBox(
+                width: double.infinity,
+                child: MoePressable(
+                  onTap: () => Navigator.of(sheetContext).pop(),
+                  haptic: false,
+                  semanticLabel: '完成歌词校准',
+                  child: Container(
+                    height: MoeTouch.comfortable,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.accentInk,
+                      borderRadius: BorderRadius.circular(MoeRadius.pill),
+                    ),
+                    child: Text(
+                      '完成',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onAccent,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _OffsetButton extends StatelessWidget {
+  const _OffsetButton({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = MoeColors.of(context);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '调整歌词偏移 $label',
+      child: MoePressable(
+        onTap: enabled
+            ? () {
+                MoeHaptics.selection();
+                onTap();
+              }
+            : null,
+        haptic: false,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.4,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.surfaceSoft,
+              borderRadius: BorderRadius.circular(MoeRadius.sm),
+              border: Border.all(color: colors.line),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.ink,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

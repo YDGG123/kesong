@@ -1,0 +1,178 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme/tokens.dart';
+import '../haptics.dart';
+import 'moe_pressable.dart';
+
+class MoeNavItem {
+  const MoeNavItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+}
+
+/// 底部悬浮胶囊导航：毛玻璃底、选中项有暖色胶囊与图标切换。
+class MoeBottomNav extends StatelessWidget {
+  const MoeBottomNav({
+    super.key,
+    required this.items,
+    required this.currentIndex,
+    required this.onSelect,
+  });
+
+  final List<MoeNavItem> items;
+  final int currentIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        MoeSpace.md,
+        0,
+        MoeSpace.md,
+        bottomInset > 0 ? bottomInset : MoeSpace.xs,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(MoeRadius.xxl),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(
+            height: 64,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: colors.glassStrong,
+              borderRadius: BorderRadius.circular(MoeRadius.xxl),
+              border: Border.all(color: colors.line),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: colors.shadowCard,
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Row(
+              children: <Widget>[
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: _NavButton(
+                      item: items[i],
+                      selected: i == currentIndex,
+                      onTap: () {
+                        if (i == currentIndex) return;
+                        MoeHaptics.selection();
+                        onSelect(i);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final MoeNavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    final theme = Theme.of(context);
+    final fg = selected
+        ? (colors.isJelly ? colors.onAccent : colors.accentInk)
+        : colors.muted;
+    final bgStart = Color.lerp(colors.surface, colors.accent, 0.14)!;
+    final bgEnd = Color.lerp(colors.surface, colors.accent, 0.24)!;
+    final selectedGradient = colors.isJelly
+        ? LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[colors.accent, colors.accent2],
+          )
+        : LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[bgStart, bgEnd],
+          );
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      child: MoePressable(
+        onTap: onTap,
+        haptic: false,
+        scale: 0.95,
+        child: SizedBox.expand(
+          child: AnimatedContainer(
+            duration: MoeMotion.normal,
+            curve: MoeMotion.emphasized,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              gradient: selected ? selectedGradient : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                AnimatedScale(
+                  scale: selected ? 1.0 : 0.94,
+                  duration: MoeMotion.normal,
+                  curve: MoeMotion.gentle,
+                  child: AnimatedSwitcher(
+                    duration: MoeMotion.normal,
+                    switchInCurve: MoeMotion.emphasized,
+                    switchOutCurve: MoeMotion.exit,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(scale: animation, child: child),
+                    ),
+                    child: Icon(
+                      selected ? item.activeIcon : item.icon,
+                      key: ValueKey<bool>(selected),
+                      size: 20,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedDefaultTextStyle(
+                  duration: MoeMotion.normal,
+                  curve: MoeMotion.standard,
+                  style: theme.textTheme.labelMedium!.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  child: Text(item.label),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

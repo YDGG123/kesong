@@ -1,0 +1,136 @@
+import '../models/lyric.dart';
+
+/// 原生内核 → Dart 的事件。
+sealed class EngineEvent {
+  const EngineEvent();
+}
+
+class EngineStateEvent extends EngineEvent {
+  const EngineStateEvent(this.state, {this.message, this.duration});
+
+  /// 播放状态枚举。
+  final String state;
+  final String? message;
+  final double? duration;
+}
+
+class EngineTimeEvent extends EngineEvent {
+  const EngineTimeEvent({
+    required this.position,
+    required this.duration,
+    required this.playing,
+  });
+
+  final double position;
+  final double duration;
+  final bool playing;
+}
+
+class EngineBufferingEvent extends EngineEvent {
+  const EngineBufferingEvent(this.buffering);
+
+  final bool buffering;
+}
+
+class EngineEndedEvent extends EngineEvent {
+  const EngineEndedEvent();
+}
+
+class EngineRemoteEvent extends EngineEvent {
+  const EngineRemoteEvent(this.action);
+
+  /// next / prev
+  final String action;
+}
+
+class EngineInterruptionEvent extends EngineEvent {
+  const EngineInterruptionEvent({
+    required this.began,
+    this.wasPlaying = false,
+    this.shouldResume = false,
+  });
+
+  final bool began;
+  final bool wasPlaying;
+  final bool shouldResume;
+}
+
+class PlayerEngineException implements Exception {
+  const PlayerEngineException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class LoadRequest {
+  const LoadRequest({
+    required this.url,
+    required this.title,
+    required this.artist,
+    this.album = '',
+    this.cover = '',
+    this.duration = 0,
+    this.headers = const <String, String>{},
+    this.rate = 1.0,
+  });
+
+  final String url;
+  final String title;
+  final String artist;
+  final String album;
+  final String cover;
+  final double duration;
+  final Map<String, String> headers;
+  final double rate;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+    'url': url,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'cover': cover,
+    'duration': duration,
+    'headers': headers,
+    'rate': rate,
+  };
+}
+
+class LyricCue {
+  const LyricCue({required this.time, required this.text});
+
+  final double time;
+  final String text;
+
+  Map<String, Object?> toMap() => <String, Object?>{'t': time, 'text': text};
+}
+
+/// 播放内核接口。
+abstract class PlayerEngine {
+  Stream<EngineEvent> get events;
+
+  Future<void> load(LoadRequest request);
+  Future<void> play();
+  Future<void> pause();
+  Future<void> toggle();
+  Future<void> seek(double seconds);
+  Future<void> setRate(double rate);
+  Future<void> stop();
+
+  /// 把整首歌词交给原生，由原生按播放位置推给锁屏/蓝牙/车机。
+  Future<void> setLyricCues(
+    List<LyricCue> cues, {
+    required double offset,
+    required bool share,
+  });
+
+  Future<void> dispose();
+}
+
+/// 把解析后的歌词转成给原生的精简时间轴。
+List<LyricCue> cuesFromLyric(LyricDocument lyric) {
+  return lyric.lines
+      .map((line) => LyricCue(time: line.time, text: line.text))
+      .toList(growable: false);
+}

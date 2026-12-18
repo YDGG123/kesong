@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0",
+  "build": 2,
+  "notes": "可颂 1.0.0 正式发布：多平台搜歌与播放、歌词与歌词海报、离线缓存、双主题与酥酥、App 内更新。第一次见面，请多指教！",
+  "publishedAt": "2026-12-18T23:12:00+08:00",
+  "ios": {
+    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.0/kesong-1.0.0-unsigned.ipa",
+    "mirrors": [
+      "https://github.com/YDGG123/kesong/releases/download/v1.0.0/kesong-1.0.0-unsigned.ipa"
+    ],
+    "sha256": "6f02d9a7a20ab6915517b77322b0a930a5e6f3d8a50a2ef9f723d64dffdc5245",
+    "size": 14160753,
+    "fileName": "kesong-1.0.0-unsigned.ipa"
+  },
+  "android": {
+    "arm64-v8a": {
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.0/kesong-1.0.0-arm64-v8a.apk",
+      "mirrors": [
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.0/kesong-1.0.0-arm64-v8a.apk"
+      ],
+      "sha256": "87442f68782f56823d6ceec7cb329d3fd3ee2d0eb81c8e76b0f28cf473a9fec5",
+      "size": 24476525,
+      "fileName": "kesong-1.0.0-arm64-v8a.apk"
+    },
+    "armeabi-v7a": {
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.0/kesong-1.0.0-armeabi-v7a.apk",
+      "mirrors": [
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.0/kesong-1.0.0-armeabi-v7a.apk"
+      ],
+      "sha256": "1e93076225f8ce2050f666c34d0a68b8e1d76bc9d8eff632201a94655a3f105b",
+      "size": 22424245,
+      "fileName": "kesong-1.0.0-armeabi-v7a.apk"
+    }
+  },
+  "history": []
+}

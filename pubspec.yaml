@@ -1,0 +1,28 @@
+name: kesong
+description: "可颂 — 耳朵的小面包房。双端音乐播放器。"
+publish_to: 'none'
+version: 1.0.0+2
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
+  material_ui: ^1.1.0
+  crypto: ^3.0.6
+  encrypt: ^5.0.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/branding/
+    - assets/mascot/cream/
+    - assets/mascot/jelly/

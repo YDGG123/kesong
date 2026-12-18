@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用启动与 Flutter 首帧前的窗口底色（浅色）。 -->
+    <color name="moe_bg">#FAF6F2</color>
+    <!-- 自适应图标背景：固定奶油底色，不跟随深色模式。 -->
+    <color name="moe_icon_bg">#F6EDE2</color>
+</resources>

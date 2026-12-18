@@ -1,0 +1,1006 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kesong/app/state/app_settings.dart';
+import 'package:kesong/features/player/data/kugou_client.dart';
+import 'package:kesong/features/player/data/moe_http.dart';
+import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/engine/player_engine.dart';
+import 'package:kesong/features/player/models/quality_preference.dart';
+import 'package:kesong/features/player/models/track.dart';
+import 'package:kesong/features/player/player_controller.dart';
+
+import 'support/fakes.dart';
+
+class _Harness {
+  _Harness({
+    MemoryKeyValueStore? store,
+    FakePlayerEngine? engine,
+    FakeKugouClient? kugou,
+    FakeSourceClient? qq,
+    FakeSourceClient? kuwo,
+  }) : store = store ?? MemoryKeyValueStore(),
+       engine = engine ?? FakePlayerEngine(),
+       kugou = kugou ?? FakeKugouClient(),
+       qq = qq ?? FakeSourceClient(MusicSource.qq),
+       kuwo = kuwo ?? FakeSourceClient(MusicSource.kuwo) {
+    clock = PlaybackClock(nowMicros: () => now);
+    container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(this.store),
+        playbackClockProvider.overrideWithValue(clock),
+        playerEngineProvider.overrideWithValue(this.engine),
+        kugouClientProvider.overrideWithValue(this.kugou),
+        musicCatalogProvider.overrideWithValue(
+          buildTestCatalog(kugou: this.kugou, qq: this.qq, kuwo: this.kuwo),
+        ),
+      ],
+    );
+  }
+
+  final MemoryKeyValueStore store;
+  final FakePlayerEngine engine;
+  final FakeKugouClient kugou;
+  final FakeSourceClient qq;
+  final FakeSourceClient kuwo;
+  late final PlaybackClock clock;
+  late final ProviderContainer container;
+  int now = 0;
+
+  PlayerController get controller =>
+      container.read(playerControllerProvider.notifier);
+  PlayerState get state => container.read(playerControllerProvider);
+
+  Future<void> boot() async {
+    controller;
+    await flush();
+  }
+
+  Future<void> flush() async {
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  void dispose() {
+    container.dispose();
+  }
+}
+
+void main() {
+  test('播放成功：取流、交给原生内核、歌词就绪并同步蓝牙时间轴', () async {
+    final h = _Harness();
+    await h.boot();
+
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.track, kTrackA);
+    expect(h.state.queue, const <Track>[kTrackA, kTrackB]);
+    expect(h.state.index, 0);
+    expect(h.state.duration, 223);
+    expect(h.state.lyricStatus, LyricLoadStatus.ready);
+    expect(h.state.lyric.wordLevel, isTrue);
+    expect(h.state.lyric.lines.length, 2);
+
+    expect(h.engine.loads.length, 1);
+    final request = h.engine.loads.single;
+    expect(request.url, 'https://example.test/hashA.mp3');
+    expect(request.title, '稻香');
+    expect(request.artist, '周杰伦');
+    expect(request.album, '魔杰座');
+    expect(request.headers['User-Agent'], 'MoeTest');
+    expect(h.engine.calls, <String>['load', 'play']);
+
+    expect(h.engine.lyricCues, isNotEmpty);
+    final cues = h.engine.lyricCues.last;
+    expect(cues.length, 2);
+    expect(cues.first.text, '还记得你说家是唯一的城堡');
+    expect(h.engine.lyricOffsets.last, 0);
+    expect(h.engine.lyricShares.last, isTrue);
+
+    await h.flush();
+    final saved = h.store.values['moe.player.session.v1'];
+    expect(saved, isNotNull);
+    final payload = jsonDecode(saved!) as Map<String, dynamic>;
+    expect((payload['track'] as Map<String, dynamic>)['title'], '稻香');
+    expect(payload['queue'], hasLength(2));
+    expect(payload['mode'], 'order');
+    h.dispose();
+  });
+
+  test('歌词比取流先回来时，load 之后仍会重新同步蓝牙歌词时间轴（回归）', () async {
+    final h = _Harness();
+    await h.boot();
+    final gate = Completer<PlayUrl>();
+    h.kugou.onResolve = (_) => gate.future;
+    h.kugou.onLyric = (_) async =>
+        LyricFetch(raw: sampleKrc(<String>['歌词先到', '取流后到']), isKrc: true);
+
+    final playing = h.controller.playTrack(kTrackA);
+    for (
+      var i = 0;
+      i < 30 && h.state.lyricStatus != LyricLoadStatus.ready;
+      i++
+    ) {
+      await h.flush();
+    }
+    // 取流还没回来，歌词已经同步过一次（这就是会被 load 清掉的时机）。
+    expect(h.engine.loads, isEmpty);
+    expect(h.state.lyricStatus, LyricLoadStatus.ready);
+    expect(h.engine.activeLyricCues, hasLength(2));
+
+    gate.complete(
+      const PlayUrl(
+        url: 'https://example.test/late.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      ),
+    );
+    await playing;
+    expect(h.state.status, PlaybackStatus.playing);
+    // iOS loadTrack 会清空旧歌词行：load 之后必须再下发，否则蓝牙设备只显示歌名。
+    expect(h.engine.activeLyricCues, hasLength(2));
+    expect(h.engine.activeLyricCues.first.text, '歌词先到');
+    expect(h.engine.activeLyricCues.last.text, '取流后到');
+    h.dispose();
+  });
+
+  test('取流失败进入错误态，保留酷狗诊断步骤，歌词仍可独立加载', () async {
+    final h = _Harness();
+    await h.boot();
+    h.kugou.onResolve = (track) async {
+      h.kugou.trace = <String>['trackercdn v2: 2', 'getSongInfo: 需要付费'];
+      throw const SourceException('这首歌需要会员，M2 接入账号后可播放');
+    };
+
+    await h.controller.playTrack(kTrackA);
+
+    expect(h.state.status, PlaybackStatus.error);
+    expect(h.state.errorMessage, '这首歌需要会员，M2 接入账号后可播放');
+    expect(h.state.resolveNote, contains('getSongInfo: 需要付费'));
+    expect(h.engine.loads, isEmpty);
+    expect(h.state.lyricStatus, LyricLoadStatus.ready);
+    expect(h.clock.playing, isFalse);
+    h.dispose();
+  });
+
+  test('取流时网络超时也给出中文错误并可重试恢复', () async {
+    final h = _Harness();
+    await h.boot();
+    var attempts = 0;
+    h.kugou.onResolve = (track) async {
+      attempts++;
+      if (attempts == 1) throw const MoeHttpException('请求超时，请检查网络后重试');
+      return const PlayUrl(url: 'https://example.test/retry.mp3');
+    };
+
+    await h.controller.playTrack(kTrackA);
+    expect(h.state.status, PlaybackStatus.error);
+    expect(h.state.errorMessage, '请求超时，请检查网络后重试');
+
+    await h.controller.retry();
+    expect(attempts, 2);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.errorMessage, isNull);
+    expect(h.engine.loads.single.url, 'https://example.test/retry.mp3');
+    h.dispose();
+  });
+
+  test('原生内核加载失败显示引擎错误，播放失败后时钟停止', () async {
+    final h = _Harness();
+    await h.boot();
+    h.engine.loadError = '音频解码失败';
+
+    await h.controller.playTrack(kTrackA);
+
+    expect(h.state.status, PlaybackStatus.error);
+    expect(h.state.errorMessage, '音频解码失败');
+    expect(h.clock.playing, isFalse);
+    h.dispose();
+  });
+
+  test('没有歌词时显示无歌词空态，不影响播放', () async {
+    final h = _Harness();
+    await h.boot();
+    h.kugou.onLyric = (track) async => null;
+
+    await h.controller.playTrack(kTrackA);
+
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.lyricStatus, LyricLoadStatus.empty);
+    expect(h.state.lyric.isEmpty, isTrue);
+    expect(h.engine.lyricCues.last, isEmpty);
+    h.dispose();
+  });
+
+  test('歌词接口失败只标记歌词错误，不打断播放', () async {
+    final h = _Harness();
+    await h.boot();
+    h.kugou.onLyric = (track) async => throw const SourceException('KRC 解压失败');
+
+    await h.controller.playTrack(kTrackA);
+
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.lyricStatus, LyricLoadStatus.error);
+    expect(h.state.lyricError, 'KRC 解压失败');
+
+    h.kugou.onLyric = (track) async =>
+        LyricFetch(raw: sampleKrc(<String>['重试成功']), isKrc: true);
+    await h.controller.retryLyric();
+    expect(h.state.lyricStatus, LyricLoadStatus.ready);
+    expect(h.state.lyricError, isNull);
+    expect(h.state.lyric.lines.single.text, '重试成功');
+    h.dispose();
+  });
+
+  test('暂停固化插值位置，继续播放后从原位置走且随倍速推进', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    await h.controller.setSpeed(1.5);
+
+    h.now = 4000000; // 4 秒
+    expect(h.clock.position, closeTo(6.0, 0.001));
+    await h.controller.toggle();
+
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.clock.playing, isFalse);
+    expect(h.engine.calls.last, 'pause');
+    h.now = 9000000;
+    expect(h.clock.position, closeTo(6.0, 0.001));
+
+    await h.controller.toggle();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.calls.last, 'play');
+    h.now = 11000000;
+    expect(h.clock.position, closeTo(9.0, 0.001));
+    h.dispose();
+  });
+
+  test('seek 会夹取边界并通知原生内核；原生时间事件校准时钟', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+
+    await h.controller.seek(80);
+    expect(h.engine.seeks.last, 80);
+    expect(h.clock.position, 80);
+
+    await h.controller.seek(-5);
+    expect(h.engine.seeks.last, 0);
+    expect(h.clock.position, 0);
+
+    await h.controller.seek(9999);
+    expect(h.engine.seeks.last, 223);
+    expect(h.clock.position, 223);
+
+    h.engine.emit(
+      const EngineTimeEvent(position: 12.5, duration: 223, playing: true),
+    );
+    await h.flush();
+    expect(h.clock.position, 12.5);
+    h.dispose();
+  });
+
+  test('断点续播：恢复歌曲处于 idle，拖动只更新起点，点播放才取流并跳到起点', () async {
+    final first = _Harness();
+    await first.boot();
+    await first.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    await first.controller.seek(42);
+    await first.controller.toggle(); // 暂停会触发保存
+    await first.flush();
+    final savedStore = first.store;
+    first.dispose();
+
+    final second = _Harness(store: savedStore);
+    await second.boot();
+
+    expect(second.state.track, kTrackA);
+    expect(second.state.status, PlaybackStatus.idle);
+    expect(second.state.queue, hasLength(2));
+    expect(second.clock.position, closeTo(42, 0.001));
+    expect(second.engine.loads, isEmpty);
+
+    await second.controller.seek(50);
+    expect(second.engine.seeks, isEmpty);
+    expect(second.clock.position, 50);
+    expect(second.state.status, PlaybackStatus.idle);
+
+    await second.controller.toggle();
+    expect(second.state.status, PlaybackStatus.playing);
+    expect(second.engine.loads, hasLength(1));
+    expect(second.engine.seeks, <double>[50]);
+    expect(second.clock.position, closeTo(50, 0.001));
+    second.dispose();
+  });
+
+  test('断点位置靠近结尾 3 秒内会归零', () async {
+    final store = MemoryKeyValueStore();
+    await store.setString(
+      'moe.player.session.v1',
+      jsonEncode(<String, Object?>{
+        'track': kTrackA.toJson(),
+        'queue': <Object?>[kTrackA.toJson()],
+        'index': 0,
+        'position': 221.0,
+        'rate': 1.0,
+        'mode': 'order',
+      }),
+    );
+    final h = _Harness(store: store);
+    await h.boot();
+    expect(h.state.track, kTrackA);
+    expect(h.clock.position, 0);
+    h.dispose();
+  });
+
+  test('损坏的断点数据被忽略，不崩溃', () async {
+    final store = MemoryKeyValueStore();
+    await store.setString('moe.player.session.v1', '{not json');
+    await store.setString('moe.lyric.offsets.v1', '[1,2,3]');
+    final h = _Harness(store: store);
+    await h.boot();
+    expect(h.state.track, isNull);
+    expect(h.state.status, PlaybackStatus.idle);
+    expect(h.state.lyricOffset, 0);
+    h.dispose();
+  });
+
+  test('快速切歌时旧请求晚到不会覆盖新歌', () async {
+    final h = _Harness();
+    await h.boot();
+    final slow = Completer<PlayUrl>();
+    h.kugou.onResolve = (track) {
+      if (track.id == kTrackA.id) return slow.future;
+      return Future<PlayUrl>.value(
+        const PlayUrl(url: 'https://example.test/B.mp3'),
+      );
+    };
+
+    final playA = h.controller.playTrack(kTrackA);
+    await h.flush();
+    await h.controller.playTrack(kTrackB);
+    expect(h.state.track, kTrackB);
+    expect(h.state.status, PlaybackStatus.playing);
+
+    slow.complete(const PlayUrl(url: 'https://example.test/A.mp3'));
+    await playA;
+    await h.flush();
+
+    expect(h.state.track, kTrackB);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.loads.map((request) => request.url).toList(), <String>[
+      'https://example.test/B.mp3',
+    ]);
+    h.dispose();
+  });
+
+  test('顺序模式到队尾不自动切歌；列表循环会回到开头；上一首先回开头', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+
+    await h.controller.next();
+    expect(h.state.track, kTrackB);
+    expect(h.state.status, PlaybackStatus.playing);
+
+    final loadsBefore = h.engine.loads.length;
+    await h.controller.next();
+    expect(h.state.track, kTrackB);
+    expect(h.engine.loads.length, loadsBefore);
+
+    h.controller.cyclePlayMode();
+    expect(h.state.mode, PlayMode.repeatAll);
+    await h.controller.next();
+    expect(h.state.track, kTrackA);
+
+    h.engine.emit(
+      const EngineTimeEvent(position: 12, duration: 223, playing: true),
+    );
+    await h.flush();
+    await h.controller.previous();
+    expect(h.state.track, kTrackA);
+    expect(h.engine.seeks.last, 0);
+    h.dispose();
+  });
+
+  test('单曲循环播放结束后从头重播；睡眠定时播完本曲会暂停', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    h.controller.cyclePlayMode();
+    h.controller.cyclePlayMode();
+    expect(h.state.mode, PlayMode.repeatOne);
+
+    h.engine.seeks.clear();
+    h.engine.calls.clear();
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.seeks, <double>[0]);
+    expect(h.engine.calls, containsAllInOrder(<String>['seek', 'play']));
+
+    h.controller.setSleepAtTrackEnd();
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.state.sleep, isNull);
+    expect(h.clock.playing, isFalse);
+    h.dispose();
+  });
+
+  test('列表循环与随机播放只有一首歌时，播完也从头重播', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+
+    // order → repeatAll
+    h.controller.cyclePlayMode();
+    expect(h.state.mode, PlayMode.repeatAll);
+    h.engine.seeks.clear();
+    h.engine.calls.clear();
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.clock.playing, isTrue);
+    expect(h.engine.seeks, <double>[0]);
+    expect(h.engine.calls, containsAllInOrder(<String>['seek', 'play']));
+
+    // repeatAll → repeatOne → shuffle
+    h.controller.cyclePlayMode();
+    h.controller.cyclePlayMode();
+    expect(h.state.mode, PlayMode.shuffle);
+    h.engine.seeks.clear();
+    h.engine.calls.clear();
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.clock.playing, isTrue);
+    expect(h.engine.seeks, <double>[0]);
+    expect(h.engine.calls, containsAllInOrder(<String>['seek', 'play']));
+    h.dispose();
+  });
+
+  test('顺序播放播完停在结尾后，再点播放会从头重播', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    expect(h.state.mode, PlayMode.order);
+
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.clock.playing, isFalse);
+    expect(h.clock.position, closeTo(h.state.duration, 0.01));
+
+    h.engine.seeks.clear();
+    h.engine.calls.clear();
+    await h.controller.toggle();
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.clock.playing, isTrue);
+    expect(h.engine.seeks, <double>[0]);
+    expect(h.engine.calls, containsAllInOrder(<String>['seek', 'play']));
+    h.dispose();
+  });
+
+  test('睡眠定时记录总时长，可取消', () async {
+    final h = _Harness();
+    await h.boot();
+    h.controller.startSleepTimer(const Duration(minutes: 30));
+    expect(h.state.sleep?.totalMinutes, 30);
+    expect(h.state.sleep?.remaining, const Duration(minutes: 30));
+    expect(h.state.sleep?.atTrackEnd, isFalse);
+
+    h.controller.cancelSleepTimer();
+    expect(h.state.sleep, isNull);
+    h.dispose();
+  });
+
+  test('来电打断自动暂停，shouldResume 时恢复播放', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+
+    h.engine.emit(const EngineInterruptionEvent(began: true, wasPlaying: true));
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.clock.playing, isFalse);
+
+    h.engine.emit(
+      const EngineInterruptionEvent(began: false, shouldResume: true),
+    );
+    await h.flush();
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.clock.playing, isTrue);
+    h.dispose();
+  });
+
+  test('线控 next / prev 事件驱动切歌', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.controller.cyclePlayMode();
+    expect(h.state.mode, PlayMode.repeatAll);
+
+    h.engine.emit(const EngineRemoteEvent('next'));
+    await h.flush();
+    await h.flush();
+    expect(h.state.track, kTrackB);
+
+    h.engine.emit(const EngineRemoteEvent('prev'));
+    await h.flush();
+    await h.flush();
+    expect(h.state.track, kTrackA);
+    h.dispose();
+  });
+
+  test('歌词校准按 0.1 秒步进、夹取 ±10 秒、持久化并同步原生', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    final baseCues = h.engine.lyricCues.length;
+
+    await h.controller.nudgeLyricOffset(0.1);
+    expect(h.state.lyricOffset, closeTo(0.1, 0.0001));
+    expect(h.engine.lyricOffsets.last, closeTo(0.1, 0.0001));
+    expect(h.engine.lyricCues.length, baseCues + 1);
+    final raw = h.store.values['moe.lyric.offsets.v1']!;
+    expect(jsonDecode(raw)[kTrackA.id], closeTo(0.1, 0.0001));
+
+    for (var i = 0; i < 120; i++) {
+      await h.controller.nudgeLyricOffset(0.5);
+    }
+    expect(h.state.lyricOffset, 10.0);
+
+    // 小于 0.05 秒的零头会被归整，不会卡在奇怪的小数上。
+    await h.controller.nudgeLyricOffset(-0.04);
+    expect(h.state.lyricOffset, 10.0);
+    await h.controller.nudgeLyricOffset(-0.1);
+    expect(h.state.lyricOffset, closeTo(9.9, 0.0001));
+
+    await h.controller.resetLyricOffset();
+    expect(h.state.lyricOffset, 0);
+    expect(h.engine.lyricOffsets.last, 0);
+    expect(jsonDecode(h.store.values['moe.lyric.offsets.v1']!), isEmpty);
+
+    await h.controller.nudgeLyricOffset(0.04);
+    expect(h.state.lyricOffset, 0);
+    h.dispose();
+  });
+
+  test('校准偏移与歌词共享开关在下次启动/切歌时恢复', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    await h.controller.nudgeLyricOffset(0.3);
+    await h.controller.setLyricShare(false);
+    h.dispose();
+
+    final second = _Harness(store: h.store);
+    await second.boot();
+    expect(second.state.lyricShare, isFalse);
+    await second.controller.playTrack(kTrackA);
+    expect(second.state.lyricOffset, closeTo(0.3, 0.0001));
+    expect(second.engine.lyricOffsets.last, closeTo(0.3, 0.0001));
+    expect(second.engine.lyricShares.last, isFalse);
+    second.dispose();
+  });
+
+  test('倍速夹取在 0.5x～2.0x 并同步时钟和原生', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+
+    await h.controller.setSpeed(0.2);
+    expect(h.state.speed, 0.5);
+    expect(h.clock.rate, 0.5);
+    expect(h.engine.rates.last, 0.5);
+
+    await h.controller.setSpeed(3.0);
+    expect(h.state.speed, 2.0);
+    expect(h.clock.rate, 2.0);
+    expect(h.engine.rates.last, 2.0);
+    h.dispose();
+  });
+
+  test('移除队列中其他歌曲时当前索引自动修正，当前歌曲不可移除', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackB,
+      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      index: 1,
+    );
+
+    await h.controller.removeFromQueue(1);
+    expect(h.state.queue, hasLength(3));
+
+    await h.controller.removeFromQueue(0);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackB.id,
+      kTrackC.id,
+    ]);
+    expect(h.state.index, 0);
+    expect(h.state.track, kTrackB);
+    h.dispose();
+  });
+
+  test('进度落盘与倍速、模式一起保存到会话', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    await h.controller.setSpeed(1.25);
+    h.controller.cyclePlayMode();
+    h.now = 3000000;
+    await h.controller.seek(30);
+    await h.flush();
+
+    final payload = jsonDecode(
+      h.store.values['moe.player.session.v1']!,
+    ) as Map<String, dynamic>;
+    expect(payload['position'], closeTo(30, 0.01));
+    expect(payload['rate'], 1.25);
+    expect(payload['mode'], 'repeatAll');
+    h.dispose();
+  });
+
+  test('还没在播歌时点下一首播放：直接开始播放这首，不留隐形队列', () async {
+    final h = _Harness();
+    await h.boot();
+    expect(h.controller.playNext(kTrackA), isTrue);
+    await h.flush();
+    expect(h.state.track, kTrackA);
+    expect(h.state.index, 0);
+    expect(h.state.queue, <Track>[kTrackA]);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.loads, hasLength(1));
+    h.dispose();
+  });
+
+  test('私人 FM 队列里插一首下一首播放：队列来源仍是 fm，不把电台关掉', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB],
+      index: 0,
+      origin: 'fm',
+    );
+    const fresh = Track(
+      id: 'kugou:hashFmNew',
+      source: MusicSource.kugou,
+      title: '插播',
+      artist: '歌手',
+      ref: 'hashFmNew',
+    );
+    expect(h.controller.playNext(fresh), isTrue);
+    expect(h.state.queueOrigin, 'fm');
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      fresh.id,
+      kTrackB.id,
+    ]);
+    expect(h.state.index, 0);
+    expect(h.state.track, kTrackA);
+    h.dispose();
+  });
+
+  test('下一首播放：插到当前曲后、已在队列就挪位、当前曲不重复排', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      index: 0,
+    );
+
+    // 已在队尾的歌挪到当前曲后面。
+    expect(h.controller.playNext(kTrackC), isTrue);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      kTrackC.id,
+      kTrackB.id,
+    ]);
+    expect(h.state.index, 0);
+    expect(h.state.track, kTrackA);
+
+    // 当前正在播的歌再点「下一首播放」不改变队列。
+    expect(h.controller.playNext(kTrackA), isFalse);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      kTrackC.id,
+      kTrackB.id,
+    ]);
+
+    // 新歌直接插在当前曲后面，不打断正在播的歌。
+    const fresh = Track(
+      id: 'kugou:hashNew',
+      source: MusicSource.kugou,
+      title: '新歌',
+      artist: '歌手',
+      ref: 'hashNew',
+    );
+    expect(h.controller.playNext(fresh), isTrue);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      fresh.id,
+      kTrackC.id,
+      kTrackB.id,
+    ]);
+    expect(h.engine.loads, hasLength(1));
+    h.dispose();
+  });
+
+  test('下一首播放：已有排在当前曲之前的歌也能正确挪位并保持索引', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackC,
+      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      index: 2,
+    );
+
+    expect(h.controller.playNext(kTrackA), isTrue);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackB.id,
+      kTrackC.id,
+      kTrackA.id,
+    ]);
+    expect(h.state.index, 1);
+    expect(h.state.track, kTrackC);
+    h.dispose();
+  });
+
+  test('加入队尾去重；没有当前曲时也能先攒一个待播队列', () async {
+    final h = _Harness();
+    await h.boot();
+
+    expect(h.controller.addToQueue(kTrackA), isTrue);
+    expect(h.controller.addToQueue(kTrackB), isTrue);
+    expect(h.controller.addToQueue(kTrackA), isFalse);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      kTrackB.id,
+    ]);
+    expect(h.state.index, -1);
+
+    // 还没播过任何歌时「清空待播」把整列清掉。
+    expect(h.controller.clearUpcoming(), 2);
+    expect(h.state.queue, isEmpty);
+    expect(h.state.index, -1);
+    h.dispose();
+  });
+
+  test('拖拽排序：当前曲索引跟着走、不打断播放；越界与原地不动返回 false', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      index: 0,
+    );
+
+    expect(h.controller.reorderQueue(0, 2), isTrue);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackB.id,
+      kTrackC.id,
+      kTrackA.id,
+    ]);
+    expect(h.state.index, 2);
+    expect(h.state.track, kTrackA);
+    expect(h.engine.loads, hasLength(1));
+
+    // 再把当前曲拖回最前。
+    expect(h.controller.reorderQueue(2, 0), isTrue);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      kTrackB.id,
+      kTrackC.id,
+    ]);
+    expect(h.state.index, 0);
+
+    expect(h.controller.reorderQueue(1, 1), isFalse);
+    expect(h.controller.reorderQueue(-1, 0), isFalse);
+    expect(h.controller.reorderQueue(0, 99), isTrue);
+    expect(h.state.queue.last.id, kTrackA.id);
+    expect(h.state.index, 2);
+    h.dispose();
+  });
+
+  test('清空待播只保留当前曲及已播历史，清掉的数量如实返回', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackB,
+      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      index: 1,
+    );
+
+    expect(h.controller.clearUpcoming(), 1);
+    expect(h.state.queue.map((track) => track.id).toList(), <String>[
+      kTrackA.id,
+      kTrackB.id,
+    ]);
+    expect(h.state.index, 1);
+    expect(h.state.track, kTrackB);
+
+    expect(h.controller.clearUpcoming(), 0);
+    expect(h.state.queue, hasLength(2));
+    h.dispose();
+  });
+
+  test('播放状态记录实际码率与所用偏好；改偏好后下一首生效', () async {
+    final h = _Harness();
+    await h.boot();
+
+    await h.controller.playTrack(kTrackA);
+    expect(h.state.playbackBitrate, 320000);
+    expect(h.state.playbackPreference, AudioQualityPreference.lossless);
+
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setQualityPreference(AudioQualityPreference.standard);
+    await h.controller.playTrack(kTrackB);
+    expect(h.state.playbackBitrate, 320000);
+    expect(h.state.playbackPreference, AudioQualityPreference.standard);
+    h.dispose();
+  });
+
+  group('dismissTrack（不喜欢时联动播放队列）', () {
+    test('不喜欢的是待播曲：只清掉队列里的同款，正在播的不受影响', () async {
+      final h = _Harness();
+      await h.boot();
+      await h.controller.playTrack(
+        kTrackA,
+        queue: const <Track>[kTrackA, kTrackB, kTrackB, kTrackC],
+        index: 0,
+      );
+      final loadsBefore = h.engine.loads.length;
+
+      final switched = await h.controller.dismissTrack(kTrackB);
+      expect(switched, isFalse);
+      expect(h.state.queue.map((track) => track.id).toList(), <String>[
+        kTrackA.id,
+        kTrackC.id,
+      ]);
+      expect(h.state.index, 0);
+      expect(h.state.track, kTrackA);
+      expect(h.engine.loads.length, loadsBefore, reason: '没有切歌，不该重新取流');
+
+      // 不在队列里的歌什么都不改。
+      const other = Track(
+        id: 'qq:other',
+        source: MusicSource.qq,
+        title: '完全不相干的歌',
+        artist: '别的歌手',
+        ref: 'other',
+      );
+      expect(await h.controller.dismissTrack(other), isFalse);
+      expect(h.state.queue, hasLength(2));
+      h.dispose();
+    });
+
+    test('不喜欢的正是当前曲：连同其它同款一起移除并切到下一首', () async {
+      final h = _Harness();
+      await h.boot();
+      await h.controller.playTrack(
+        kTrackA,
+        queue: const <Track>[kTrackA, kTrackB, kTrackA, kTrackC],
+        index: 0,
+      );
+      final loadsBefore = h.engine.loads.length;
+
+      final switched = await h.controller.dismissTrack(kTrackA);
+      expect(switched, isTrue);
+      expect(h.state.queue.map((track) => track.id).toList(), <String>[
+        kTrackB.id,
+        kTrackC.id,
+      ]);
+      expect(h.state.index, 0);
+      expect(h.state.track, kTrackB);
+      expect(h.state.status, PlaybackStatus.playing);
+      expect(h.engine.loads.length, loadsBefore + 1);
+      expect(h.engine.loads.last.url, contains(kTrackB.ref));
+      h.dispose();
+    });
+
+    test('顺序播放到队尾没有下一首：当前曲留在队列里，只清掉待播的同款', () async {
+      final h = _Harness();
+      await h.boot();
+      await h.controller.playTrack(
+        kTrackB,
+        queue: const <Track>[kTrackA, kTrackB, kTrackB],
+        index: 2,
+      );
+      final loadsBefore = h.engine.loads.length;
+
+      final switched = await h.controller.dismissTrack(kTrackB);
+      expect(switched, isFalse);
+      expect(h.state.track, kTrackB);
+      expect(h.state.status, PlaybackStatus.playing);
+      expect(h.state.queue.map((track) => track.id).toList(), <String>[
+        kTrackA.id,
+        kTrackB.id,
+      ]);
+      expect(h.state.index, 1);
+      expect(h.engine.loads.length, loadsBefore);
+      h.dispose();
+    });
+
+    test('列表循环到队尾会绕回队首；队列只剩它时只清同款不切歌', () async {
+      final h = _Harness();
+      await h.boot();
+      h.controller.cyclePlayMode();
+      expect(h.state.mode, PlayMode.repeatAll);
+      await h.controller.playTrack(
+        kTrackB,
+        queue: const <Track>[kTrackA, kTrackB],
+        index: 1,
+      );
+
+      final switched = await h.controller.dismissTrack(kTrackB);
+      expect(switched, isTrue);
+      expect(h.state.queue.map((track) => track.id).toList(), <String>[
+        kTrackA.id,
+      ]);
+      expect(h.state.track, kTrackA);
+      expect(h.state.status, PlaybackStatus.playing);
+
+      // 队列只剩当前这一首，再标不喜欢也不切歌。
+      final loadsBefore = h.engine.loads.length;
+      expect(await h.controller.dismissTrack(kTrackA), isFalse);
+      expect(h.state.track, kTrackA);
+      expect(h.state.queue, hasLength(1));
+      expect(h.engine.loads.length, loadsBefore);
+      h.dispose();
+    });
+
+    test('随机播放：从其它歌里随机挑下一首，不会选到同款', () async {
+      final h = _Harness();
+      await h.boot();
+      h.controller.cyclePlayMode(); // repeatAll
+      h.controller.cyclePlayMode(); // repeatOne
+      h.controller.cyclePlayMode(); // shuffle
+      expect(h.state.mode, PlayMode.shuffle);
+      await h.controller.playTrack(
+        kTrackA,
+        queue: const <Track>[kTrackA, kTrackB, kTrackC, kTrackA],
+        index: 0,
+      );
+
+      final switched = await h.controller.dismissTrack(kTrackA);
+      expect(switched, isTrue);
+      expect(h.state.queue.map((track) => track.id).toSet(), <String>{
+        kTrackB.id,
+        kTrackC.id,
+      });
+      expect(
+        <String>{kTrackB.id, kTrackC.id}.contains(h.state.track?.id),
+        isTrue,
+      );
+      expect(h.state.track, isNot(kTrackA));
+      h.dispose();
+    });
+  });
+}
