@@ -27,6 +27,16 @@
     var m=localStorage.getItem('ks-site-mode');
     if(s==='cream'||s==='jelly') d.setAttribute('data-style',s);
     if(m==='light'||m==='dark') d.setAttribute('data-mode',m);
+    var st=d.getAttribute('data-style')||'cream';
+    var hp=st==='jelly'
+      ? ['assets/shot-discover-jelly-sm.webp','assets/shot-discover-jelly-sm.webp 480w, assets/shot-discover-jelly.webp 720w']
+      : ['assets/shot-discover-sm.webp','assets/shot-discover-sm.webp 480w, assets/shot-discover.webp 720w'];
+    var pl=document.createElement('link');
+    pl.rel='preload'; pl.as='image'; pl.href=hp[0];
+    pl.setAttribute('imagesrcset',hp[1]);
+    pl.setAttribute('imagesizes','(max-width:600px) 150px, (max-width:860px) 196px, (max-width:1040px) 228px, 292px');
+    pl.setAttribute('fetchpriority','high');
+    document.head.appendChild(pl);
   }catch(e){}
 })();
 </script>
@@ -551,8 +561,8 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href="#top" aria-label="可颂音乐首页">
-      <img class="theme-img theme-cream" src="assets/app-icon-cream.webp" alt="" width="512" height="512" decoding="async">
-      <img class="theme-img theme-jelly" src="assets/app-icon-jelly.webp" alt="" width="512" height="512" decoding="async">
+      <img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" decoding="async">
+      <img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" decoding="async">
       <span class="brand-text"><b>可颂音乐</b><small>Kesong Music</small></span>
     </a>
     <nav class="nav" aria-label="主导航">
@@ -628,11 +638,11 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
         <span class="bubble b1" aria-hidden="true"></span>
         <span class="bubble b2" aria-hidden="true"></span>
         <span class="bubble b3" aria-hidden="true"></span>
-        <img class="hero-mascot theme-img theme-cream" src="assets/mascot-cream.webp" alt="酥酥抱着唱片，戴着耳机" width="420" height="420" fetchpriority="high" decoding="async">
-        <img class="hero-mascot theme-img theme-jelly" src="assets/mascot-jelly.webp" alt="琉璃果冻酥酥抱着唱片，戴着耳机" width="420" height="367" fetchpriority="high" decoding="async">
+        <img class="hero-mascot theme-img theme-cream" data-src="assets/mascot-cream.webp" alt="酥酥抱着唱片，戴着耳机" width="420" height="420" fetchpriority="high" decoding="async" data-srcset="assets/mascot-cream-sm.webp 280w, assets/mascot-cream.webp 420w" sizes="(max-width:600px) 220px, 330px">
+        <img class="hero-mascot theme-img theme-jelly" data-src="assets/mascot-jelly.webp" alt="琉璃果冻酥酥抱着唱片，戴着耳机" width="420" height="367" fetchpriority="high" decoding="async" data-srcset="assets/mascot-jelly-sm.webp 280w, assets/mascot-jelly.webp 420w" sizes="(max-width:600px) 220px, 330px">
         <div class="hero-phone">
-          <img class="theme-img theme-cream" src="assets/shot-discover.webp" alt="可颂音乐奶油烘焙主题发现页：晚上好，益达，想听点什么？" width="720" height="1600" fetchpriority="high" decoding="async">
-          <img class="theme-img theme-jelly" src="assets/shot-discover-jelly.webp" alt="可颂音乐琉璃果冻主题发现页：晚上好，益达，想听点什么？" width="720" height="1600" fetchpriority="high" decoding="async">
+          <img class="theme-img theme-cream" data-src="assets/shot-discover.webp" alt="可颂音乐奶油烘焙主题发现页：晚上好，益达，想听点什么？" width="720" height="1600" fetchpriority="high" decoding="async" data-srcset="assets/shot-discover-sm.webp 480w, assets/shot-discover.webp 720w" sizes="(max-width:600px) 150px, (max-width:860px) 196px, (max-width:1040px) 228px, 292px">
+          <img class="theme-img theme-jelly" data-src="assets/shot-discover-jelly.webp" alt="可颂音乐琉璃果冻主题发现页：晚上好，益达，想听点什么？" width="720" height="1600" fetchpriority="high" decoding="async" data-srcset="assets/shot-discover-jelly-sm.webp 480w, assets/shot-discover-jelly.webp 720w" sizes="(max-width:600px) 150px, (max-width:860px) 196px, (max-width:1040px) 228px, 292px">
         </div>
         <span class="chip-float c1"><svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>双主题 · 四套明暗</span>
       </div>
@@ -750,8 +760,8 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
         </article>
 
         <article class="fcard mascot-band span-12" data-reveal>
-          <img class="theme-img theme-cream" src="assets/heart-cream.webp" alt="酥酥比心" width="420" height="420" loading="lazy" decoding="async">
-          <img class="theme-img theme-jelly" src="assets/heart-jelly.webp" alt="琉璃果冻酥酥比心" width="420" height="372" loading="lazy" decoding="async">
+          <img class="theme-img theme-cream" data-src="assets/heart-cream.webp" alt="酥酥比心" width="420" height="420" loading="lazy" decoding="async">
+          <img class="theme-img theme-jelly" data-src="assets/heart-jelly.webp" alt="琉璃果冻酥酥比心" width="420" height="372" loading="lazy" decoding="async">
           <div>
             <p class="quote">“先别急，歌单我来翻；你只管点播放。”</p>
             <p class="quote-sub">酥酥会在发现页、搜索、每日推荐和登录提示里探出头，不贴纸、不高饱和，只是安静陪着。</p>
@@ -778,23 +788,23 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
 
       <div class="gallery-grid" role="list">
         <figure class="shot" role="listitem" data-reveal>
-          <button type="button" class="shot-open" data-lightbox="0" aria-label="放大查看：发现页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-discover.webp" alt="奶油烘焙主题发现页：晚上好、想听点什么的问候式品牌头，下面有每日推荐、私人 FM 和接着听" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-discover-jelly.webp" alt="琉璃果冻主题发现页：晚上好、想听点什么的问候式品牌头，下面有每日推荐、私人 FM 和接着听" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <button type="button" class="shot-open" data-lightbox="0" aria-label="放大查看：发现页"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-discover.webp" alt="奶油烘焙主题发现页：晚上好、想听点什么的问候式品牌头，下面有每日推荐、私人 FM 和接着听" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-discover-sm.webp 480w, assets/shot-discover.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-discover-jelly.webp" alt="琉璃果冻主题发现页：晚上好、想听点什么的问候式品牌头，下面有每日推荐、私人 FM 和接着听" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-discover-jelly-sm.webp 480w, assets/shot-discover-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
           <figcaption class="shot-copy"><b><span>01</span>发现</b><p>问候式品牌头，两套主题统一；右上角不再堆设置入口。</p></figcaption>
         </figure>
         <figure class="shot" role="listitem" data-reveal data-delay="1">
-          <button type="button" class="shot-open" data-lightbox="1" aria-label="放大查看：播放页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-player.webp" alt="奶油烘焙主题播放页：左上角左向返回箭头，封面下方显示两行歌词预览" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-player-jelly.webp" alt="琉璃果冻主题播放页：左上角左向返回箭头，封面下方显示两行歌词预览" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <button type="button" class="shot-open" data-lightbox="1" aria-label="放大查看：播放页"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-player.webp" alt="奶油烘焙主题播放页：左上角左向返回箭头，封面下方显示两行歌词预览" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-player-sm.webp 480w, assets/shot-player.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-player-jelly.webp" alt="琉璃果冻主题播放页：左上角左向返回箭头，封面下方显示两行歌词预览" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-player-jelly-sm.webp 480w, assets/shot-player-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
           <figcaption class="shot-copy"><b><span>02</span>播放</b><p>封面下两行歌词，当前句与下一句一眼看到；左上角左向返回。</p></figcaption>
         </figure>
         <figure class="shot" role="listitem" data-reveal data-delay="2">
-          <button type="button" class="shot-open" data-lightbox="2" aria-label="放大查看：歌词页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-lyrics.webp" alt="奶油烘焙主题歌词页：歌词整宽居中，底部有跳到 1:17 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-lyrics-jelly.webp" alt="琉璃果冻主题歌词页：歌词整宽居中，底部有跳到 1:38 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <button type="button" class="shot-open" data-lightbox="2" aria-label="放大查看：歌词页"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-lyrics.webp" alt="奶油烘焙主题歌词页：歌词整宽居中，底部有跳到 1:17 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-lyrics-sm.webp 480w, assets/shot-lyrics.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-lyrics-jelly.webp" alt="琉璃果冻主题歌词页：歌词整宽居中，底部有跳到 1:38 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-lyrics-jelly-sm.webp 480w, assets/shot-lyrics-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
           <figcaption class="shot-copy"><b><span>03</span>歌词</b><p>整宽居中；拖动只预览，点箭头才跳转到对应时间点。</p></figcaption>
         </figure>
         <figure class="shot" role="listitem" data-reveal data-delay="3">
-          <button type="button" class="shot-open" data-lightbox="3" aria-label="放大查看：设置页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-settings.webp" alt="奶油烘焙主题设置页：固定毛玻璃页头，外观与播放分组" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-settings-jelly.webp" alt="琉璃果冻主题设置页：固定毛玻璃页头，外观与播放分组" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <button type="button" class="shot-open" data-lightbox="3" aria-label="放大查看：设置页"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-settings.webp" alt="奶油烘焙主题设置页：固定毛玻璃页头，外观与播放分组" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-settings-sm.webp 480w, assets/shot-settings.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-settings-jelly.webp" alt="琉璃果冻主题设置页：固定毛玻璃页头，外观与播放分组" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-settings-jelly-sm.webp 480w, assets/shot-settings-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
           <figcaption class="shot-copy"><b><span>04</span>设置</b><p>四个分组加固定毛玻璃页头，主题、歌词字号音质一页收好。</p></figcaption>
         </figure>
         <figure class="shot" role="listitem" data-reveal data-delay="3">
-          <button type="button" class="shot-open" data-lightbox="4" aria-label="放大查看：关于页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-about.webp" alt="奶油烘焙主题设置关于页：可颂音乐 / Kesong Music 品牌行与版本信息" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-about-jelly.webp" alt="琉璃果冻主题设置关于页：可颂音乐 / Kesong Music 品牌行与版本信息" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <button type="button" class="shot-open" data-lightbox="4" aria-label="放大查看：关于页"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-about.webp" alt="奶油烘焙主题设置关于页：可颂音乐 / Kesong Music 品牌行与版本信息" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-about-sm.webp 480w, assets/shot-about.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-about-jelly.webp" alt="琉璃果冻主题设置关于页：可颂音乐 / Kesong Music 品牌行与版本信息" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-about-jelly-sm.webp 480w, assets/shot-about-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
           <figcaption class="shot-copy"><b><span>05</span>关于</b><p>「可颂音乐 / Kesong Music」品牌行，版本号和关于信息集中在这里。</p></figcaption>
         </figure>
       </div>
@@ -990,8 +1000,8 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" href="#top" aria-label="回到顶部">
-          <img class="theme-img theme-cream" src="assets/app-icon-cream.webp" alt="" width="512" height="512" loading="lazy" decoding="async">
-          <img class="theme-img theme-jelly" src="assets/app-icon-jelly.webp" alt="" width="512" height="512" loading="lazy" decoding="async">
+          <img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">
+          <img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">
           <span class="brand-text"><b>可颂音乐</b><small>Kesong Music</small></span>
         </a>
         <p>把歌，烤得刚刚好；再冒个泡。可颂音乐是一款本地优先的小众听歌 App，用面包和旋律慢慢烤出来。</p>
@@ -1025,7 +1035,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
       </div>
     </div>
     <div class="footer-bottom">
-      <span class="brand-mini"><img class="theme-img theme-cream" src="assets/app-icon-cream.webp" alt="" width="512" height="512" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/app-icon-jelly.webp" alt="" width="512" height="512" loading="lazy" decoding="async">© 2026 可颂音乐 · Kesong Music</span>
+      <span class="brand-mini"><img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async"><img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">© 2026 可颂音乐 · Kesong Music</span>
       <span>本站为纯静态页面，不收集个人信息 · 用面包和旋律慢慢烤出来</span>
     </div>
   </div>
@@ -1053,7 +1063,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
     </div>
     <div class="lb-stage">
       <button type="button" class="lb-nav lb-prev" id="lbPrev" aria-label="上一张"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
-      <img id="lightboxImg" src="assets/shot-discover.webp" alt="奶油烘焙主题发现页：晚上好、想听点什么的问候式品牌头" width="720" height="1600" decoding="async">
+      <img id="lightboxImg" alt="奶油烘焙主题发现页：晚上好、想听点什么的问候式品牌头" width="720" height="1600" decoding="async">
       <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="下一张"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
     </div>
     <p class="lb-desc" id="lightboxDesc"></p>
@@ -1080,6 +1090,16 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
   var root=document.documentElement;
   var STYLE_KEY='ks-site-style', MODE_KEY='ks-site-mode';
 
+  function applyThemeImages(){
+    var style=root.getAttribute('data-style')||'cream';
+    document.querySelectorAll('img.theme-img[data-src]').forEach(function(img){
+      if(!img.classList.contains('theme-'+style)) return;
+      if(img.getAttribute('src')) return;
+      var ss=img.getAttribute('data-srcset');
+      if(ss) img.setAttribute('srcset', ss);
+      img.setAttribute('src', img.getAttribute('data-src'));
+    });
+  }
   function syncUI(){
     var style=root.getAttribute('data-style')||'cream';
     var mode=root.getAttribute('data-mode')||'light';
@@ -1103,6 +1123,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
   function setStyle(style, persist){
     if(style!=='cream' && style!=='jelly') return;
     root.setAttribute('data-style', style);
+    applyThemeImages();
     if(persist!==false){ try{ localStorage.setItem(STYLE_KEY, style); }catch(e){} }
     syncUI();
   }
@@ -1113,6 +1134,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
     syncUI();
   }
   function initTheme(){
+    applyThemeImages();
     syncUI();
   }
   initTheme();
@@ -1201,7 +1223,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
       var cream=btn.querySelector('.theme-cream')||btn.querySelector('img');
       var jelly=btn.querySelector('.theme-jelly')||cream;
       var copy=fig.querySelector('.shot-copy');
-      function pick(img){ return {src:img.getAttribute('src'),alt:img.getAttribute('alt')||''}; }
+      function pick(img){ return {src:img.getAttribute('src')||img.getAttribute('data-src')||'',alt:img.getAttribute('alt')||''}; }
       return {
         cream:pick(cream),
         jelly:pick(jelly),
