@@ -19,7 +19,7 @@ enum MusicSource {
   }
 }
 
-/// 酷狗私人 FM 等场景下发的播放票据。
+/// 酷狗私人 FM 等场景下发的播放票据，取流时原样交给 `/tracker/v5/url`。
 @immutable
 class KugouAuthTicket {
   const KugouAuthTicket({
@@ -245,6 +245,6 @@ class PlayUrl {
   final int? bitrate;
   final Map<String, String> headers;
 
-  /// 会员曲/版权限制下。
+  /// 会员曲/版权限制下，接口只给了十几秒试听片段（按大小÷时长反推码率 < 40kbps）。
   final bool partial;
 }

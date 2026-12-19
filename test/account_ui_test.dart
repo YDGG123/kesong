@@ -518,7 +518,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('设置页「推荐 · 不喜欢的歌」：显示数量，管理页清空需确认，空态回连设置', (tester) async {
+  testWidgets('设置页「不喜欢的歌」：显示数量，管理页清空需确认，空态回连设置', (tester) async {
     final harness = _Harness(loggedIn: true);
     final sunny = _track('d1', '晴天', '周杰伦', 269);
     final nocturne = _track('d2', '夜曲', '周杰伦', 226);
@@ -541,7 +541,6 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('推荐'), findsOneWidget);
     expect(find.text('不想被推荐的歌，随时可以恢复推荐'), findsOneWidget);
     expect(find.text('2 首'), findsOneWidget);
 

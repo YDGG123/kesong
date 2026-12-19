@@ -25,7 +25,7 @@ class LyricStage extends StatefulWidget {
   final double offset;
   final ValueChanged<double> onSeek;
 
-  /// 未滑动时轻点歌词：返回封面。
+  /// 未滑动（非预览态）时轻点歌词：返回封面页。
   final VoidCallback onShowCover;
   final bool reduceMotion;
 
@@ -41,7 +41,7 @@ class _LyricStageState extends State<LyricStage> {
   final ValueNotifier<double> _scroll = ValueNotifier<double>(0);
   final ValueNotifier<int> _active = ValueNotifier<int>(-1);
 
-  /// 预览选中行（-1 表示不在预览态）。
+  /// 预览选中行（-1 表示不在预览态）。拖动时跟随手指，松手后保留，直到点箭头跳转或轻点取消。
   final ValueNotifier<int> _previewIndex = ValueNotifier<int>(-1);
 
   _LyricLayout? _layout;
@@ -100,7 +100,7 @@ class _LyricStageState extends State<LyricStage> {
     if (active != _active.value) {
       _active.value = active;
     }
-    // 拖动或预览态不自动跟随。
+    // 拖动或预览态不自动跟随，等用户点箭头跳转或轻点取消。
     if (_dragging || _previewIndex.value >= 0) return;
     final target = layout.targetFor(active);
     final now = _stopwatch.elapsedMicroseconds;
@@ -189,7 +189,7 @@ class _LyricStageState extends State<LyricStage> {
     return bestIndex;
   }
 
-  /// 轻点歌词：返回封面或退出预览。
+  /// 没有滑动时轻点歌词：返回封面；预览态下轻点空白：取消预览回到自动跟随。
   void _handleTap() {
     if (_previewIndex.value >= 0) {
       _exitPreview();
@@ -198,7 +198,7 @@ class _LyricStageState extends State<LyricStage> {
     widget.onShowCover();
   }
 
-  /// 退出预览态。
+  /// 退出预览态，回到当前句自动居中跟随。
   void _exitPreview() {
     _previewIndex.value = -1;
     _dragging = false;
@@ -207,7 +207,7 @@ class _LyricStageState extends State<LyricStage> {
     setState(() {});
   }
 
-  /// 点箭头跳到选中句。
+  /// 点箭头：跳到预览选中的那一句，并恢复跟随。
   void _handleJump() {
     final layout = _layout;
     final index = _previewIndex.value;
@@ -259,7 +259,7 @@ class _LyricStageState extends State<LyricStage> {
       _previewIndex.value = -1;
       return;
     }
-    // 松手只吸附到选中行，点箭头才跳转。
+    // 松手不直接跳转：吸附到选中行并保留箭头，等用户点箭头才跳。
     _scroll.value = layout.targetFor(index);
   }
 
@@ -323,7 +323,7 @@ class _LyricStageState extends State<LyricStage> {
                 ).createShader(rect),
                 child: CustomPaint(painter: painter, size: Size(width, height)),
               ),
-              // 预览态底部浮出跳转箭头按钮。
+              // 预览态：底部浮出「跳到 m:ss →」按钮，只有点它才会跳到对应时间点。
               Positioned(
                 left: 0,
                 right: 0,
@@ -364,7 +364,7 @@ class _LyricStageState extends State<LyricStage> {
           ),
         );
 
-        // 读屏时只播报当前歌词句。
+        // 读屏时只播报当前歌词句（liveRegion），避免把整屏歌词逐行念一遍。
         return ValueListenableBuilder<int>(
           valueListenable: _active,
           child: stage,
@@ -395,7 +395,7 @@ String _formatTime(double seconds) {
 
 const double _kJumpArrowHeight = MoeTouch.minTarget;
 
-/// 预览态的跳转箭头按钮。
+/// 预览态的箭头按钮：点一下才跳到选中句对应的时间点。
 class _LyricJumpArrow extends StatefulWidget {
   const _LyricJumpArrow({super.key, required this.time, required this.onTap});
 
@@ -662,6 +662,7 @@ class _LyricLayout {
         0,
         (sum, token) => sum + token.width,
       );
+      // 相对整块舞台宽度居中（之前按内容宽居中再从 x=0 起画，会整体偏左）。
       var x = lyricRowStartX(canvasWidth: canvasWidth, rowWidth: rowWidth);
       final placed = <_PlacedToken>[];
       for (final token in rowTokens) {
@@ -676,7 +677,7 @@ class _LyricLayout {
   }
 }
 
-/// 一行歌词的横向起点。
+/// 一行歌词的横向起点：按整个歌词舞台宽度居中。
 double lyricRowStartX({required double canvasWidth, required double rowWidth}) {
   return math.max(0.0, (canvasWidth - rowWidth) / 2);
 }

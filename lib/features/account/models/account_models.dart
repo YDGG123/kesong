@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// 一次酷狗登录会话。
+/// 一次酷狗登录会话。token 只落到原生安全存储（iOS Keychain，安卓 M5 接 Keystore）。
 @immutable
 class AccountSession {
   const AccountSession({
@@ -292,7 +292,7 @@ class CloudUploadSong {
 }
 
 bool isAuthDeadText(String text) {
-  // 20017/20018 表示登录失效。
+  // 20017/20018：登录失效；35005：token 不属于当前（概念版）身份。
   return RegExp(r'\b2001[78]\b|\b35005\b|token invalid|登录信息失效|登录已失效|请重新登录')
       .hasMatch(text);
 }

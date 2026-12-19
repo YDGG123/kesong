@@ -112,7 +112,7 @@ class KuwoClient implements MusicSourceClient, QualityAwareSourceClient {
     );
   }
 
-  /// 优先专辑封面；现场版/无专辑条目接口只给歌手图，用 500 号头像兜底。
+  /// 优先专辑封面；现场版/无专辑条目接口只给歌手图，用 500 号头像兜底，避免列表出现空封面。
   static String? _coverOf(String albumPic, String artistPic) {
     final useArtist = albumPic.isEmpty;
     final pic = useArtist ? artistPic : albumPic;
@@ -121,7 +121,7 @@ class KuwoClient implements MusicSourceClient, QualityAwareSourceClient {
       return pic.replaceFirst(RegExp(r'^http://'), 'https://');
     }
     var path = pic.startsWith('/') ? pic.substring(1) : pic;
-    // 歌手图字段自带尺寸段（如 120/s4s56/...），换成 500。
+    // 歌手图字段自带尺寸段（如 120/s4s56/...），换成 500 号头像时去掉原尺寸段。
     if (useArtist) path = path.replaceFirst(RegExp(r'^\d+/'), '');
     final host = useArtist ? _artistCoverHost : _coverHost;
     return '$host/$path';
@@ -235,7 +235,7 @@ class KuwoClient implements MusicSourceClient, QualityAwareSourceClient {
 
   @override
   Future<LyricFetch?> lyric(Track track) async {
-    // 酷我新版歌词接口需要 httpsStatus=1 和 reqId。
+    // 酷我新版歌词接口需要 httpsStatus=1 和 reqId，且不能带 m.kuwo.cn 的 Referer。
     Object? lastBody;
     for (var attempt = 0; attempt < 3; attempt++) {
       final uri = _lyricEndpoint.replace(

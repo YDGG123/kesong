@@ -125,7 +125,7 @@
 - 验收（2026-12-16）：
   - Android 15 模拟器 `moe35`：启动瞬间为奶油底 + 蜜桃圆 + 珊瑚音符；应用抽屉显示「萌音」新图标；搜索「稻香」中无专辑封面的条目回退显示歌手照片。截图 `docs/screenshots/m6-android-splash.png`、`m6-android-icon.png`、`m6-android-search-covers.png`。
   - 性能数据：调试包冷启动 `TotalTime 7252 ms`（无头软件模拟器，非真机）；release 包在无 Vulkan 的软件模拟器上因 Impeller 持续占用渲染线程无法进入首屏，已记录为模拟器限制并停止用 release 包做模拟器验收，正式包保留 Impeller。
-- 暂未纳入 M6（发版前须完成，见 `docs/release-checklist.md`）：iOS 16.4 真机、安卓低端真机、蓝牙手表/车机歌词回归；真机冷启动/帧率/内存数据回填；iOS 真机签名与 Android 正式 keystore；`cupertino_icons` 字体警告清理；版本号、tag 与 Release 需经用户确认后执行。
+- 暂未纳入 M6（发版前须完成，见 `docs/release-checklist.md`）：iOS 16.4 真机、安卓低端真机、蓝牙手表/车机歌词回归；真机冷启动/帧率/内存数据回填；iOS 真机签名与 Android 正式 keystore；`cupertino_icons` 字体警告清理；版本号、tag 与 Release 在发版时统一执行。
 ## M7 设计奖级体验升级：沉浸播放与个性化（已完成）
 
 - 设置真正落盘：抽出 `lib/core/storage/key_value_store.dart`（`KeyValueStore` / `NativeKeyValueStore` / `MemoryKeyValueStore` / `keyValueStoreProvider`），`features/player/data/prefs.dart` 与 `player_controller.dart` 保留兼容导出；`AppSettings` 新增 `lyricTextSize` 与 `toJson` / `fromJson` / `load` / `save`（脏数据、类型错误、未知枚举均逐项回退默认）；`main.dart` 在 `runApp` 前预读 `moe.settings.v1`（800ms 超时兜底），避免首帧主题闪烁；设置页版本改为 `2.0.0`，页脚改为「萌音 2.0.0」。
@@ -175,7 +175,7 @@
 - 缓存清理：登录、退出、token 续期换新时清理 `moe.playauth.v1`。
 - 测试：新增 `test/kugou_vip_test.dart` 10 个用例（授权链参数与签名、缓存复用/失效换新、免费曲优先、失败回退、`v5/url` 兜底、未登录提示、登录续期、FM 票据、票据持久化）；`./scripts/check.sh` 全绿（253 个测试，format/analyze 0 问题）。
 - 实测（2026-12-17，Android 15 模拟器，概念版 VIP 账号）：搜索《晴天》点击周杰伦版，播放页显示「正在播放 · 酷狗 · 标准」，进度推进到 0:06/4:29，`moe.playauth.v1` 授权缓存已生成，`files/moe-audio` 生成约 4.3MB 完整 mp3 离线缓存，截图 `docs/screenshots/m9-android-vip-play.png`；随后打开私人 FM 智能红心，成功播放《宽心 · 田园》并推进到 0:14/2:51，FM 票据路径同时验证通过，截图 `docs/screenshots/m9-android-fm-play.png`。
-- iOS 仍以未签名 IPA 交付（本机无签名身份），需自签安装；iOS 真机账号登录 + 会员曲播放待用户实测确认。
+- iOS 仍以未签名 IPA 交付（本机无签名身份），需自签安装；iOS 真机账号登录 + 会员曲播放待真机实测确认。
 
 ## M10 信息架构重构与酷狗会员无损取流（已完成）
 
@@ -234,7 +234,7 @@
 
 ## M12：主题风格可选——奶油烘焙 / 琉璃果冻（已完成）
 
-- 背景：方案 A「奶油烘焙」与方案 B「琉璃果冻」（去紫后的青提汽水版）定稿后，用户确认两套都要、做成主题风格可选，默认奶油烘焙，设置页切换即时生效并写入本地。
+- 背景：方案 A「奶油烘焙」与方案 B「琉璃果冻」（去紫后的青提汽水版）定稿后确定两套都要、做成主题风格可选，默认奶油烘焙，设置页切换即时生效并写入本地。
 - 令牌（`lib/app/theme/tokens.dart`）：新增枚举 `MoeThemeStyle { cream('奶油烘焙'), jelly('琉璃果冻') }` 与 `fromName`（未知/缺失回退 cream）；`MoeColors` 新增 `style / accent2 / glassLine / glassShine / meshA / meshB / meshC` 与 `isJelly`，静态色板 `MoeColors.jellyLight`（青提汽水：bg `#F4FBF8`、accent `#087868` 等）与 `MoeColors.jellyDark`（午夜青提：bg `#0D2226`、accent `#5BDCC4` 等），`MoeColors.forTheme(style, brightness)` 分发，`light/dark` 保持奶油烘焙；`surfaceAt` / `surfaceOver` 处理琉璃果冻自带的半透明表面，深色下不会把玻璃卡片叠成灰白。
 - 主题与设置：`buildMoeTheme` 支持 `style` 参数，新增 `moeThemeFor(style, brightness)`，`moeLightTheme/moeDarkTheme` 仍为奶油烘焙；`AppSettings` 新增 `themeStyle`（JSON 键 `themeStyle`，旧数据/未知值回退 cream）并落盘 `moe.settings.v1`；`main.dart` 首帧预读 800ms 超时时把未完成的读取交给 `initialAppSettingsLoadProvider`，`MoeApp` 在首帧后 `adoptLoaded` 补挂本地设置（用户已手动改过则不覆盖），慢设备冷启动也不会丢皮肤。
 - 设置页与设计页：`settings_page.dart` body 改用 `MoeBackground`；「外观」拆成「主题风格」双列卡片（每套显示浅+深预览、选中描边与勾选、说明）与「明暗模式」（三档预览按当前主题风格实时取色，副标题显示「当前是『X』」）；设计系统页标语随风格切换。
@@ -343,4 +343,46 @@
 - 版本号：`pubspec.yaml` 升到 `1.0.1+3`，兜底常量 `kAppVersion`/`kAppBuild` 同步为 `1.0.1`/`3`。
 - 安装包：`kesong-1.0.1-arm64-v8a.apk`、`kesong-1.0.1-armeabi-v7a.apk`、`kesong-1.0.1-unsigned.ipa`，已上传到 Gitee 与 GitHub 两边 Release 并打 tag `v1.0.1`；`update.json` 主面板只显示 1.0.1 一条更新说明，1.0.0 收进「查看更新历史」。
 - 测试：`./scripts/check.sh` 全绿（392 个测试，format / analyze 0 问题）。
-- App 内更新回归：待用户用 1.0.0 旧包在真机点「检查更新 → 下载 → 覆盖安装」，确认保留登录与本地数据。
+- App 内更新回归：iOS 真机已验证 1.0.0 → 1.0.1 App 内更新，覆盖安装后登录与本地数据保留。
+
+## M17：原生返回手势与迷你播放条切歌（已完成）
+
+- 版本号：`pubspec.yaml` 升到 `1.0.2+4`，兜底常量 `kAppVersion`/`kAppBuild` 同步为 `1.0.2`/`4`。
+- 更新通道分离：正式包与开发版在编译期分开（`MOE_UPDATE_CHANNEL`），正式包只读发布清单 `update.json`，开发版只读独立的开发清单，普通用户不会收到开发版。
+- 播放页返回：左上角由向下箭头改为返回箭头（`arrow_back_ios_new_rounded`，tooltip「返回」）；新增 `PopScope`，系统返回在歌词页先回封面、再返回才关闭播放页。
+- iOS 原生转场与返回手势：全站 iOS 页面改用 `CupertinoPageTransitionsBuilder`，`/player` 在 iOS 使用 `CupertinoPage`，支持系统左缘向右滑返回；歌词页内左缘右滑先回封面。播放页手势层改为撑满整宽的 `RawGestureDetector` + `_EdgeAwareHorizontalDragGestureRecognizer`，iOS 封面页把左缘 20dp/安全区让给系统手势，其它平台保留自绘左缘右滑关闭。
+- 迷你播放条：右侧新增「上一首 / 下一首」两个 44×44 控件（保留居中播放/暂停与缓冲态），360dp 窄屏不溢出。
+- 测试：新增 8 项回归（开发/正式通道清单隔离、iOS/Android 转场、返回箭头、系统返回与左缘滑动、歌词页左缘右滑、迷你播放条切歌与窄屏布局等）。`./scripts/check.sh` 全绿（400 个测试，format / analyze 0 问题）。
+- 验收（2026-12-19，Android 15 模拟器 `moe35` debug 包）：首页迷你播放条显示「上一首 / 暂停·播放 / 下一首」三键；播放页左上角显示返回箭头，封面下方显示两行歌词预览（当前句「晴天 - 周杰伦 (Jay Chou)」+ 下一句「词：周杰伦」）；点返回箭头回到首页。截图 `docs/screenshots/m17-home-mini-player.png`、`docs/screenshots/m17-player-back-lyrics.png`。iOS 原生滑返由用户真机验收。
+
+## M18：设置页布局收敛（已完成）
+
+- 分组与信息架构：原 7 个分组（外观/体验/歌词/音质/推荐/关于）收敛为「外观 / 播放 / 体验 / 关于」4 组；歌词字号、音质偏好与「不喜欢的歌」入口合并进播放卡。外观两张独立大卡合并为一张：主题风格预览 122dp → 88dp 迷你场景（保留奶油/琉璃的排版与材质差异、酥酥图片数量不变），说明文案缩成单行短句；明暗模式从三张 92dp 预览卡改为与歌词/音质一致的三段胶囊，去掉「当前是…」与多余提示。
+- 控件与触控：新增 `_ControlHeader`（徽章 + 标题 + 副说明）与 `_SegmentOption`（`Semantics` selected + 按压反馈 + `minHeight 44pt`）供明暗模式、歌词字号、音质偏好共用；歌词字号原 42pt 按钮补到 44pt+；音质档位角标字号回归 `labelSmall`。
+- 头部与页脚：设置页头改为固定 `_SettingsHeader` 毛玻璃（`BackdropFilter` 20 + `colors.bg` 86% + `colors.line` 底部分隔线），滚动时列表在分隔线处裁切，不再直接贴在副标题下；页脚移除重复版本号，版本号只在关于卡显示一次，第三方组件许可仍按原样放在页脚底部小字（11sp 灰色文字，保留 ≥44pt 触控区域）。设置入口只保留在「我的」页右上角，移除发现页品牌头右侧的调节按钮，发现页头部只留品牌与问候语。
+- 测试：新增「设置页收敛为四个分组、版本号只在关于卡出现一次」「固定头部带毛玻璃与底部分隔线、滚动后不贴内容」「分段控件触控高度 ≥44 且即时生效」「360dp 窄屏 + 1.3 倍字体滚动到底无溢出」4 项回归，触感开关用例补滚动到「体验」；`./scripts/check.sh` 全绿（404 个测试，format / analyze 0 问题）。
+- 验收（2026-12-19，Android 15 模拟器 `moe35` debug 包）：首屏完整展示外观卡与播放卡上半，向下滚动头部毛玻璃/分隔线正常，播放卡合并歌词字号、音质偏好与不喜欢的歌，体验卡与关于卡完整，页脚只留酥酥提示；截图 `docs/screenshots/m18-settings-top.png`、`m18-settings-mid.png`、`m18-settings-bottom.png`、`m18-discover-header.png`。
+
+
+## M19：自动检查更新与轻量提示（已完成）
+
+- 触发与节流：`AppShell` 改为 `ConsumerStatefulWidget + WidgetsBindingObserver`，冷启动首帧后延迟 1.5 秒调用 `UpdateController.autoCheckIfDue(coldStart: true)`，回到前台（`resumed`）时按间隔补查；正式通道 12 小时一次，开发通道 30 分钟一次（`updateAutoCheckIntervalProvider`）；Widget 测试默认关闭自动检查，专项用例显式注入假网络与时钟。
+- 静默检查语义：`UpdateController` 抽出公共的 `_resolveUpdate`（主清单→回退清单→当前版本/ABI→选包→比较版本），新增 `autoCheckIfDue`。自动检查不进入 `checking/error`，失败和缺当前平台安装包都完全静默，只记录尝试时间；不覆盖手动检查中、`downloading`、`downloaded`、`available` 或安装中状态。冷启动时若上次存在未处理的新版提醒会忽略节流补查一次，避免重启后提醒因 12 小时节流消失。
+- 持久化：新增 `lib/features/update/update_meta.dart`，键 `moe.update.meta.v1` 保存 `lastCheckedAtMs`、`notifiedVersion`、`dismissedVersion`；版本标识用「版本名+构建号」区分同名不同构建，解析宽松容错。`check()` 手动检查成功也会更新检查时间与通知版本。
+- 轻提示 UI：发现新版不弹窗。底部「我的」tab 图标右上角出现提示点（`MoeNavItem.showBadge`，`nav-update-dot`）；「我的」页顶部出现可关闭更新条「可颂 x.y.z 可更新 · 查看 ›」（`_UpdateBanner`，主区域视觉高度 ≥44pt，关闭按钮 44×44pt，`library-update-banner` / `library-update-dismiss`），点主区域打开现有 `UpdateSheet` 并直接复用已拿到的清单与安装包状态（不重复请求清单，也不会因临时断网把已发现的新版盖成错误）；我的页设置按钮右上角与设置页关于卡「检查更新」行尾显示「有新版本 x.y.z」（主色加粗）。发现页不出现任何更新横幅。关闭更新条即忽略当前版本（含构建号），提示点、更新条与关于行提示全部消失，手动检查仍展示新版；更高版本发布后重新提示。
+- 测试：新增 13 项 —— `test/update_test.dart` 8 项（元信息编解码容错与构建号版本键、首次自动检查写入元信息、12 小时节流、重启冷启动补查与普通回前台节流、失败静默且手动检查报错、缺平台包静默、忽略版本后同版本不提示与更高版本重提示、不覆盖手动检查/下载中/已下载状态）；`test/app_flow_test.dart` 5 项（自动检查发现新版后的轻提示与点更新条直接进入面板、关闭更新条忽略版本、自动检查失败静默且手动检查报错、回到前台按间隔节流、360dp 窄屏 + 1.3 倍字体不溢出）。`./scripts/check.sh` 全绿（417 个测试，format / analyze 0 问题）。
+- 验收（2026-12-19，Android 15 模拟器 `moe35` debug 包，真实账号「益达」概念版 VIP，本地更新服务提供演示清单）：首次冷启动后模拟器日志/本地 HTTP 服务记录自动 `GET /update.json` 200；发现页保持干净，仅底部「我的」tab 显示提示点；「我的」页顶部显示「可颂音乐 1.0.3 可更新 · 查看」更新条、设置按钮右上角圆点与底部「我的」tab 提示点；设置→关于页「检查更新」行尾显示主色「有新版本 1.0.3」；点击更新条打开更新面板显示「发现新版本 v1.0.3」；点更新条关闭按钮后更新条与所有提示点消失，偏好文件写入已提醒与已忽略版本。截图 `docs/screenshots/m19-auto-update-discover.png`、`m19-auto-update-library.png`、`m19-auto-update-settings.png`、`m19-auto-update-dismissed.png`。
+
+
+## M21：显示名「可颂音乐」与发现页统一问候头（已完成）
+
+- 系统显示名：Android `AndroidManifest.xml` 的 `android:label` 与 iOS `Info.plist` 的 `CFBundleDisplayName` / `CFBundleName` 统一改为「可颂音乐」；`MaterialApp.title`、第三方许可页 `applicationName` 与安卓/iOS 安装、相册权限提示同步使用「可颂音乐」，应用内日常品牌简称仍保留「可颂」。
+- 关于页洋气感：设置→关于卡新增首行「可颂音乐 / Kesong Music」，版本与检查更新顺延；README 标题改为「可颂音乐 · Kesong Music」。
+- 发现页头部：奶油烘焙不再使用大号「可颂」+ 小字「好歌趁热听」的旧排版，与琉璃果冻共用同一问候式品牌头——第一行按小时问候（登录后「中午好，昵称」/未登录「可颂 · 耳朵的小面包房」），第二行 24sp「想听点什么？」；更新条文案改为「可颂音乐 x.y.z 可更新」。
+- 测试与验收：更新首页品牌头、主题切换与更新条相关断言，关于卡断言新增「可颂音乐」「Kesong Music」；`./scripts/check.sh` 全绿（417 个测试，format / analyze 0 问题）。构建调试包用 `aapt2` 核对 `application-label:'可颂音乐'`、`Info.plist` 两项均为「可颂音乐」；Android 模拟器 `moe35` 实拍奶油发现页新问候头与设置关于卡，截图 `docs/screenshots/m21-cream-discover.png`、`docs/screenshots/m21-about-brand.png`。
+
+## M22：1.0.2 正式发布（已完成）
+
+- 版本号：对外正式版按 `1.0.1 → 1.0.2` 顺号，`pubspec.yaml` 为 `1.0.2+7`，兜底常量同步 `1.0.2`/`7`；`./scripts/check.sh` 全绿（417 个测试，format / analyze 0 问题）。
+- 安装包：`kesong-1.0.2-arm64-v8a.apk`、`kesong-1.0.2-armeabi-v7a.apk`、`kesong-1.0.2-unsigned.ipa`，核对版本号 `1.0.2`/构建号 `7`、标签「可颂音乐」、分架构仅含各自 ABI，Android 签名与正式 keystore 一致。
+- 更新清单：`update.json` 主面板只展示 1.0.2 更新说明，1.0.1 与 1.0.0 收进更新历史；安装包上传到 Gitee 与 GitHub 两边 Release 并打 tag `v1.0.2`。

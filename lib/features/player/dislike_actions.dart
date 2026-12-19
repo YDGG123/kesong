@@ -9,7 +9,7 @@ import 'dislike_controller.dart';
 import 'models/track.dart';
 import 'player_controller.dart';
 
-/// 点「不喜欢」的统一入口。
+/// 点「不喜欢」的统一入口：标记（本地/官方黑名单）+ 队列与 FM 联动 + 可撤销提示。
 Future<void> toggleDislikeFromUi({
   required ProviderContainer container,
   required Track track,

@@ -18,7 +18,7 @@ abstract class UpdateNetwork {
   });
 }
 
-/// 基于 dart:io HttpClient。
+/// 基于 dart:io HttpClient 的轻量更新网络实现（不额外引入第三方依赖）。
 class HttpUpdateNetwork implements UpdateNetwork {
   HttpUpdateNetwork({HttpClient? client})
     : _client = client ?? _defaultClient();

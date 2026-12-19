@@ -49,7 +49,7 @@ class CacheStatInfo {
   final String coverDir;
 }
 
-/// 原生离线缓存能力的抽象。
+/// 原生离线缓存能力的抽象：iOS 用 MethodChannel，测试里用内存假实现。
 abstract interface class CacheNative {
   Future<CacheStatInfo> stat();
   Future<List<CacheFileInfo>> list();

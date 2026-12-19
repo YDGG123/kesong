@@ -48,7 +48,7 @@ class MusicCatalog {
     );
   }
 
-  /// 顺着「主源 → alts → 现场搜索其他源」依次试。
+  /// 顺着「主源 → alts → 现场搜索其他源」依次试：。
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
@@ -69,7 +69,7 @@ class MusicCatalog {
     if (first.full != null) return first.full!;
     partial = first.partial;
 
-    // 单源搜索/旧会话里的歌没有 alts。
+    // 单源搜索/旧会话里的歌没有 alts，失败后现场去其他源按歌名+歌手找同一首。
     final discoveries = await _discoverAlternatives(track, tried);
     if (discoveries.isNotEmpty) {
       final second = await _tryChain(
@@ -88,7 +88,7 @@ class MusicCatalog {
     throw SourceException(message, trace: List<String>.unmodifiable(trace));
   }
 
-  /// 歌词：先用主源。
+  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源。
   Future<LyricFetch?> resolveLyric(Track track, {Track? via}) async {
     final attempts = <Track>[
       track,

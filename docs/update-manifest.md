@@ -113,4 +113,4 @@ python3 scripts/gen_update_json.py \
 - Android 发布包必须固定同一套签名 keystore（`android/app/key.properties`）；没有 `key.properties` 时 release 会回退 debug 签名，只适合本地验收，签名不一致的包无法覆盖安装。
 - 清单里的安装包 `url` 需要 HTTPS 公网可访问；建议同时填写 `sha256` 与 `size`，防止下载被截断或替换。
 - 更新检查只读清单，不上传设备信息；下载过程可取消，取消或校验失败会删除临时文件。
-- 默认主清单与安装包主地址走 Gitee（国内访问稳定），GitHub 作为回退清单与下载镜像；客户端不写死版本号，全部以 `update.json` 为准。发布新版时先把安装包传到两个平台的 Release，再把新的 `update.json` 推到 `main`。
+- 默认正式主清单与安装包主地址走 Gitee（国内访问稳定），GitHub 作为回退清单与下载镜像；客户端不写死版本号，全部以 `update.json` 为准。发布新版时先把安装包传到两个平台的 Release，再把新的 `update.json` 推到 `main`。

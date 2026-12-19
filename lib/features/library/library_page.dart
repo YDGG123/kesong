@@ -17,6 +17,8 @@ import '../account/models/account_models.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
+import '../update/update_controller.dart';
+import '../update/update_sheet.dart';
 import 'cache_controller.dart';
 import 'library_controller.dart';
 import 'models/cache_models.dart';
@@ -53,6 +55,9 @@ class LibraryPage extends ConsumerWidget {
     final cloud = ref.watch(cloudLibraryControllerProvider);
     final library = ref.watch(libraryControllerProvider);
     final cache = ref.watch(cacheControllerProvider);
+    final updateVersion = ref.watch(
+      updateControllerProvider.select((state) => state.noticeVersion),
+    );
     final allLists = <CloudPlaylist>[
       ...cloud.ownPlaylists,
       ...cloud.savedPlaylists,
@@ -88,13 +93,49 @@ class LibraryPage extends ConsumerWidget {
                     ],
                   ),
                 ),
-                MoeIconButton(
-                  icon: Icons.tune_rounded,
-                  tooltip: '设置与外观',
-                  onTap: () => context.push('/settings'),
+                SizedBox(
+                  width: MoeTouch.minTarget,
+                  height: MoeTouch.minTarget,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      MoeIconButton(
+                        icon: Icons.tune_rounded,
+                        tooltip: '设置与外观',
+                        onTap: () => context.push('/settings'),
+                      ),
+                      if (updateVersion != null)
+                        Positioned(
+                          top: 5,
+                          right: 5,
+                          child: Container(
+                            key: const Key('settings-update-dot'),
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              color: colors.danger,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: colors.surface,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
+            if (updateVersion != null) ...<Widget>[
+              const SizedBox(height: MoeSpace.md),
+              _UpdateBanner(
+                version: updateVersion,
+                onOpen: () => showUpdateSheet(context),
+                onDismiss: () =>
+                    ref.read(updateControllerProvider.notifier).dismissNotice(),
+              ),
+            ],
             const SizedBox(height: MoeSpace.lg),
             const _AccountCard(),
             const SizedBox(height: MoeSpace.md),
@@ -159,6 +200,118 @@ class LibraryPage extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 我的页顶部的轻量更新条：只在本版本未忽略时出现，关闭即忽略该版本。
+class _UpdateBanner extends StatelessWidget {
+  const _UpdateBanner({
+    required this.version,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  final String version;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    final theme = Theme.of(context);
+    return Container(
+      key: const Key('library-update-banner'),
+      decoration: BoxDecoration(
+        color: colors.accentSoft,
+        borderRadius: BorderRadius.circular(MoeRadius.lg),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.30)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: MoePressable(
+              onTap: onOpen,
+              haptic: false,
+              scale: 0.985,
+              semanticLabel: '可颂音乐 $version 可更新，查看',
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: MoeTouch.minTarget,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    left: 10,
+                    right: 4,
+                    top: 7,
+                    bottom: 7,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceAt(0.72),
+                          borderRadius: BorderRadius.circular(MoeRadius.sm),
+                        ),
+                        child: Icon(
+                          Icons.system_update_alt_rounded,
+                          size: 16,
+                          color: colors.accentInk,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          '可颂音乐 $version 可更新',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '查看',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.accentInk,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Tooltip(
+            message: '忽略此版本',
+            child: MoePressable(
+              onTap: onDismiss,
+              haptic: false,
+              semanticLabel: '忽略此版本',
+              child: SizedBox(
+                key: const Key('library-update-dismiss'),
+                width: MoeTouch.minTarget,
+                height: MoeTouch.minTarget,
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: colors.inkSoft,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

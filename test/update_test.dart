@@ -17,6 +17,7 @@ import 'package:kesong/features/update/update_controller.dart';
 import 'package:kesong/features/update/update_config.dart';
 import 'package:kesong/features/update/update_format.dart';
 import 'package:kesong/features/update/update_manifest.dart';
+import 'package:kesong/features/update/update_meta.dart';
 import 'package:kesong/features/update/update_network.dart';
 
 typedef _DownloadHandler = Future<void> Function(
@@ -33,6 +34,7 @@ class _FakeNetwork implements UpdateNetwork {
   final Map<String, Object> fetchErrorsByUri = <String, Object>{};
   final Map<String, String> manifestByUri = <String, String>{};
   final List<Uri> fetchUris = <Uri>[];
+  Completer<void>? fetchGate;
   _DownloadHandler? downloadHandler;
   int fetchCalls = 0;
   int downloadCalls = 0;
@@ -42,6 +44,8 @@ class _FakeNetwork implements UpdateNetwork {
   Future<String> fetchText(Uri uri) async {
     fetchCalls++;
     fetchUris.add(uri);
+    final gate = fetchGate;
+    if (gate != null) await gate.future;
     final perUriError = fetchErrorsByUri[uri.toString()];
     if (perUriError != null) throw perUriError;
     final perUriText = manifestByUri[uri.toString()];
@@ -478,6 +482,24 @@ void main() {
       ]);
     });
 
+    test('正式通道与开发通道清单互相隔离，正式包不会读到开发仓库', () {
+      final release = parseUpdateManifestUris(kReleaseUpdateManifestUrlsRaw)
+          .map((u) => u.toString())
+          .toList();
+      expect(release, <String>[
+        'https://gitee.com/DsgGyida/kesong/raw/main/update.json',
+        'https://raw.githubusercontent.com/YDGG123/kesong/main/update.json',
+      ]);
+      expect(release.any((u) => u.contains('kesong-dev')), isFalse);
+      final dev = parseUpdateManifestUris(kDevUpdateManifestUrlsRaw)
+          .map((u) => u.toString())
+          .toList();
+      expect(dev, <String>[
+        'https://gitee.com/DsgGyida/kesong-dev/raw/master/update-dev.json',
+      ]);
+      expect(kIsDevUpdateChannel, isFalse);
+    });
+
     test('逗号分隔多个地址：去空白、去重、忽略非法项，空串得到空列表', () {
       final uris = parseUpdateManifestUris(
         ' https://a.example/update.json , ,https://a.example/update.json,ftp://b.example/x,not a url, http://b.example/update.json ',
@@ -509,9 +531,16 @@ void main() {
       List<Uri>? manifestUris,
       bool unconfigured = false,
       UpdatePlatform platform = UpdatePlatform.android,
+      MemoryKeyValueStore? store,
+      DateTime Function()? clock,
+      Duration? autoCheckInterval,
+      bool autoCheckEnabled = true,
     }) {
       final container = ProviderContainer(
         overrides: [
+          keyValueStoreProvider.overrideWithValue(
+            store ?? MemoryKeyValueStore(),
+          ),
           updateNetworkProvider.overrideWithValue(network),
           updateBridgeProvider.overrideWithValue(bridge),
           updateManifestUrisProvider.overrideWithValue(
@@ -525,6 +554,12 @@ void main() {
           ),
           updatePlatformProvider.overrideWithValue(platform),
           updateDownloadDirProvider.overrideWithValue(tempDir),
+          updateAutoCheckEnabledProvider.overrideWithValue(autoCheckEnabled),
+          if (clock != null) updateClockProvider.overrideWithValue(clock),
+          if (autoCheckInterval != null)
+            updateAutoCheckIntervalProvider.overrideWithValue(
+              autoCheckInterval,
+            ),
         ],
       );
       addTearDown(container.dispose);
@@ -1114,6 +1149,355 @@ void main() {
       final state = container.read(updateControllerProvider);
       expect(state.phase, UpdatePhase.available);
       expect(state.error, contains('失效'));
+    });
+  });
+
+  group('自动检查更新与忽略版本', () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('moe-update-auto-');
+    });
+
+    tearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    ProviderContainer makeContainer({
+      required _FakeNetwork network,
+      _FakeBridge? bridge,
+      MemoryKeyValueStore? store,
+      DateTime Function()? clock,
+      Duration interval = const Duration(hours: 12),
+      UpdatePlatform platform = UpdatePlatform.android,
+    }) {
+      final container = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(
+            store ?? MemoryKeyValueStore(),
+          ),
+          updateNetworkProvider.overrideWithValue(network),
+          updateBridgeProvider.overrideWithValue(bridge ?? _FakeBridge()),
+          updateManifestUrisProvider.overrideWithValue(<Uri>[
+            Uri.parse('https://example.com/update.json'),
+          ]),
+          updatePlatformProvider.overrideWithValue(platform),
+          updateDownloadDirProvider.overrideWithValue(tempDir),
+          updateAutoCheckEnabledProvider.overrideWithValue(true),
+          updateAutoCheckIntervalProvider.overrideWithValue(interval),
+          if (clock != null) updateClockProvider.overrideWithValue(clock),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('元信息编解码宽松容错，版本标识区分构建号与忽略态', () {
+      expect(updateVersionKey(version: '1.0.2', build: 4), '1.0.2+4');
+      expect(
+        updateVersionKey(version: '1.0.2', build: 4),
+        isNot(updateVersionKey(version: '1.0.2', build: 5)),
+      );
+      final checkedAt = DateTime.fromMillisecondsSinceEpoch(1790000000000);
+      final meta = UpdateMeta(
+        lastCheckedAt: checkedAt,
+        notifiedVersion: '1.0.2+5',
+        dismissedVersion: '1.0.2+4',
+      );
+      final decoded = UpdateMeta.decode(meta.encode());
+      expect(decoded.lastCheckedAt, checkedAt);
+      expect(decoded.notifiedVersion, '1.0.2+5');
+      expect(decoded.dismissedVersion, '1.0.2+4');
+      expect(decoded.hasPendingNotice, isTrue);
+      expect(UpdateMeta.decode('not json').lastCheckedAt, isNull);
+      expect(
+        UpdateMeta.decode(
+          '{"lastCheckedAtMs":"oops","notifiedVersion":123,"dismissedVersion":"  "}',
+        ).notifiedVersion,
+        isNull,
+      );
+      expect(UpdateMeta.decode('[]').dismissedVersion, isNull);
+
+      const manifest = UpdateManifest(
+        version: '1.0.2',
+        build: 5,
+        notes: '',
+        android: UpdateArtifact(url: 'https://example.com/app.apk'),
+      );
+      const visible = UpdateState(
+        phase: UpdatePhase.available,
+        manifest: manifest,
+        artifact: UpdateArtifact(url: 'https://example.com/app.apk'),
+        dismissedVersionKey: '1.0.2+4',
+      );
+      expect(visible.noticeVersion, '1.0.2');
+      expect(visible.hasUpdateNotice, isTrue);
+      const hidden = UpdateState(
+        phase: UpdatePhase.available,
+        manifest: manifest,
+        artifact: UpdateArtifact(url: 'https://example.com/app.apk'),
+        dismissedVersionKey: '1.0.2+5',
+      );
+      expect(hidden.noticeVersion, isNull);
+      expect(hidden.hasUpdateNotice, isFalse);
+    });
+
+    test('首次自动检查发现新版进入 available 并写入通知元信息', () async {
+      final store = MemoryKeyValueStore();
+      var now = DateTime(2026, 12, 19, 10);
+      final network = _FakeNetwork()..manifestText = _manifestText();
+      final container = makeContainer(
+        network: network,
+        store: store,
+        clock: () => now,
+      );
+      final notifier = container.read(updateControllerProvider.notifier);
+      await notifier.autoCheckIfDue(coldStart: true);
+      final state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.available);
+      expect(state.error, isNull);
+      expect(state.noticeVersion, '2.1.0');
+      expect(network.fetchCalls, 1);
+
+      final meta = UpdateMeta.decode(store.values[kUpdateMetaKey]);
+      expect(meta.lastCheckedAt, now);
+      expect(meta.notifiedVersion, '2.1.0+2');
+      expect(meta.dismissedVersion, isNull);
+    });
+
+    test('自动检查按间隔节流：12 小时内回前台不重复请求，满间隔后补查', () async {
+      final store = MemoryKeyValueStore();
+      var now = DateTime(2026, 12, 19, 10);
+      final network = _FakeNetwork()
+        ..manifestText = _manifestText(version: '1.0.0', build: 2);
+      final container = makeContainer(
+        network: network,
+        store: store,
+        clock: () => now,
+      );
+      final notifier = container.read(updateControllerProvider.notifier);
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 1);
+      expect(
+        container.read(updateControllerProvider).phase,
+        UpdatePhase.upToDate,
+      );
+
+      now = now.add(const Duration(hours: 11, minutes: 59));
+      await notifier.autoCheckIfDue();
+      expect(network.fetchCalls, 1);
+
+      now = now.add(const Duration(minutes: 1));
+      await notifier.autoCheckIfDue();
+      expect(network.fetchCalls, 2);
+    });
+
+    test('重启后仍有未处理的新版提醒时冷启动补查一次，普通回前台仍遵守节流', () async {
+      final now = DateTime(2026, 12, 19, 10);
+      final store = MemoryKeyValueStore()
+        ..values[kUpdateMetaKey] = UpdateMeta(
+          lastCheckedAt: now.subtract(const Duration(minutes: 20)),
+          notifiedVersion: '2.1.0+2',
+        ).encode();
+      final network = _FakeNetwork()..manifestText = _manifestText();
+      final container = makeContainer(
+        network: network,
+        store: store,
+        clock: () => now,
+      );
+      final notifier = container.read(updateControllerProvider.notifier);
+
+      await notifier.autoCheckIfDue();
+      expect(network.fetchCalls, 0);
+
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 1);
+      final state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.available);
+      expect(state.noticeVersion, '2.1.0');
+    });
+
+    test('自动检查失败完全静默并记录尝试时间，手动检查仍展示错误', () async {
+      var now = DateTime(2026, 12, 19, 10);
+      final store = MemoryKeyValueStore();
+      final network = _FakeNetwork()
+        ..fetchError = const UpdateException('网络连接失败，请检查网络后重试');
+      final container = makeContainer(
+        network: network,
+        store: store,
+        clock: () => now,
+      );
+      final notifier = container.read(updateControllerProvider.notifier);
+
+      await notifier.autoCheckIfDue(coldStart: true);
+      var state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.idle);
+      expect(state.error, isNull);
+      expect(network.fetchCalls, 1);
+      final meta = UpdateMeta.decode(store.values[kUpdateMetaKey]);
+      expect(meta.lastCheckedAt, now);
+      expect(meta.notifiedVersion, isNull);
+
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 1);
+
+      now = now.add(const Duration(hours: 13));
+      await notifier.check();
+      state = container.read(updateControllerProvider);
+      expect(network.fetchCalls, 2);
+      expect(state.phase, UpdatePhase.error);
+      expect(state.error, '网络连接失败，请检查网络后重试');
+    });
+
+    test('自动检查发现新版但缺当前平台安装包时保持静默，不写错误态', () async {
+      final store = MemoryKeyValueStore();
+      final network = _FakeNetwork()
+        ..manifestText = _manifestText(includeAndroid: false);
+      final container = makeContainer(
+        network: network,
+        store: store,
+        clock: () => DateTime(2026, 12, 19, 10),
+        platform: UpdatePlatform.android,
+      );
+      await container
+          .read(updateControllerProvider.notifier)
+          .autoCheckIfDue(coldStart: true);
+      final state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.idle);
+      expect(state.error, isNull);
+      expect(state.noticeVersion, isNull);
+      final meta = UpdateMeta.decode(store.values[kUpdateMetaKey]);
+      expect(meta.lastCheckedAt, isNotNull);
+      expect(meta.notifiedVersion, isNull);
+    });
+
+    test('忽略当前版本后不再提示；同版本冷启动不补查，更高版本会重新提示', () async {
+      var now = DateTime(2026, 12, 19, 10);
+      final store = MemoryKeyValueStore();
+      final network = _FakeNetwork()..manifestText = _manifestText();
+      final bridge = _FakeBridge();
+      final container = makeContainer(
+        network: network,
+        bridge: bridge,
+        store: store,
+        clock: () => now,
+      );
+      final notifier = container.read(updateControllerProvider.notifier);
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(container.read(updateControllerProvider).noticeVersion, '2.1.0');
+
+      await notifier.dismissNotice();
+      var state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.available);
+      expect(state.noticeVersion, isNull);
+      expect(state.hasUpdateNotice, isFalse);
+      var meta = UpdateMeta.decode(store.values[kUpdateMetaKey]);
+      expect(meta.dismissedVersion, '2.1.0+2');
+
+      // 同一版本手动重查仍然拿到 available，但轻提示继续隐藏。
+      await notifier.check();
+      state = container.read(updateControllerProvider);
+      expect(state.phase, UpdatePhase.available);
+      expect(state.noticeVersion, isNull);
+
+      // 重开 App 且仍在节流间隔内：已忽略的版本不会触发冷启动补查。
+      final restarted = makeContainer(
+        network: network,
+        bridge: bridge,
+        store: store,
+        clock: () => now,
+      );
+      await restarted
+          .read(updateControllerProvider.notifier)
+          .autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 2); // 仅前面首次自动检查 + 手动重查
+      expect(restarted.read(updateControllerProvider).phase, UpdatePhase.idle);
+
+      // 过了间隔且发布更高版本：重新出现提醒。
+      now = now.add(const Duration(hours: 12));
+      network.manifestText = _manifestText(version: '2.2.0', build: 3);
+      final reopened = makeContainer(
+        network: network,
+        bridge: bridge,
+        store: store,
+        clock: () => now,
+      );
+      await reopened
+          .read(updateControllerProvider.notifier)
+          .autoCheckIfDue(coldStart: true);
+      state = reopened.read(updateControllerProvider);
+      expect(state.noticeVersion, '2.2.0');
+      meta = UpdateMeta.decode(store.values[kUpdateMetaKey]);
+      expect(meta.notifiedVersion, '2.2.0+3');
+      expect(meta.dismissedVersion, '2.1.0+2');
+    });
+
+    test('自动检查不覆盖手动检查中、下载中与已下载状态', () async {
+      final gate = Completer<void>();
+      final network = _FakeNetwork()
+        ..manifestText = _manifestText(
+          android: <String, Object?>{
+            'url': 'https://example.com/app.apk',
+            'size': 2,
+          },
+        );
+      final container = makeContainer(network: network);
+      final notifier = container.read(updateControllerProvider.notifier);
+
+      // 手动检查进行中的门控占住请求，自动检查直接让路。
+      network.fetchGate = Completer<void>();
+      final manual = notifier.check();
+      while (network.fetchCalls < 1) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 1);
+      expect(
+        container.read(updateControllerProvider).phase,
+        UpdatePhase.checking,
+      );
+      network.fetchGate!.complete();
+      network.fetchGate = null;
+      await manual;
+      expect(
+        container.read(updateControllerProvider).phase,
+        UpdatePhase.available,
+      );
+
+      // 下载中自动检查不请求、不覆盖 downloading。
+      network.downloadHandler =
+          (uri, target, onProgress, isCancelled, expectedTotal) async {
+            await target.parent.create(recursive: true);
+            onProgress(1, 2);
+            await gate.future;
+            await target.writeAsBytes(<int>[1, 2]);
+            onProgress(2, 2);
+          };
+      final updating = notifier.startUpdate();
+      while (container.read(updateControllerProvider).phase !=
+          UpdatePhase.downloading) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 1);
+      expect(
+        container.read(updateControllerProvider).phase,
+        UpdatePhase.downloading,
+      );
+
+      // 下载完成并进入已下载状态后，自动检查仍不覆盖。
+      gate.complete();
+      await updating;
+      expect(
+        container.read(updateControllerProvider).phase,
+        UpdatePhase.downloaded,
+      );
+      await notifier.autoCheckIfDue(coldStart: true);
+      expect(network.fetchCalls, 1);
+      expect(
+        container.read(updateControllerProvider).phase,
+        UpdatePhase.downloaded,
+      );
     });
   });
 

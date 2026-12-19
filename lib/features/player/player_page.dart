@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,6 +56,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   int _paletteToken = 0;
   double _dragDx = 0;
   double _dragDy = 0;
+  bool _edgeDrag = false;
+  double _edgeDx = 0;
+
+  static const double _kEdgeBackWidth = 20;
 
   @override
   void initState() {
@@ -143,11 +150,67 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _resetDrag() {
-    if (_dragDx == 0 && _dragDy == 0) return;
+    if (_dragDx == 0 && _dragDy == 0 && _edgeDx == 0 && !_edgeDrag) return;
     setState(() {
       _dragDx = 0;
       _dragDy = 0;
+      _edgeDx = 0;
+      _edgeDrag = false;
     });
+  }
+
+  /// 左缘返回手势区宽度：与系统一致取左侧安全区与 20dp 的较大值。
+  double _edgeZone(BuildContext context) {
+    final padding = MediaQuery.paddingOf(context).left;
+    return padding > _kEdgeBackWidth ? padding : _kEdgeBackWidth;
+  }
+
+  /// iOS 封面页的左缘留给系统原生返回手势；歌词页或其它平台由下面的拖拽处理。
+  double _ignoredLeftZone(BuildContext context) {
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        !_showLyrics &&
+        Navigator.of(context).canPop()) {
+      return _edgeZone(context);
+    }
+    return 0;
+  }
+
+  void _handleHorizontalDragStart(Offset downPosition, BuildContext context) {
+    final isEdge = downPosition.dx <= _edgeZone(context);
+    _dragDx = 0;
+    _dragDy = 0;
+    _edgeDx = 0;
+    _edgeDrag = isEdge;
+  }
+
+  void _handleHorizontalDragUpdate(DragUpdateDetails details) {
+    setState(() {
+      if (_edgeDrag) {
+        _edgeDx = (_edgeDx + details.delta.dx).clamp(0.0, 240.0);
+      } else {
+        _dragDx = (_dragDx + details.delta.dx).clamp(-220.0, 220.0);
+      }
+    });
+  }
+
+  void _handleHorizontalDragEnd(DragEndDetails details) {
+    if (_edgeDrag) {
+      final velocity = details.primaryVelocity ?? 0;
+      final dx = _edgeDx;
+      _edgeDrag = false;
+      _edgeDx = 0;
+      setState(() {});
+      if (dx < 56 && velocity <= 320) return;
+      MoeHaptics.selection();
+      if (_showLyrics) {
+        setState(() => _showLyrics = false);
+        _kickFrames();
+      } else {
+        _closePlayer();
+      }
+      return;
+    }
+    _handleHorizontalSwipe(details);
   }
 
   void _resolvePalette(String key, {String? cover, String? localPath}) {
@@ -197,7 +260,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 child: Padding(
                   padding: const EdgeInsets.all(MoeSpace.xs),
                   child: MoeIconButton(
-                    icon: Icons.keyboard_arrow_down_rounded,
+                    icon: Icons.arrow_back_ios_new_rounded,
+                    iconSize: 17,
                     tooltip: '返回',
                     onTap: _closePlayer,
                   ),
@@ -238,282 +302,323 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       cover: track.cover,
       localPath: cacheEntry?.coverPath,
     );
-    return Scaffold(
-      backgroundColor: colors.bg,
-      body: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          _PlayerBackdrop(
-            colors: colors,
-            palette: _palette,
-            playing: state.isPlaying,
-            reduceMotion: reduceMotion,
-          ),
-          SafeArea(
-            child: Column(
-              children: <Widget>[
-                _TopBar(
-                  track: track,
-                  activeSource: state.playbackSource,
-                  resolverName: state.resolverName,
-                  qualityBitrate: state.playbackBitrate,
-                  qualityPreference: state.playbackPreference,
-                  buffering: state.buffering,
-                  status: state.status,
-                  trailing: _showLyrics
-                      ? (state.lyricStatus == LyricLoadStatus.ready &&
-                                !state.lyric.isEmpty
-                            ? MoeIconButton(
-                                icon: Icons.auto_awesome_rounded,
-                                tooltip: '歌词海报',
-                                onTap: () => showLyricPosterSheet(
-                                  context,
-                                  track: track,
-                                  lyric: state.lyric,
-                                  initialIndex: state.lyric.activeIndexAt(
-                                    clock.position,
-                                    offset: state.lyricOffset,
-                                  ),
-                                  palette: _palette,
-                                  localCoverPath: cacheEntry?.coverPath,
-                                ),
-                              )
-                            : const SizedBox(width: MoeTouch.minTarget))
-                      : MoeIconButton(
-                          icon: Icons.lyrics_rounded,
-                          tooltip: '显示歌词',
-                          onTap: _toggleLyrics,
-                        ),
-                  onClose: _closePlayer,
-                ),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    excludeFromSemantics: true,
-                    onHorizontalDragStart: (_) => _resetDrag(),
-                    onHorizontalDragUpdate: (details) {
-                      setState(() {
-                        _dragDx = (_dragDx + details.delta.dx).clamp(
-                          -220.0,
-                          220.0,
-                        );
-                      });
-                    },
-                    onHorizontalDragCancel: _resetDrag,
-                    onHorizontalDragEnd: _handleHorizontalSwipe,
-                    onVerticalDragStart: _showLyrics
-                        ? null
-                        : (_) => _resetDrag(),
-                    onVerticalDragUpdate: _showLyrics
-                        ? null
-                        : (details) {
-                            setState(() {
-                              _dragDy = (_dragDy + details.delta.dy).clamp(
-                                -160.0,
-                                160.0,
-                              );
-                            });
-                          },
-                    onVerticalDragCancel: _showLyrics ? null : _resetDrag,
-                    onVerticalDragEnd: _showLyrics
-                        ? null
-                        : _handleVerticalSwipe,
-                    child: Transform.translate(
-                      offset: Offset(
-                        _dragDx * 0.18,
-                        _showLyrics ? 0 : _dragDy * 0.08,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: MoeGutter.page,
-                        ),
-                        child: AnimatedSwitcher(
-                          duration: reduceMotion
-                              ? MoeMotion.instant
-                              : MoeMotion.slow,
-                          switchInCurve: MoeMotion.emphasized,
-                          switchOutCurve: MoeMotion.exit,
-                          transitionBuilder: (child, animation) {
-                            final isLyrics =
-                                child.key == const ValueKey<String>('lyrics');
-                            final slide = Tween<Offset>(
-                              begin: Offset(0, isLyrics ? 0.05 : -0.02),
-                              end: Offset.zero,
-                            ).animate(animation);
-                            return FadeTransition(
-                              opacity: animation,
-                              child: SlideTransition(
-                                position: slide,
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: state.status == PlaybackStatus.error
-                              ? _ErrorPanel(
-                                  key: const ValueKey<String>('error'),
-                                  message: state.errorMessage ?? '播放出错了',
-                                  detail: state.resolveNote,
-                                  onRetry: controller.retry,
-                                  onBack: _closePlayer,
-                                )
-                              : _showLyrics
-                              ? _LyricsPanel(
-                                  key: const ValueKey<String>('lyrics'),
-                                  state: state,
-                                  clock: clock,
-                                  reduceMotion: reduceMotion,
-                                  lyricFontScale: lyricFontScale,
-                                  onShowCover: _toggleLyrics,
-                                  onCalibrate: () =>
-                                      showLyricOffsetSheet(context),
-                                  onSeek: (seconds) {
-                                    controller.seek(seconds);
-                                    _kickFrames();
-                                  },
-                                  onRetryLyric: controller.retryLyric,
-                                )
-                              : _PlayerPanel(
-                                  key: const ValueKey<String>('player'),
-                                  track: track,
-                                  playing: state.isPlaying,
-                                  loading: state.isLoading,
-                                  buffering: state.buffering,
-                                  isFavorite: isFavorite,
-                                  isDisliked: isDisliked,
-                                  cacheEntry: cacheEntry,
-                                  cacheProgress: cacheProgress,
-                                  tint: _palette?.primary,
-                                  reduceMotion: reduceMotion,
-                                  clock: clock,
-                                  lyric:
-                                      state.lyricStatus == LyricLoadStatus.ready
-                                      ? state.lyric
-                                      : const LyricDocument.empty(),
-                                  lyricOffset: state.lyricOffset,
-                                  onToggleLyrics: _toggleLyrics,
-                                  onToggleFavorite: () async {
-                                    var loggedIn = ref
-                                        .read(accountControllerProvider)
-                                        .isLoggedIn;
-                                    if (!loggedIn) {
-                                      loggedIn = await showLoginSheet(context);
-                                      if (!loggedIn || !context.mounted) return;
-                                    }
-                                    try {
-                                      final nowLiked = await ref
-                                          .read(
-                                            cloudLibraryControllerProvider
-                                                .notifier,
-                                          )
-                                          .toggleLike(track);
-                                      if (nowLiked) {
-                                        await clearDislikeAfterLike(
-                                          container,
-                                          track,
-                                        );
-                                      }
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.maybeOf(context)
-                                        ?..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            duration: const Duration(
-                                              milliseconds: 1400,
-                                            ),
-                                            content: Text(
-                                              nowLiked ? '已加入「我喜欢」' : '已取消喜欢',
-                                            ),
-                                          ),
-                                        );
-                                    } catch (error) {
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.maybeOf(context)
-                                        ?..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            duration: const Duration(
-                                              milliseconds: 1800,
-                                            ),
-                                            content: Text('$error'),
-                                          ),
-                                        );
-                                    }
-                                  },
-                                  onAddToPlaylist: () =>
-                                      showAddToPlaylistSheet(context, track),
-                                  onToggleDislike: () => toggleDislikeFromUi(
-                                    container: container,
+    return PopScope(
+      canPop: !_showLyrics,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !_showLyrics) return;
+        MoeHaptics.selection();
+        _resetDrag();
+        setState(() => _showLyrics = false);
+        _kickFrames();
+      },
+      child: Scaffold(
+        backgroundColor: colors.bg,
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            _PlayerBackdrop(
+              colors: colors,
+              palette: _palette,
+              playing: state.isPlaying,
+              reduceMotion: reduceMotion,
+            ),
+            SafeArea(
+              child: Column(
+                children: <Widget>[
+                  _TopBar(
+                    track: track,
+                    activeSource: state.playbackSource,
+                    resolverName: state.resolverName,
+                    qualityBitrate: state.playbackBitrate,
+                    qualityPreference: state.playbackPreference,
+                    buffering: state.buffering,
+                    status: state.status,
+                    trailing: _showLyrics
+                        ? (state.lyricStatus == LyricLoadStatus.ready &&
+                                  !state.lyric.isEmpty
+                              ? MoeIconButton(
+                                  icon: Icons.auto_awesome_rounded,
+                                  tooltip: '歌词海报',
+                                  onTap: () => showLyricPosterSheet(
+                                    context,
                                     track: track,
-                                    messenger: ScaffoldMessenger.maybeOf(
-                                      context,
+                                    lyric: state.lyric,
+                                    initialIndex: state.lyric.activeIndexAt(
+                                      clock.position,
+                                      offset: state.lyricOffset,
                                     ),
+                                    palette: _palette,
+                                    localCoverPath: cacheEntry?.coverPath,
                                   ),
-                                  onOpenCache: () => context.push('/cache'),
+                                )
+                              : const SizedBox(width: MoeTouch.minTarget))
+                        : MoeIconButton(
+                            icon: Icons.lyrics_rounded,
+                            tooltip: '显示歌词',
+                            onTap: _toggleLyrics,
+                          ),
+                    onClose: _closePlayer,
+                  ),
+                  Expanded(
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: RawGestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        excludeFromSemantics: true,
+                        gestures: <Type, GestureRecognizerFactory>{
+                          _EdgeAwareHorizontalDragGestureRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                _EdgeAwareHorizontalDragGestureRecognizer
+                              >(
+                                () => _EdgeAwareHorizontalDragGestureRecognizer(
+                                  debugOwner: this,
                                 ),
+                                (recognizer) {
+                                  recognizer.ignoredLeftZone = () =>
+                                      _ignoredLeftZone(context);
+                                  recognizer.onStart = (_) =>
+                                      _handleHorizontalDragStart(
+                                        recognizer.downPosition,
+                                        context,
+                                      );
+                                  recognizer.onUpdate =
+                                      _handleHorizontalDragUpdate;
+                                  recognizer.onCancel = _resetDrag;
+                                  recognizer.onEnd = _handleHorizontalDragEnd;
+                                },
+                              ),
+                          if (!_showLyrics)
+                            VerticalDragGestureRecognizer:
+                                GestureRecognizerFactoryWithHandlers<
+                                  VerticalDragGestureRecognizer
+                                >(
+                                  () => VerticalDragGestureRecognizer(
+                                    debugOwner: this,
+                                  ),
+                                  (recognizer) {
+                                    recognizer.onStart = (_) => _resetDrag();
+                                    recognizer.onUpdate = (details) {
+                                      setState(() {
+                                        _dragDy = (_dragDy + details.delta.dy)
+                                            .clamp(-160.0, 160.0);
+                                      });
+                                    };
+                                    recognizer.onCancel = _resetDrag;
+                                    recognizer.onEnd = _handleVerticalSwipe;
+                                  },
+                                ),
+                        },
+                        child: Transform.translate(
+                          offset: Offset(
+                            _dragDx * 0.18 + _edgeDx * 0.32,
+                            _showLyrics ? 0 : _dragDy * 0.08,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: MoeGutter.page,
+                            ),
+                            child: AnimatedSwitcher(
+                              duration: reduceMotion
+                                  ? MoeMotion.instant
+                                  : MoeMotion.slow,
+                              switchInCurve: MoeMotion.emphasized,
+                              switchOutCurve: MoeMotion.exit,
+                              transitionBuilder: (child, animation) {
+                                final isLyrics =
+                                    child.key ==
+                                    const ValueKey<String>('lyrics');
+                                final slide = Tween<Offset>(
+                                  begin: Offset(0, isLyrics ? 0.05 : -0.02),
+                                  end: Offset.zero,
+                                ).animate(animation);
+                                return FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: slide,
+                                    child: child,
+                                  ),
+                                );
+                              },
+                              child: state.status == PlaybackStatus.error
+                                  ? _ErrorPanel(
+                                      key: const ValueKey<String>('error'),
+                                      message: state.errorMessage ?? '播放出错了',
+                                      detail: state.resolveNote,
+                                      onRetry: controller.retry,
+                                      onBack: _closePlayer,
+                                    )
+                                  : _showLyrics
+                                  ? _LyricsPanel(
+                                      key: const ValueKey<String>('lyrics'),
+                                      state: state,
+                                      clock: clock,
+                                      reduceMotion: reduceMotion,
+                                      lyricFontScale: lyricFontScale,
+                                      onShowCover: _toggleLyrics,
+                                      onCalibrate: () =>
+                                          showLyricOffsetSheet(context),
+                                      onSeek: (seconds) {
+                                        controller.seek(seconds);
+                                        _kickFrames();
+                                      },
+                                      onRetryLyric: controller.retryLyric,
+                                    )
+                                  : _PlayerPanel(
+                                      key: const ValueKey<String>('player'),
+                                      track: track,
+                                      playing: state.isPlaying,
+                                      loading: state.isLoading,
+                                      buffering: state.buffering,
+                                      isFavorite: isFavorite,
+                                      isDisliked: isDisliked,
+                                      cacheEntry: cacheEntry,
+                                      cacheProgress: cacheProgress,
+                                      tint: _palette?.primary,
+                                      reduceMotion: reduceMotion,
+                                      clock: clock,
+                                      lyric:
+                                          state.lyricStatus ==
+                                              LyricLoadStatus.ready
+                                          ? state.lyric
+                                          : const LyricDocument.empty(),
+                                      lyricOffset: state.lyricOffset,
+                                      onToggleLyrics: _toggleLyrics,
+                                      onToggleFavorite: () async {
+                                        var loggedIn = ref
+                                            .read(accountControllerProvider)
+                                            .isLoggedIn;
+                                        if (!loggedIn) {
+                                          loggedIn = await showLoginSheet(
+                                            context,
+                                          );
+                                          if (!loggedIn || !context.mounted) {
+                                            return;
+                                          }
+                                        }
+                                        try {
+                                          final nowLiked = await ref
+                                              .read(
+                                                cloudLibraryControllerProvider
+                                                    .notifier,
+                                              )
+                                              .toggleLike(track);
+                                          if (nowLiked) {
+                                            await clearDislikeAfterLike(
+                                              container,
+                                              track,
+                                            );
+                                          }
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.maybeOf(context)
+                                            ?..hideCurrentSnackBar()
+                                            ..showSnackBar(
+                                              SnackBar(
+                                                duration: const Duration(
+                                                  milliseconds: 1400,
+                                                ),
+                                                content: Text(
+                                                  nowLiked
+                                                      ? '已加入「我喜欢」'
+                                                      : '已取消喜欢',
+                                                ),
+                                              ),
+                                            );
+                                        } catch (error) {
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.maybeOf(context)
+                                            ?..hideCurrentSnackBar()
+                                            ..showSnackBar(
+                                              SnackBar(
+                                                duration: const Duration(
+                                                  milliseconds: 1800,
+                                                ),
+                                                content: Text('$error'),
+                                              ),
+                                            );
+                                        }
+                                      },
+                                      onAddToPlaylist: () =>
+                                          showAddToPlaylistSheet(
+                                            context,
+                                            track,
+                                          ),
+                                      onToggleDislike: () =>
+                                          toggleDislikeFromUi(
+                                            container: container,
+                                            track: track,
+                                            messenger:
+                                                ScaffoldMessenger.maybeOf(
+                                                  context,
+                                                ),
+                                          ),
+                                      onOpenCache: () => context.push('/cache'),
+                                    ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    MoeSpace.xl,
-                    MoeSpace.xs,
-                    MoeSpace.xl,
-                    0,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      MoeSpace.xl,
+                      MoeSpace.xs,
+                      MoeSpace.xl,
+                      0,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        PlayerProgress(
+                          clock: clock,
+                          duration: state.duration > 0
+                              ? state.duration
+                              : (state.track?.duration ?? 0),
+                          onSeek: (seconds) {
+                            controller.seek(seconds);
+                            _kickFrames();
+                          },
+                        ),
+                        const SizedBox(height: 2),
+                        _ControlsRow(
+                          playing: state.isPlaying,
+                          loading: state.isLoading,
+                          buffering: state.buffering,
+                          reduceMotion: reduceMotion,
+                          onPrevious: () {
+                            MoeHaptics.tap();
+                            controller.previous();
+                            _kickFrames();
+                          },
+                          onToggle: () {
+                            MoeHaptics.tap();
+                            controller.toggle();
+                          },
+                          onNext: () {
+                            MoeHaptics.tap();
+                            controller.next();
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        _UtilitiesRow(
+                          state: state,
+                          onCycleMode: () {
+                            MoeHaptics.selection();
+                            controller.cyclePlayMode();
+                          },
+                          onQueue: () => showQueueSheet(context),
+                          onSleep: () => showSleepSheet(context),
+                          onSpeed: () => showSpeedSheet(context),
+                        ),
+                        const SizedBox(height: MoeSpace.xs),
+                      ],
+                    ),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      PlayerProgress(
-                        clock: clock,
-                        duration: state.duration > 0
-                            ? state.duration
-                            : (state.track?.duration ?? 0),
-                        onSeek: (seconds) {
-                          controller.seek(seconds);
-                          _kickFrames();
-                        },
-                      ),
-                      const SizedBox(height: 2),
-                      _ControlsRow(
-                        playing: state.isPlaying,
-                        loading: state.isLoading,
-                        buffering: state.buffering,
-                        reduceMotion: reduceMotion,
-                        onPrevious: () {
-                          MoeHaptics.tap();
-                          controller.previous();
-                          _kickFrames();
-                        },
-                        onToggle: () {
-                          MoeHaptics.tap();
-                          controller.toggle();
-                        },
-                        onNext: () {
-                          MoeHaptics.tap();
-                          controller.next();
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      _UtilitiesRow(
-                        state: state,
-                        onCycleMode: () {
-                          MoeHaptics.selection();
-                          controller.cyclePlayMode();
-                        },
-                        onQueue: () => showQueueSheet(context),
-                        onSleep: () => showSleepSheet(context),
-                        onSpeed: () => showSpeedSheet(context),
-                      ),
-                      const SizedBox(height: MoeSpace.xs),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -550,7 +655,7 @@ class _AmbientTintTween extends Tween<_AmbientTint> {
   _AmbientTint lerp(double t) => _AmbientTint.lerp(begin!, end!, t);
 }
 
-/// 播放页氛围背景。
+/// 播放页氛围背景：从封面提取主色，渐变切换为主色光晕；没有封面时回退品牌色。
 class _PlayerBackdrop extends StatelessWidget {
   const _PlayerBackdrop({
     required this.colors,
@@ -749,8 +854,9 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: <Widget>[
           MoeIconButton(
-            icon: Icons.keyboard_arrow_down_rounded,
-            tooltip: '收起播放页',
+            icon: Icons.arrow_back_ios_new_rounded,
+            iconSize: 17,
+            tooltip: '返回',
             onTap: onClose,
           ),
           Expanded(
@@ -936,7 +1042,7 @@ class _PlayerPanel extends StatelessWidget {
   }
 }
 
-/// 播放页封面下方的两行歌词预览。
+/// 播放页封面下方的两行歌词预览：当前句 + 下一句。
 class _PlayerLyricPreview extends StatefulWidget {
   const _PlayerLyricPreview({
     required this.lyric,
@@ -1261,7 +1367,7 @@ class _TrackActionsRow extends StatelessWidget {
       cacheLabel = '自动缓存';
       cacheIcon = Icons.cloud_download_outlined;
     }
-    // 四枚药丸用 Wrap。
+    // 四枚药丸用 Wrap：窄屏或系统大字体时自动换行，不会把最后一枚裁到屏幕外。
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 3,
@@ -1773,7 +1879,7 @@ class _ControlsRow extends StatelessWidget {
                   alignment: Alignment.center,
                   children: <Widget>[
                     if (colors.isJelly)
-                      // 果冻球的柔光高光。
+                      // 果冻球的柔光高光：从左上角向圆心渐隐，由圆形裁切。
                       Positioned.fill(
                         child: IgnorePointer(
                           child: DecoratedBox(
@@ -1817,7 +1923,7 @@ class _ControlsRow extends StatelessWidget {
                                 ),
                             child: Transform.translate(
                               key: ValueKey<bool>(playing),
-                              // 播放图标字形偏右，左补 1dp。
+                              // play_arrow_rounded 字形包围盒实测比 38dp 图标框。
                               offset: playing
                                   ? Offset.zero
                                   : const Offset(-1, 0),
@@ -2014,5 +2120,27 @@ class _UtilityButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 横向拖拽识别器：记录按下位置，并可在 iOS 封面页把左缘让给系统返回手势。
+class _EdgeAwareHorizontalDragGestureRecognizer
+    extends HorizontalDragGestureRecognizer {
+  _EdgeAwareHorizontalDragGestureRecognizer({super.debugOwner});
+
+  double Function()? ignoredLeftZone;
+
+  Offset _downPosition = Offset.zero;
+
+  Offset get downPosition => _downPosition;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    final zone = ignoredLeftZone?.call() ?? 0;
+    if (zone > 0 && event.position.dx <= zone) {
+      return;
+    }
+    _downPosition = event.position;
+    super.addAllowedPointer(event);
   }
 }

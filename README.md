@@ -2,7 +2,7 @@
   <img src="assets/branding/app_icon.png" width="112" alt="可颂图标" />
 </p>
 
-<h1 align="center">可颂</h1>
+<h1 align="center">可颂音乐 · Kesong Music</h1>
 
 <p align="center">
   <strong>耳朵的小面包房。</strong><br />

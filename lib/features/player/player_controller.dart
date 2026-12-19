@@ -108,12 +108,12 @@ class PlayerState {
   final MusicSource? playbackSource;
   final String? resolverName;
 
-  /// 实际播放码率（来自接口/文件探测）与取流时用的音质偏好。
+  /// 实际播放码率（来自接口/文件探测）与取流时用的音质偏好，用于播放页如实标注。
   final int? playbackBitrate;
   final AudioQualityPreference? playbackPreference;
   final SleepTimerState? sleep;
 
-  /// 当前队列来源。
+  /// 当前队列来源：'normal' 普通列表，'fm' 私人 FM（由 FM 控制器续队列）。
   final String queueOrigin;
 
   bool get hasTrack => track != null;
@@ -292,7 +292,7 @@ class PlayerController extends Notifier<PlayerState> {
         at = 0;
       }
     }
-    // 队列与来源必须一次写入。
+    // 队列与来源必须一次写入：FM 控制器靠 queueOrigin 判断是否在播。
     state = state.copyWith(
       queue: List<Track>.unmodifiable(list),
       index: at,
@@ -325,7 +325,7 @@ class PlayerController extends Notifier<PlayerState> {
         _setError(error.message);
       }
     } else if (state.status == PlaybackStatus.paused) {
-      // 播完停在结尾时再点播放要从头开始。
+      // 播完停在结尾时再点播放要从头开始：原生内核在结尾状态直接 play 不会重播。
       if (state.duration > 0 && _clock.position >= state.duration - 0.5) {
         _clock.seekTo(0);
         try {
@@ -592,7 +592,7 @@ class PlayerController extends Notifier<PlayerState> {
     unawaited(_saveSession());
   }
 
-  /// 「不喜欢」的队列联动。
+  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除。
   Future<bool> dismissTrack(Track track) async {
     if (state.queue.isEmpty) return false;
     bool matches(Track item) => sameTrack(item, track);
@@ -647,7 +647,7 @@ class PlayerController extends Notifier<PlayerState> {
     }
 
     if (candidate == null) {
-      // 没有别的歌可切。
+      // 没有别的歌可切（队列只剩它 / 顺序模式到头）：清掉其它同款，当前曲保持不动。
       final kept = <Track>[];
       var nextIndex = 0;
       for (var i = 0; i < queue.length; i++) {
@@ -727,7 +727,7 @@ class PlayerController extends Notifier<PlayerState> {
     return true;
   }
 
-  /// 拖拽排序。
+  /// 拖拽排序：把 oldIndex 的歌挪到最终位置 newIndex（0..length-1）。
   bool reorderQueue(int oldIndex, int newIndex) {
     final length = state.queue.length;
     if (oldIndex < 0 || oldIndex >= length) return false;
@@ -973,7 +973,7 @@ class PlayerController extends Notifier<PlayerState> {
       _setError('播放失败：$error');
     }
     await lyricFuture;
-    // 原生 load 会清空旧歌的歌词时间轴。
+    // 原生 load 会清空旧歌的歌词时间轴（iOS 在 loadTrack 里重置 lyricRows。
     if (token == _loadToken) await _syncLyricToNative();
     // 换源后主源没有可用歌词时，再用实际出声的音源补一次。
     if (token == _loadToken &&

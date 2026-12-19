@@ -15,7 +15,7 @@ import '../player/widgets/mini_player.dart';
 import 'account_controller.dart';
 import 'fm_controller.dart';
 
-/// 私人 FM。
+/// 私人 FM：先选频道、再开播；开播后自动续队列，所有推荐都过最近听过窗口。
 class FmPage extends ConsumerWidget {
   const FmPage({super.key});
 

@@ -17,7 +17,7 @@ import '../player/widgets/mini_player.dart';
 import 'cache_controller.dart';
 import 'models/cache_models.dart';
 
-/// 离线缓存管理。
+/// 离线缓存管理：容量总览、正在缓存/失败任务、已缓存歌曲（播放/删除/清空）。
 class CachePage extends ConsumerWidget {
   const CachePage({super.key});
 

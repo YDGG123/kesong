@@ -4,7 +4,7 @@ import 'moe_http.dart';
 import 'play_probe.dart';
 import 'source_models.dart';
 
-/// 社区解析器。
+/// 社区解析器：官方接口拿不到（会员曲/下架）或只给试听时，向第三方接口再要一次地址。
 abstract interface class CommunityResolver {
   String get id;
 
@@ -28,17 +28,17 @@ const String _desktopUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36';
 
-/// QQ 音乐。
+/// QQ 音乐：vkeys.cn 公共接口（它自己维护 QQ 账号，能补会员曲）。
 class QqVkeysResolver implements CommunityResolver, QualityAwareResolver {
   QqVkeysResolver({MoeHttpClient? http, Uri? endpoint})
     : _http = http ?? MoeHttpClient(),
       _endpoint =
           endpoint ?? Uri.parse('https://api.vkeys.cn/music/tencent/song/link');
 
-  /// 8 = 320k，4 = 192k，2 = 48k。
+  /// 8 = 320k，4 = 192k，2 = 48k；高音质拿不到就逐级降。
   static const List<String> _qualities = <String>['8', '4', '2'];
 
-  /// 标准省流从 192k 起步，不再冲 320k。
+  /// 标准省流从 192k 起步，不再冲 320k；高品/无损优先仍从 320k 起。
   static const List<String> _standardQualities = <String>['4', '2'];
 
   final MoeHttpClient _http;

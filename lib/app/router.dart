@@ -1,3 +1,6 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPage;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,30 +51,42 @@ GoRouter createMoeRouter() {
       GoRoute(
         path: '/player',
         name: 'player',
-        pageBuilder: (context, state) => CustomTransitionPage<void>(
-          key: state.pageKey,
-          fullscreenDialog: true,
-          transitionDuration: MoeMotion.slow,
-          reverseTransitionDuration: MoeMotion.normal,
-          child: const PlayerPage(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: MoeMotion.emphasized,
-              reverseCurve: MoeMotion.exit,
+        pageBuilder: (context, state) {
+          // iOS 用原生推入转场，自带左侧边缘右滑返回手势。
+          if (defaultTargetPlatform == TargetPlatform.iOS) {
+            return CupertinoPage<void>(
+              key: state.pageKey,
+              name: state.name,
+              arguments: state.extra,
+              child: const PlayerPage(),
             );
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.07),
-                  end: Offset.zero,
-                ).animate(curved),
-                child: child,
-              ),
-            );
-          },
-        ),
+          }
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            fullscreenDialog: true,
+            transitionDuration: MoeMotion.slow,
+            reverseTransitionDuration: MoeMotion.normal,
+            child: const PlayerPage(),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: MoeMotion.emphasized,
+                    reverseCurve: MoeMotion.exit,
+                  );
+                  return FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.07),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  );
+                },
+          );
+        },
       ),
       GoRoute(
         path: '/daily',

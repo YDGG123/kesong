@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
@@ -160,7 +161,7 @@ ThemeData buildMoeTheme(
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{
-        TargetPlatform.iOS: MoePageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         TargetPlatform.android: MoePageTransitionsBuilder(),
         TargetPlatform.macOS: MoePageTransitionsBuilder(),
       },
@@ -172,6 +173,6 @@ ThemeData buildMoeTheme(
 ThemeData moeThemeFor(MoeThemeStyle style, Brightness brightness) =>
     buildMoeTheme(brightness, style: style);
 
-/// 默认（奶油烘焙）主题。
+/// 默认（奶油烘焙）主题；[buildMoeTheme] 不传 style 时同此。
 ThemeData get moeLightTheme => buildMoeTheme(Brightness.light);
 ThemeData get moeDarkTheme => buildMoeTheme(Brightness.dark);

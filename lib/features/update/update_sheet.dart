@@ -13,7 +13,7 @@ import 'update_controller.dart';
 import 'update_format.dart';
 import 'update_manifest.dart';
 
-/// 打开「软件更新」面板。
+/// 打开「软件更新」面板：进入后自动检查一次，展示最新版本说明与下载/安装进度。
 Future<void> showUpdateSheet(BuildContext context) {
   return showMoeSheet<void>(
     context: context,
@@ -43,6 +43,12 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
       return;
     }
     if (state.phase == UpdatePhase.downloaded && state.filePath != null) {
+      return;
+    }
+    // 已经拿到可更新的清单与安装包信息时直接用当前状态展示（例如从更新条进入）。
+    if (state.phase == UpdatePhase.available &&
+        state.manifest != null &&
+        state.artifact != null) {
       return;
     }
     await ref.read(updateControllerProvider.notifier).check();

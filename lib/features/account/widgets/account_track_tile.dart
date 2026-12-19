@@ -8,7 +8,7 @@ import '../../player/models/track.dart';
 import '../../player/widgets/cover_art.dart';
 import '../../player/widgets/track_actions_sheet.dart';
 
-/// 歌单/每日推荐/FM 共用的歌曲行。
+/// 歌单/每日推荐/FM 共用的歌曲行：封面 + 歌名/歌手 + 音质/会员标记。
 class AccountTrackTile extends ConsumerWidget {
   const AccountTrackTile({
     super.key,

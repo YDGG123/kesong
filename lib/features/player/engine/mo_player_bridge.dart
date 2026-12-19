@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'player_engine.dart';
 
-/// iOS 原生播放内核的 Flutter 桥。
+/// iOS 原生播放内核的 Flutter 桥（MethodChannel + EventChannel）。
 class MoPlayerBridge implements PlayerEngine {
   MoPlayerBridge({MethodChannel? methodChannel, EventChannel? eventChannel})
     : _method =

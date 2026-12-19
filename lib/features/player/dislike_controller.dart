@@ -97,14 +97,14 @@ class DislikeController extends Notifier<DislikeState> {
   Future<void>? _loadFuture;
   String _accountKey = '';
 
-  /// 本地列表被用户改动的次数。
+  /// 本地列表被用户改动的次数：拉取官方列表期间发生改动时，不能用旧快照把刚标的不喜欢丢掉。
   int _mutationSeq = 0;
 
   @override
   DislikeState build() {
     _store = ref.read(keyValueStoreProvider);
     _loadFuture = _restoreLocal();
-    // 只订阅用户 id。
+    // 只订阅用户 id：token 续期/资料刷新会换 session 对象，盯着整个 session 会。
     final key = ref.watch(
       accountControllerProvider.select(
         (value) => value.session.isLoggedIn ? value.session.userid : '',
@@ -214,7 +214,7 @@ class DislikeController extends Notifier<DislikeState> {
     }
   }
 
-  /// 标记「不喜欢」。
+  /// 标记「不喜欢」：已登录时写官方账号黑名单（失败抛错并保持原状态，不假装成功）。
   Future<DislikeOutcome> dislike(Track track) async {
     await _ensureLoaded();
     final account = ref.read(accountControllerProvider);
@@ -298,7 +298,7 @@ class DislikeController extends Notifier<DislikeState> {
     }
   }
 
-  /// 取消「不喜欢」。
+  /// 取消「不喜欢」（恢复推荐）：登录时同步从官方账号黑名单删除，失败则保持原状态。
   Future<void> undislike(Track track) async {
     await _ensureLoaded();
     final hits = state.items.where((item) => item.matches(track)).toList();
@@ -392,7 +392,7 @@ class DislikeController extends Notifier<DislikeState> {
     await _persist();
   }
 
-  /// 登录后拉取官方账号黑名单，合并本地未同步条目。
+  /// 登录后拉取官方账号黑名单，合并本地未同步条目，并把可补传的本地条目传上去。
   Future<void> refreshFromAccount() async {
     final account = ref.read(accountControllerProvider);
     if (!account.isLoggedIn || state.syncing) return;
@@ -406,7 +406,7 @@ class DislikeController extends Notifier<DislikeState> {
         (token, userid) => repository.api.fetchAccountDislikes(token, userid),
       );
       if (!ref.mounted) return;
-      // 拉取期间用户改过列表。
+      // 拉取期间用户改过列表：官方响应可能还没包含刚写入的条目，不能拿旧快照覆盖。
       final changedDuringFetch = seqAtStart != _mutationSeq;
       final merged = <DislikedTrack>[];
       for (final entry in remote) {
@@ -415,7 +415,7 @@ class DislikeController extends Notifier<DislikeState> {
       final pending = <DislikedTrack>[];
       for (final local in state.items) {
         if (local.synced) {
-          // 已同步但官方列表里已经没有。
+          // 已同步但官方列表里已经没有：说明别的设备恢复了推荐，以官方为准。
           if (changedDuringFetch &&
               !merged.any((item) => item.sameEntry(local))) {
             merged.add(local);

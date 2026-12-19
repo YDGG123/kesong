@@ -15,7 +15,7 @@ String formatPlaybackTime(double seconds) {
   return '$minutes:$secs';
 }
 
-/// 播放页进度条。
+/// 播放页进度条：自绘圆角轨道 + 渐变进度 + 可拖动圆点，触控高度 36。
 class PlayerProgress extends StatefulWidget {
   const PlayerProgress({
     super.key,

@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// 全站主题风格（皮肤）。
 enum MoeThemeStyle {
-  cream('奶油烘焙', '奶油底 + 珊瑚粉，暖乎乎'),
-  jelly('琉璃果冻', '青提汽水 + 柔光玻璃，清透发亮');
+  cream('奶油烘焙', '奶油底 · 暖乎乎'),
+  jelly('琉璃果冻', '青提汽水 · 清透');
 
   const MoeThemeStyle(this.label, this.blurb);
 
@@ -72,7 +72,7 @@ class MoeColors extends ThemeExtension<MoeColors> {
   /// 品牌主色：用于大色块、进度、图标。
   final Color accent;
 
-  /// 主色亮一档。
+  /// 主色亮一档：与 [accent] 组成果冻渐变（琉璃果冻的主按钮/选中态）。
   final Color accent2;
 
   /// 品牌深一档：用于大字号强调。
@@ -287,7 +287,7 @@ class MoeColors extends ThemeExtension<MoeColors> {
     };
   }
 
-  /// 给测试和无 BuildContext 的场景取默认色板。
+  /// 给测试和无 BuildContext 的场景取默认（奶油烘焙）亮暗色板用。
   static MoeColors forBrightness(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
 

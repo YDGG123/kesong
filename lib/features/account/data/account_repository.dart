@@ -12,7 +12,7 @@ import 'secure_session_store.dart';
 typedef SessionUpdated = void Function(AccountSession session);
 typedef TokenDeadChanged = void Function(bool dead);
 
-/// 账号会话管理。
+/// 账号会话管理：安全存储、登录落地、设备注册（单飞）、token 续期（单飞 + 失败冷却）。
 class AccountRepository {
   AccountRepository({
     required this.api,
@@ -31,7 +31,7 @@ class AccountRepository {
 
   static const String metaKey = 'moe.login.meta.v1';
 
-  /// 登录身份标记。
+  /// 登录身份标记：全账号体系已切到酷狗概念版；旧版标准版登录态（无此标记）升级后需重新登录。
   static const String loginIdentityKey = 'moe.login.identity.v1';
   static const String loginIdentityConcept = 'concept';
   static const int refreshGapMs = 30 * 60 * 1000;
@@ -74,7 +74,7 @@ class AccountRepository {
       identity = '';
     }
     if (identity == loginIdentityConcept) return;
-    // 旧版本存的是酷狗标准版 token。
+    // 旧版本存的是酷狗标准版 token：概念版接口不认（35005 token invalid）。
     await sessionStore.clear();
     _session = AccountSession.empty;
     await store.remove(kKugouPlayAuthCacheKey);
@@ -125,7 +125,7 @@ class AccountRepository {
     return _nowMs() - _meta.refreshedAt > refreshGapMs;
   }
 
-  /// 接受一次登录。
+  /// 接受一次登录：先落盘 token，再注册设备（换正式 dfid），最后记登录时间。
   Future<AccountSession> acceptLogin({
     required String token,
     required String userid,
@@ -148,7 +148,7 @@ class AccountRepository {
     await store.remove(kKugouPlayAuthCacheKey);
     _setTokenDead(false);
     onSessionUpdated?.call(next);
-    // 先把登录落稳并返回，设备注册/续期放后台。
+    // 先把登录落稳并返回，设备注册/续期放后台：第三方接口慢或挂起都不该卡住登录弹层。
     await recordLogin();
     unawaited(_finishDeviceSetup(next.token, next.userid));
     return _session;

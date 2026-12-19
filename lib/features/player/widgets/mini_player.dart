@@ -11,7 +11,7 @@ import '../../library/cache_controller.dart';
 import '../player_controller.dart';
 import 'cover_art.dart';
 
-/// 全局迷你播放条：浮在底部导航上方，点按进播放页，右侧可直接播放/暂停。
+/// 全局迷你播放条：浮在底部导航上方，点按进播放页，右侧可直接切歌与播放/暂停。
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
 
@@ -147,48 +147,67 @@ class MiniPlayer extends ConsumerWidget {
                                     ),
                                   ),
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: Semantics(
-                                    button: true,
-                                    label: loading
-                                        ? '正在缓冲'
-                                        : (playing ? '暂停' : '播放'),
-                                    child: MoePressable(
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    _MiniControl(
+                                      icon: Icons.skip_previous_rounded,
+                                      label: '上一首',
                                       onTap: () {
                                         MoeHaptics.tap();
-                                        controller.toggle();
+                                        controller.previous();
                                       },
-                                      haptic: false,
-                                      scale: 0.9,
-                                      child: SizedBox(
-                                        width: MoeTouch.minTarget,
-                                        height: MoeTouch.minTarget,
-                                        child: Center(
-                                          child: loading
-                                              ? SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child: CircularProgressIndicator(
-                                                    strokeWidth: 2.2,
-                                                    valueColor:
-                                                        AlwaysStoppedAnimation<
-                                                          Color
-                                                        >(colors.accentInk),
+                                    ),
+                                    Semantics(
+                                      button: true,
+                                      label: loading
+                                          ? '正在缓冲'
+                                          : (playing ? '暂停' : '播放'),
+                                      child: MoePressable(
+                                        onTap: () {
+                                          MoeHaptics.tap();
+                                          controller.toggle();
+                                        },
+                                        haptic: false,
+                                        scale: 0.9,
+                                        child: SizedBox(
+                                          width: MoeTouch.minTarget,
+                                          height: MoeTouch.minTarget,
+                                          child: Center(
+                                            child: loading
+                                                ? SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2.2,
+                                                      valueColor:
+                                                          AlwaysStoppedAnimation<
+                                                            Color
+                                                          >(colors.accentInk),
+                                                    ),
+                                                  )
+                                                : Icon(
+                                                    playing
+                                                        ? Icons.pause_rounded
+                                                        : Icons
+                                                              .play_arrow_rounded,
+                                                    size: 30,
+                                                    color: colors.accentInk,
                                                   ),
-                                                )
-                                              : Icon(
-                                                  playing
-                                                      ? Icons.pause_rounded
-                                                      : Icons
-                                                            .play_arrow_rounded,
-                                                  size: 30,
-                                                  color: colors.accentInk,
-                                                ),
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
+                                    _MiniControl(
+                                      icon: Icons.skip_next_rounded,
+                                      label: '下一首',
+                                      onTap: () {
+                                        MoeHaptics.tap();
+                                        controller.next();
+                                      },
+                                    ),
+                                    const SizedBox(width: 2),
+                                  ],
                                 ),
                               ],
                             ),
@@ -243,6 +262,38 @@ class MiniPlayer extends ConsumerWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 迷你播放条上的上一首/下一首按钮。
+class _MiniControl extends StatelessWidget {
+  const _MiniControl({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      child: MoePressable(
+        onTap: onTap,
+        haptic: false,
+        scale: 0.88,
+        child: SizedBox(
+          width: MoeTouch.minTarget,
+          height: MoeTouch.minTarget,
+          child: Center(child: Icon(icon, size: 26, color: colors.ink)),
         ),
       ),
     );

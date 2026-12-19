@@ -45,7 +45,7 @@ class LyricDocument {
 
   bool get isEmpty => lines.isEmpty;
 
-  /// 二分查找当前行。
+  /// 二分查找当前行：`position + offset` 时刻正在唱的那一行，没有则返回 -1。
   int activeIndexAt(double positionSeconds, {double offset = 0}) {
     if (lines.isEmpty) return -1;
     final cursor = (positionSeconds.isFinite ? positionSeconds : 0) + offset;
@@ -149,7 +149,7 @@ LyricDocument parseKrc(String raw) {
   return LyricDocument(lines: out, wordLevel: out.isNotEmpty);
 }
 
-/// 解析 LRC。
+/// 解析 LRC。支持一行多个时间标签（`[00:12.00][01:20.50]歌词`）与毫秒补零。
 LyricDocument parseLrc(String raw) {
   final out = <LyricLine>[];
   for (final rawLine in raw.split(RegExp(r'\r?\n'))) {

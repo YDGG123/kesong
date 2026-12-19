@@ -11,11 +11,15 @@ class MoeNavItem {
     required this.label,
     required this.icon,
     required this.activeIcon,
+    this.showBadge = false,
   });
 
   final String label;
   final IconData icon;
   final IconData activeIcon;
+
+  /// 图标右上角的轻量提示点（例如有新版本可更新）。
+  final bool showBadge;
 }
 
 /// 底部悬浮胶囊导航：毛玻璃底、选中项有暖色胶囊与图标切换。
@@ -120,7 +124,7 @@ class _NavButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: item.label,
+      label: item.showBadge ? '${item.label}，有新版本' : item.label,
       child: MoePressable(
         onTap: onTap,
         haptic: false,
@@ -138,24 +142,56 @@ class _NavButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                AnimatedScale(
-                  scale: selected ? 1.0 : 0.94,
-                  duration: MoeMotion.normal,
-                  curve: MoeMotion.gentle,
-                  child: AnimatedSwitcher(
-                    duration: MoeMotion.normal,
-                    switchInCurve: MoeMotion.emphasized,
-                    switchOutCurve: MoeMotion.exit,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: animation, child: child),
-                    ),
-                    child: Icon(
-                      selected ? item.activeIcon : item.icon,
-                      key: ValueKey<bool>(selected),
-                      size: 20,
-                      color: fg,
-                    ),
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      AnimatedScale(
+                        scale: selected ? 1.0 : 0.94,
+                        duration: MoeMotion.normal,
+                        curve: MoeMotion.gentle,
+                        child: AnimatedSwitcher(
+                          duration: MoeMotion.normal,
+                          switchInCurve: MoeMotion.emphasized,
+                          switchOutCurve: MoeMotion.exit,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: animation,
+                                  child: child,
+                                ),
+                              ),
+                          child: Icon(
+                            selected ? item.activeIcon : item.icon,
+                            key: ValueKey<bool>(selected),
+                            size: 20,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                      if (item.showBadge)
+                        Positioned(
+                          top: -2,
+                          right: -3,
+                          child: Container(
+                            key: const Key('nav-update-dot'),
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: colors.danger,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: colors.glassStrong,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 6),

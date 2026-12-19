@@ -187,7 +187,7 @@ class MoeHttpClient {
     throw lastError ?? const MoeHttpException('网络请求失败');
   }
 
-  /// 用 Range: bytes=0-1023 探测播放链接是否有效。
+  /// 用 Range: bytes=0-1023 探测播放链接是否有效，并拿文件总大小估算码率。
   Future<HttpProbeResult> probe(
     Uri uri, {
     Map<String, String>? headers,

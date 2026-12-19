@@ -244,7 +244,7 @@ class AccountController extends Notifier<AccountState> {
     await Future.wait(<Future<void>>[refreshVip(), refreshProfile()]);
   }
 
-  /// 登录页用的官方网页登录。
+  /// 登录页用：官方网页登录（WKWebView），返回后走与扫码/短信相同的落地流程。
   Future<bool> loginWithOfficialWeb() async {
     try {
       final result = await _repo.bridge.loginWeb();

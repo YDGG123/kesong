@@ -2,12 +2,12 @@ import '../models/track.dart';
 import 'moe_http.dart';
 import 'source_models.dart';
 
-/// 最后的歌词兜底。
+/// 最后的歌词兜底：主源、换源、跨源搜索都拿不到歌词时，再按歌名/歌手问一次公共歌词库。
 abstract interface class LyricFallbackProvider {
   Future<LyricFetch?> fetch(Track track);
 }
 
-/// LrcAPI 公共歌词接口。
+/// LrcAPI 公共接口（https://docs.lrc.cx），按歌名 + 歌手返回纯文本 LRC。
 class LrcApiLyricFallback implements LyricFallbackProvider {
   LrcApiLyricFallback({MoeHttpClient? http, Uri? endpoint})
     : _http = http ?? MoeHttpClient(),

@@ -45,7 +45,7 @@ class _MoeAppState extends ConsumerState<MoeApp> {
     final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp.router(
-      title: '可颂',
+      title: '可颂音乐',
       debugShowCheckedModeBanner: false,
       theme: moeThemeFor(settings.themeStyle, Brightness.light),
       darkTheme: moeThemeFor(settings.themeStyle, Brightness.dark),

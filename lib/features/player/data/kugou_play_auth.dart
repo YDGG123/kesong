@@ -26,7 +26,7 @@ class _AuthProfile {
   final String name;
 }
 
-/// 只走酷狗概念版身份（appid 3116）
+/// 只走酷狗概念版身份（appid 3116）：账号登录态与会员权益都挂在概念版上。
 const List<_AuthProfile> _authProfiles = <_AuthProfile>[
   _AuthProfile(appid: 3116, clientver: '11621', salt: _liteSalt, name: '概念版'),
   _AuthProfile(appid: 3116, clientver: '11440', salt: _liteSalt, name: '概念版'),
@@ -114,7 +114,7 @@ String _truncateNote(String note) {
   return trimmed.length <= 160 ? trimmed : '${trimmed.substring(0, 160)}…';
 }
 
-/// 酷狗账号级播放授权。
+/// 酷狗账号级播放授权：。
 class KugouPlayAuth {
   KugouPlayAuth({MoeHttpClient? http, KeyValueStore? store})
     : _http = http ?? MoeHttpClient(),
@@ -250,7 +250,7 @@ class KugouPlayAuth {
       return attempt;
     }
 
-    // 缓存里的用户级 auth 可能已随登录态/设备更新过期。
+    // 缓存里的用户级 auth 可能已随登录态/设备更新过期：清掉缓存换新再试一次。
     if (fromCache) {
       await clearCache();
       final fresh = await userAuth(

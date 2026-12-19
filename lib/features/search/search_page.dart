@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
 import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_icon_button.dart';
 import '../../core/widgets/moe_logo_mark.dart';
 import '../../core/widgets/moe_mascot.dart';
 import '../../core/widgets/moe_pill_chip.dart';
@@ -206,7 +205,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       _SearchHeader(
                         loggedIn: account.isLoggedIn,
                         displayName: account.displayName,
-                        onSettings: () => context.push('/settings'),
                       ),
                       const SizedBox(height: 20),
                     ],
@@ -383,13 +381,8 @@ String moeGreetingForHour(int hour) {
 }
 
 class _SearchHeader extends StatelessWidget {
-  const _SearchHeader({
-    required this.onSettings,
-    required this.loggedIn,
-    required this.displayName,
-  });
+  const _SearchHeader({required this.loggedIn, required this.displayName});
 
-  final VoidCallback onSettings;
   final bool loggedIn;
   final String displayName;
 
@@ -397,7 +390,6 @@ class _SearchHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = MoeColors.of(context);
-    final jelly = colors.isJelly;
     final greeting = moeGreetingForHour(DateTime.now().hour);
     return Row(
       children: <Widget>[
@@ -408,38 +400,21 @@ class _SearchHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                jelly
-                    ? (loggedIn ? '$greeting，$displayName' : '可颂 · 耳朵的小面包房')
-                    : '可颂',
+                loggedIn ? '$greeting，$displayName' : '可颂 · 耳朵的小面包房',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: jelly
-                    ? theme.textTheme.bodySmall?.copyWith(
-                        color: colors.inkSoft,
-                        letterSpacing: 0.2,
-                      )
-                    : theme.textTheme.headlineMedium?.copyWith(
-                        fontSize: 24,
-                        letterSpacing: 0.6,
-                      ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.inkSoft,
+                  letterSpacing: 0.2,
+                ),
               ),
-              jelly ? const SizedBox(height: 2) : const SizedBox(height: 1),
+              const SizedBox(height: 2),
               Text(
-                jelly ? '想听点什么？' : '好歌趁热听',
-                style: jelly
-                    ? theme.textTheme.headlineMedium?.copyWith(fontSize: 24)
-                    : theme.textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
-                        letterSpacing: 0.4,
-                      ),
+                '想听点什么？',
+                style: theme.textTheme.headlineMedium?.copyWith(fontSize: 24),
               ),
             ],
           ),
-        ),
-        MoeIconButton(
-          icon: Icons.tune_rounded,
-          tooltip: '设置与外观',
-          onTap: onSettings,
         ),
       ],
     );

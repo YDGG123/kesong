@@ -96,7 +96,7 @@ class _MoeMascotState extends ConsumerState<MoeMascot>
     final reduceMotion = ref.watch(
       appSettingsProvider.select((settings) => settings.reduceMotion),
     );
-    // 只让动画在测试环境停住。
+    // 只让动画在测试环境停住（WidgetTester.pumpAndSettle 需要画面静止）。
     final animate =
         widget.breathe && !reduceMotion && !MoeMascotMotion.isTestBinding;
     _sync(animate);
@@ -154,7 +154,7 @@ class MoeMascotMotion {
   final double growX;
   final double growY;
 
-  /// Widget 测试环境里停住动画。
+  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画。
   static bool get isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 

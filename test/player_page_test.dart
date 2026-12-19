@@ -20,6 +20,7 @@ import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/player_page.dart';
 import 'package:kesong/features/player/widgets/lyric_stage.dart';
+import 'package:kesong/features/player/widgets/mini_player.dart';
 
 import 'support/fakes.dart';
 
@@ -660,6 +661,76 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(h.state.track?.id, kTrackB.id);
     expect(find.byType(LyricStage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词页左缘向右滑返回封面，不触发切歌', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LyricStage), findsOneWidget);
+
+    await tester.timedDragFrom(
+      const Offset(8, 420),
+      const Offset(150, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LyricStage), findsNothing);
+    expect(h.state.track?.id, kTrackA.id);
+    expect(find.text('稻香'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('迷你播放条提供上一首/下一首，360dp 窄屏也不溢出', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    tester.view.physicalSize = const Size(360 * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    h.controller;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      index: 0,
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: moeLightTheme,
+          home: const Scaffold(body: Center(child: MiniPlayer())),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('上一首'), findsOneWidget);
+    expect(find.bySemanticsLabel('下一首'), findsOneWidget);
+    expect(find.bySemanticsLabel('暂停'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('下一首'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(h.state.track?.id, kTrackB.id);
+    expect(h.engine.loads.last.title, '晴天');
+
+    await tester.tap(find.bySemanticsLabel('上一首'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(h.state.track?.id, kTrackA.id);
+    expect(h.engine.loads.last.title, '稻香');
     expect(tester.takeException(), isNull);
   });
 

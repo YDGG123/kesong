@@ -192,7 +192,7 @@ final cloudLibraryControllerProvider =
       CloudLibraryController.new,
     );
 
-/// 账号云端歌单、我喜欢与每日推荐。
+/// 账号云端歌单、我喜欢与每日推荐：带本地缓存兜底，登录态变化时自动重新加载。
 class CloudLibraryController extends Notifier<CloudLibraryState> {
   late KeyValueStore _store;
   String _loadedFor = '';
@@ -201,7 +201,7 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   @override
   CloudLibraryState build() {
     _store = ref.read(keyValueStoreProvider);
-    // 只订阅登录用户 id。
+    // 只订阅登录用户 id：token 续期或昵称/头像刷新也会产生新会话对象。
     final key = ref.watch(
       accountControllerProvider.select(
         (s) => s.session.isLoggedIn ? s.session.userid : '',

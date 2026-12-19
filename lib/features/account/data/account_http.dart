@@ -26,7 +26,7 @@ class AccountHttpResponse {
   }
 }
 
-/// 账号接口专用的轻量 HTTP。
+/// 账号接口专用的轻量 HTTP：要自定义请求头、原始 body、读响应头（ssa-code）、读二进制。
 class AccountHttp {
   AccountHttp({HttpClient? client}) : _client = client ?? _default();
 

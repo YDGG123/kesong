@@ -113,7 +113,7 @@ class QqClient implements MusicSourceClient, QualityAwareSourceClient {
     final pay = raw['pay'];
     final vip = pay is Map && _asInt(pay['payplay']) == 1;
     final duration = _asInt(raw['interval']).toDouble();
-    // 无专辑的现场/片段（albummid 为空）退回首位歌手头像。
+    // 无专辑的现场/片段（albummid 为空）退回首位歌手头像，避免封面显示占位音符。
     final cover = albumMid.isNotEmpty
         ? 'https://y.qq.com/music/photo_new/T002R300x300M000$albumMid.jpg'
         : (firstSingerMid != null

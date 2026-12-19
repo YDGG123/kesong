@@ -54,7 +54,7 @@ class AggregateSearchResult {
   }
 }
 
-/// 搜索聚合。
+/// 搜索聚合：各源并发、单源失败不影响其他源；同名同歌手的曲目合并成一条并保留 alts。
 Future<AggregateSearchResult> searchAcrossSources(
   Map<MusicSource, MusicSourceClient> clients,
   String keyword, {
@@ -190,7 +190,7 @@ Track _mergeDuplicate(Track primary, Track other) {
     quality: qualityOf(primary.quality) >= qualityOf(other.quality)
         ? primary.quality
         : other.quality,
-    // 只要有一个源是免费的，就先用这个源试，不因为另一个源标了 VIP。
+    // 只要有一个源是免费的，就先用这个源试，不因为另一个源标了 VIP 就直接放弃。
     vip: primary.vip && other.vip,
     alts: List<Track>.unmodifiable(alts),
   );

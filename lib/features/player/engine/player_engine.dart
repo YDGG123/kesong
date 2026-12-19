@@ -8,7 +8,7 @@ sealed class EngineEvent {
 class EngineStateEvent extends EngineEvent {
   const EngineStateEvent(this.state, {this.message, this.duration});
 
-  /// 播放状态枚举。
+  /// ready / playing / paused / ended / error / stopped / loading
   final String state;
   final String? message;
   final double? duration;
@@ -106,7 +106,7 @@ class LyricCue {
   Map<String, Object?> toMap() => <String, Object?>{'t': time, 'text': text};
 }
 
-/// 播放内核接口。
+/// 播放内核接口：生产环境是 iOS 原生 AVPlayer 桥；测试注入 Fake。
 abstract class PlayerEngine {
   Stream<EngineEvent> get events;
 

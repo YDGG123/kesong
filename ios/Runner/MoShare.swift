@@ -118,7 +118,7 @@ final class MoShare: NSObject {
             result(
               FlutterError(
                 code: "PERMISSION_DENIED",
-                message: "没有相册权限，请在系统设置中允许可颂添加照片",
+                message: "没有相册权限，请在系统设置中允许可颂音乐添加照片",
                 details: nil
               )
             )
@@ -129,7 +129,7 @@ final class MoShare: NSObject {
       result(
         FlutterError(
           code: "PERMISSION_DENIED",
-          message: "没有相册权限，请在系统设置中允许可颂添加照片",
+          message: "没有相册权限，请在系统设置中允许可颂音乐添加照片",
           details: nil
         )
       )

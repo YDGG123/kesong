@@ -14,7 +14,7 @@ import 'models/cache_models.dart';
 const String kCacheIndexKey = 'moe.cache.v1';
 const int kDefaultCacheLimitBytes = 2 * 1024 * 1024 * 1024;
 
-/// 当前取流规则版本，写进缓存条目。
+/// 当前取流规则版本，写进缓存条目；旧版本（没有 rv 或 rv 更小）的酷狗高品/无损。
 const int kCacheResolveRev = 2;
 const int kCacheMaxConcurrent = 2;
 
@@ -75,7 +75,7 @@ class CacheController extends Notifier<CacheState> {
       // 索引损坏当空库，不阻断启动；下面原生对账会把残留文件清掉。
       entries = <String, CacheEntry>{};
     }
-    // 旧版本把 Audioid 误当 album_audio_id。
+    // 旧版本把搜索接口的 Audioid（Scid）误当 album_audio_id，酷狗高品/无损缓存。
     entries.removeWhere(_staleResolveEntry);
     if (!ref.mounted) return;
     state = state.copyWith(
@@ -224,7 +224,7 @@ class CacheController extends Notifier<CacheState> {
         throw const CacheNativeException('下载到的文件是空的');
       }
       if (existing != null && result.size <= existing.size * 1.03) {
-        // 新版本没明显更好。
+        // 新版本没明显更好：不把好文件替成差的；但记下这次已经试过升级。
         try {
           await _native.deleteKey(tempKey);
         } catch (_) {}
@@ -419,7 +419,7 @@ class CacheController extends Notifier<CacheState> {
     }
   }
 
-  /// 超出上限淘汰。
+  /// 超出上限淘汰：账号「我喜欢」优先保留、最久没听先走；只剩喜欢还超才动喜欢。
   Future<int> prune() async {
     var total = state.totalBytes;
     if (total <= _limitBytes) return 0;

@@ -254,7 +254,7 @@ class MoeSearchController extends Notifier<SearchState> {
         if (seenKeys.add(mergeKey(track))) added.add(track);
       }
       if (result.failed.isNotEmpty) {
-        // 这一页有源失败。
+        // 这一页有源失败：先收下成功源的新内容，但不推进页码。
         state = state.copyWith(
           tracks: List<Track>.unmodifiable(<Track>[...state.tracks, ...added]),
           states: result.states,

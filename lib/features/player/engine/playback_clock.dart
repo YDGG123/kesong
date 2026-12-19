@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// 播放时钟。
+/// 播放时钟：原生每 0.05s 给一次基准，Dart 侧按帧插值到当前位置。
 class PlaybackClock extends ChangeNotifier {
   PlaybackClock({int Function()? nowMicros})
     : _nowMicros = nowMicros ?? _defaultNow;

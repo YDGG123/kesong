@@ -83,7 +83,7 @@ CoverPalette? extractCoverPalette(
     bSum[primaryBucket] / bestWeight,
   );
 
-  // 辅助色：找色相至少隔开 60° 的第二大桶；没有就沿色环偏 28°。
+  // 辅助色：找色相至少隔开 60° 的第二大桶；没有就沿色环偏 28° 生成。
   var secondaryBucket = -1;
   var secondWeight = 0.0;
   for (var i = 0; i < bucketCount; i++) {
@@ -129,7 +129,7 @@ Color _normalizedAverage(double r, double g, double b) {
       .toColor();
 }
 
-/// 封面主色加载器。
+/// 封面主色加载器：带会话级缓存，复用 Flutter 图片缓存，不额外下载封面。
 class CoverPaletteLoader {
   CoverPaletteLoader._();
 

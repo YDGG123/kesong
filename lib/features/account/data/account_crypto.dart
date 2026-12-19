@@ -10,7 +10,7 @@ import 'package:encrypt/encrypt.dart' as enc;
 String md5Hex(String input) =>
     crypto.md5.convert(utf8.encode(input)).toString();
 
-/// 安卓端通用签名。
+/// 安卓端通用签名：md5(盐 + 排序后的 k=v + body + 盐)。
 String signSorted(
   String salt,
   Map<String, Object?> params, [
@@ -69,7 +69,7 @@ class AesResult {
   final String sessionKey;
 }
 
-/// 不传 [key] 时随机生成会话密钥。
+/// 不传 [key] 时随机生成 16 位会话密钥，AES key = md5(明文密钥)，iv = key 后 16 位。
 AesResult aesEncrypt(String data, {String? key, String? iv, Random? random}) {
   final rng = random ?? Random.secure();
   final tempKey =
@@ -87,7 +87,7 @@ AesResult aesEncrypt(String data, {String? key, String? iv, Random? random}) {
 }
 
 String aesDecrypt(String hex, String key, {String? iv}) {
-  // 显式传入 iv 时按原始密钥解。
+  // 显式传入 iv 时按原始密钥解（设备注册的 16 字节 AES-128）。
   final realKey = iv != null || key.length == 32 ? key : md5Hex(key);
   final realIv = iv ?? realKey.substring(realKey.length - 16);
   final encrypter = enc.Encrypter(
@@ -135,10 +135,10 @@ String _rawRsa(List<int> messageBytes) {
   ).toRadixString(16).padLeft(256, '0');
 }
 
-/// 裸 RSA（无填充）加密（概念版公钥），输出 256 位小写 hex。
+/// 裸 RSA（无填充）加密（概念版公钥），输出 256 位小写 hex，与酷狗 pk 字段一致。
 String rsaRawEncrypt(String data) => _rawRsa(utf8.encode(data));
 
-/// RSA PKCS#1 v1.5 加密，输出大写。
+/// RSA PKCS#1 v1.5 加密，输出大写 hex（设备注册 p 字段）。
 String rsaEncrypt(String data, {Random? random}) {
   final bytes = utf8.encode(data);
   if (bytes.length > _rsaBlockBytes - 11) {
@@ -161,7 +161,7 @@ String rsaEncrypt(String data, {Random? random}) {
   return _rawRsa(block.toBytes()).toUpperCase();
 }
 
-/// 短信登录 key 参数。
+/// 短信登录 key 参数：md5(appid + 盐 + clientver + 时间戳)。
 String signParamsKey(
   Object data, {
   int appid = 3116,

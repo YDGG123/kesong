@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransitionsBuilder;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/theme/theme.dart';
@@ -26,6 +28,15 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
+  test('iOS 使用原生 Cupertino 转场（自带左缘右滑返回），Android 保持轻淡入转场', () {
+    final builders = moeLightTheme.pageTransitionsTheme.builders;
+    expect(
+      builders[TargetPlatform.iOS],
+      isA<CupertinoPageTransitionsBuilder>(),
+    );
+    expect(builders[TargetPlatform.android], isA<MoePageTransitionsBuilder>());
+  });
+
   group('设计令牌', () {
     test('浅色与深色正文、辅助文字、强调文字满足 WCAG AA', () {
       for (final colors in <MoeColors>[

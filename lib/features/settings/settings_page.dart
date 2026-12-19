@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +15,7 @@ import '../../core/widgets/moe_page_header.dart';
 import '../../core/widgets/moe_pressable.dart';
 import '../player/dislike_controller.dart';
 import '../player/models/quality_preference.dart';
+import '../update/update_config.dart';
 import '../update/update_controller.dart';
 import '../update/update_sheet.dart';
 
@@ -30,12 +33,9 @@ class SettingsPage extends ConsumerWidget {
     final version =
         versionAsync.asData?.value ??
         const AppVersion(version: kAppVersion, build: kAppBuild);
-    final updateAvailable = ref.watch(
-      updateControllerProvider.select(
-        (state) => state.phase == UpdatePhase.available,
-      ),
+    final updateNoticeVersion = ref.watch(
+      updateControllerProvider.select((state) => state.noticeVersion),
     );
-    final theme = Theme.of(context);
     final colors = MoeColors.of(context);
 
     return Scaffold(
@@ -44,20 +44,12 @@ class SettingsPage extends ConsumerWidget {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              const Padding(
-                padding: EdgeInsets.fromLTRB(
-                  MoeGutter.page,
-                  12,
-                  MoeGutter.page,
-                  0,
-                ),
-                child: MoePageHeader(title: '设置与外观', subtitle: '把可颂调成你最舒服的样子'),
-              ),
+              const _SettingsHeader(),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     MoeGutter.page,
-                    MoeSpace.xl,
+                    MoeSpace.lg,
                     MoeGutter.page,
                     MoeSpace.xxl,
                   ),
@@ -65,24 +57,77 @@ class SettingsPage extends ConsumerWidget {
                     const _SectionLabel('外观'),
                     MoeCard(
                       padding: const EdgeInsets.all(MoeSpace.md),
-                      child: _ThemeStylePicker(
-                        value: settings.themeStyle,
-                        onChanged: (style) {
-                          MoeHaptics.selection();
-                          notifier.setThemeStyle(style);
-                        },
+                      child: Column(
+                        children: <Widget>[
+                          _ThemeStylePicker(
+                            value: settings.themeStyle,
+                            onChanged: (style) {
+                              MoeHaptics.selection();
+                              notifier.setThemeStyle(style);
+                            },
+                          ),
+                          const SizedBox(height: MoeSpace.md),
+                          Divider(height: 1, color: colors.lineSoft),
+                          const SizedBox(height: MoeSpace.md),
+                          _ThemePicker(
+                            value: settings.themeMode,
+                            onChanged: (mode) {
+                              MoeHaptics.selection();
+                              notifier.setThemeMode(mode);
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: MoeSpace.xl),
+                    const _SectionLabel('播放'),
                     MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
-                      child: _ThemePicker(
-                        value: settings.themeMode,
-                        style: settings.themeStyle,
-                        onChanged: notifier.setThemeMode,
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.all(MoeSpace.md),
+                            child: _LyricSizePicker(
+                              value: settings.lyricTextSize,
+                              onChanged: (size) {
+                                MoeHaptics.selection();
+                                notifier.setLyricTextSize(size);
+                              },
+                            ),
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(MoeSpace.md),
+                            child: _QualityPicker(
+                              value: settings.qualityPreference,
+                              onChanged: (preference) {
+                                MoeHaptics.selection();
+                                notifier.setQualityPreference(preference);
+                              },
+                            ),
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          _SettingRow(
+                            icon: Icons.thumb_down_outlined,
+                            title: '不喜欢的歌',
+                            subtitle: '不想被推荐的歌，随时可以恢复推荐',
+                            trailingText: dislikeCount == 0
+                                ? null
+                                : '$dislikeCount 首',
+                            onTap: () => context.push('/dislikes'),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: MoeSpace.xl),
                     const _SectionLabel('体验'),
                     MoeCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -113,53 +158,26 @@ class SettingsPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
-                    const _SectionLabel('歌词'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
-                      child: _LyricSizePicker(
-                        value: settings.lyricTextSize,
-                        onChanged: (size) {
-                          MoeHaptics.selection();
-                          notifier.setLyricTextSize(size);
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: MoeSpace.lg),
-                    const _SectionLabel('音质'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
-                      child: _QualityPicker(
-                        value: settings.qualityPreference,
-                        onChanged: (preference) {
-                          MoeHaptics.selection();
-                          notifier.setQualityPreference(preference);
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: MoeSpace.lg),
-                    const _SectionLabel('推荐'),
-                    MoeCard(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: _SettingRow(
-                        icon: Icons.thumb_down_outlined,
-                        title: '不喜欢的歌',
-                        subtitle: '不想被推荐的歌，随时可以恢复推荐',
-                        trailingText: dislikeCount == 0
-                            ? null
-                            : '$dislikeCount 首',
-                        onTap: () => context.push('/dislikes'),
-                      ),
-                    ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: MoeSpace.xl),
                     const _SectionLabel('关于'),
                     MoeCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(
                         children: <Widget>[
+                          const _SettingRow(
+                            icon: Icons.music_note_rounded,
+                            title: '可颂音乐',
+                            subtitle: 'Kesong Music',
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
                           _SettingRow(
                             icon: Icons.info_outline_rounded,
                             title: '版本',
+                            subtitle: kIsDevUpdateChannel ? '开发通道' : null,
                             trailingText: version.version,
                           ),
                           Divider(
@@ -171,7 +189,10 @@ class SettingsPage extends ConsumerWidget {
                             icon: Icons.system_update_alt_rounded,
                             title: '检查更新',
                             subtitle: '整包下载并覆盖安装，保留本地数据',
-                            trailingText: updateAvailable ? '有新版本' : null,
+                            trailingText: updateNoticeVersion == null
+                                ? null
+                                : '有新版本 $updateNoticeVersion',
+                            trailingEmphasis: updateNoticeVersion != null,
                             onTap: () => showUpdateSheet(context),
                           ),
                         ],
@@ -186,27 +207,22 @@ class SettingsPage extends ConsumerWidget {
                             text: '先别急，歌单我来翻；你只管点播放。',
                             mascotSize: 46,
                           ),
-                          const SizedBox(height: MoeSpace.sm),
-                          Text(
-                            '可颂 ${version.version}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.muted,
-                              letterSpacing: 0.4,
-                            ),
-                          ),
                           const SizedBox(height: 2),
                           TextButton(
                             onPressed: () => showLicensePage(
                               context: context,
-                              applicationName: '可颂',
+                              applicationName: '可颂音乐',
                               applicationVersion: version.version,
                               applicationLegalese: '本页仅列示所用第三方组件的许可声明。',
                             ),
                             style: TextButton.styleFrom(
                               foregroundColor: colors.muted,
-                              minimumSize: const Size(44, 36),
+                              minimumSize: const Size(
+                                MoeTouch.minTarget,
+                                MoeTouch.minTarget,
+                              ),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                                horizontal: MoeSpace.xs,
                                 vertical: 6,
                               ),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -225,6 +241,35 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 固定在顶部的设置页头：半透明毛玻璃底 + 底部分隔线。
+class _SettingsHeader extends StatelessWidget {
+  const _SettingsHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoeColors.of(context);
+    return ClipRect(
+      key: const ValueKey<String>('settings-sticky-header'),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bg.withValues(alpha: 0.86),
+            border: Border(bottom: BorderSide(color: colors.line)),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: MoeGutter.page,
+              vertical: MoeSpace.xs,
+            ),
+            child: MoePageHeader(title: '设置与外观', subtitle: '把可颂调成你最舒服的样子'),
           ),
         ),
       ),
@@ -251,6 +296,124 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
+/// 设置卡片里的控件标题：图标徽章 + 标题 + 可选说明，外观与播放区共用。
+class _ControlHeader extends StatelessWidget {
+  const _ControlHeader({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: <Widget>[
+        _IconBadge(icon: icon),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(title, style: theme.textTheme.titleSmall),
+              if (subtitle != null) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(subtitle!, style: theme.textTheme.bodySmall),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 统一的分段选择项：歌词字号、音质偏好、明暗模式共用同一种胶囊样式。
+class _SegmentOption extends StatelessWidget {
+  const _SegmentOption({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    required this.semanticsLabel,
+    this.caption,
+  });
+
+  final String title;
+  final String? caption;
+  final bool selected;
+  final VoidCallback onTap;
+  final String semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = MoeColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticsLabel,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: MoePressable(
+          onTap: onTap,
+          haptic: false,
+          scale: 0.96,
+          child: AnimatedContainer(
+            duration: MoeMotion.normal,
+            curve: MoeMotion.emphasized,
+            constraints: const BoxConstraints(minHeight: MoeTouch.minTarget),
+            padding: const EdgeInsets.symmetric(
+              horizontal: MoeSpace.xs,
+              vertical: 10,
+            ),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? colors.accentSoft : colors.surfaceSoft,
+              borderRadius: BorderRadius.circular(MoeRadius.md),
+              border: Border.all(
+                color: selected ? colors.accent : colors.lineSoft,
+                width: selected ? 1.5 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: selected ? colors.accentInk : colors.inkSoft,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+                if (caption != null) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Text(
+                    caption!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      letterSpacing: 0.6,
+                      color: selected ? colors.accentInk : colors.muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ThemeStylePicker extends StatelessWidget {
   const _ThemeStylePicker({required this.value, required this.onChanged});
 
@@ -259,14 +422,15 @@ class _ThemeStylePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('主题风格', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 2),
-        Text('两套风格各自自带浅色与深色，点选立即生效', style: theme.textTheme.bodySmall),
-        const SizedBox(height: MoeSpace.md),
+        const _ControlHeader(
+          icon: Icons.palette_outlined,
+          title: '主题风格',
+          subtitle: '两套风格，点选立即生效',
+        ),
+        const SizedBox(height: MoeSpace.sm),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -320,7 +484,7 @@ class _ThemeStyleOption extends StatelessWidget {
               AnimatedContainer(
                 duration: MoeMotion.normal,
                 curve: MoeMotion.emphasized,
-                height: 122,
+                height: 88,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(MoeRadius.md),
                   border: Border.all(
@@ -373,7 +537,7 @@ class _ThemeStyleOption extends StatelessWidget {
               AnimatedDefaultTextStyle(
                 duration: MoeMotion.normal,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall!.copyWith(
+                style: theme.textTheme.labelMedium!.copyWith(
                   color: selected ? colors.accentInk : colors.inkSoft,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
@@ -383,12 +547,9 @@ class _ThemeStyleOption extends StatelessWidget {
               Text(
                 style.blurb,
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 10.5,
-                  height: 1.3,
-                ),
+                style: theme.textTheme.bodySmall,
               ),
             ],
           ),
@@ -399,20 +560,13 @@ class _ThemeStyleOption extends StatelessWidget {
 }
 
 class _ThemePicker extends StatelessWidget {
-  const _ThemePicker({
-    required this.value,
-    required this.style,
-    required this.onChanged,
-  });
+  const _ThemePicker({required this.value, required this.onChanged});
 
   final ThemeMode value;
-  final MoeThemeStyle style;
   final ValueChanged<ThemeMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
     const options = <(ThemeMode, String)>[
       (ThemeMode.system, '跟随系统'),
       (ThemeMode.light, '浅色'),
@@ -422,40 +576,21 @@ class _ThemePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('明暗模式', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 2),
-        Text('当前是「${style.label}」', style: theme.textTheme.bodySmall),
-        const SizedBox(height: MoeSpace.md),
+        const _ControlHeader(icon: Icons.contrast_rounded, title: '明暗模式'),
+        const SizedBox(height: MoeSpace.sm),
         Row(
           children: <Widget>[
             for (var i = 0; i < options.length; i++) ...<Widget>[
               if (i > 0) const SizedBox(width: MoeSpace.xs),
               Expanded(
-                child: _ThemeOption(
-                  mode: options[i].$1,
-                  label: options[i].$2,
-                  style: style,
+                child: _SegmentOption(
+                  title: options[i].$2,
+                  semanticsLabel: '主题：${options[i].$2}',
                   selected: value == options[i].$1,
-                  onTap: () {
-                    MoeHaptics.selection();
-                    onChanged(options[i].$1);
-                  },
+                  onTap: () => onChanged(options[i].$1),
                 ),
               ),
             ],
-          ],
-        ),
-        const SizedBox(height: MoeSpace.xs),
-        Row(
-          children: <Widget>[
-            Icon(Icons.light_mode_rounded, size: 14, color: colors.muted),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                '主题切换会立即生效，并同步到状态栏',
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-              ),
-            ),
           ],
         ),
       ],
@@ -476,30 +611,20 @@ class _LyricSizePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            _IconBadge(icon: Icons.format_size_rounded),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('歌词字号', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 2),
-                  Text('只调整播放页歌词，系统字体缩放仍会叠加', style: theme.textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ],
+        const _ControlHeader(
+          icon: Icons.format_size_rounded,
+          title: '歌词字号',
+          subtitle: '只调整播放页歌词，系统字体缩放仍会叠加',
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MoeSpace.sm),
         Row(
           children: <Widget>[
             for (var i = 0; i < LyricTextSize.values.length; i++) ...<Widget>[
               if (i > 0) const SizedBox(width: MoeSpace.xs),
               Expanded(
-                child: _LyricSizeOption(
-                  size: LyricTextSize.values[i],
+                child: _SegmentOption(
+                  title: LyricTextSize.values[i].label,
+                  semanticsLabel: '歌词字号：${LyricTextSize.values[i].label}',
                   selected: value == LyricTextSize.values[i],
                   onTap: () => onChanged(LyricTextSize.values[i]),
                 ),
@@ -507,10 +632,10 @@ class _LyricSizePicker extends StatelessWidget {
             ],
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MoeSpace.sm),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: colors.surfaceSoft,
             borderRadius: BorderRadius.circular(MoeRadius.md),
@@ -547,58 +672,6 @@ class _LyricSizePicker extends StatelessWidget {
   }
 }
 
-class _LyricSizeOption extends StatelessWidget {
-  const _LyricSizeOption({
-    required this.size,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final LyricTextSize size;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '歌词字号：${size.label}',
-      onTap: onTap,
-      child: ExcludeSemantics(
-        child: MoePressable(
-          onTap: onTap,
-          haptic: false,
-          scale: 0.96,
-          child: AnimatedContainer(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? colors.accentSoft : colors.surfaceSoft,
-              borderRadius: BorderRadius.circular(MoeRadius.md),
-              border: Border.all(
-                color: selected ? colors.accent : colors.lineSoft,
-                width: selected ? 1.5 : 1,
-              ),
-            ),
-            child: Text(
-              size.label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: selected ? colors.accentInk : colors.inkSoft,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _QualityPicker extends StatelessWidget {
   const _QualityPicker({required this.value, required this.onChanged});
 
@@ -612,30 +685,26 @@ class _QualityPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            const _IconBadge(icon: Icons.high_quality_rounded),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text('音质偏好', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 2),
-                  Text('取流按偏好选档位，降级在播放页如实提示', style: theme.textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ],
+        const _ControlHeader(
+          icon: Icons.high_quality_rounded,
+          title: '音质偏好',
+          subtitle: '取流按偏好选档位，降级在播放页如实提示',
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MoeSpace.sm),
         Row(
           children: <Widget>[
             for (var i = 0; i < AudioQualityPreference.values.length; i++) ...[
               if (i > 0) const SizedBox(width: MoeSpace.xs),
               Expanded(
-                child: _QualityOption(
-                  preference: AudioQualityPreference.values[i],
+                child: _SegmentOption(
+                  title: AudioQualityPreference.values[i].label,
+                  caption: switch (AudioQualityPreference.values[i]) {
+                    AudioQualityPreference.lossless => 'FLAC',
+                    AudioQualityPreference.high => '320K',
+                    AudioQualityPreference.standard => '128K',
+                  },
+                  semanticsLabel:
+                      '音质偏好：${AudioQualityPreference.values[i].label}',
                   selected: value == AudioQualityPreference.values[i],
                   onTap: () => onChanged(AudioQualityPreference.values[i]),
                 ),
@@ -676,186 +745,6 @@ class _QualityPicker extends StatelessWidget {
   }
 }
 
-class _QualityOption extends StatelessWidget {
-  const _QualityOption({
-    required this.preference,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AudioQualityPreference preference;
-  final bool selected;
-  final VoidCallback onTap;
-
-  String get _tier => switch (preference) {
-    AudioQualityPreference.lossless => 'FLAC',
-    AudioQualityPreference.high => '320K',
-    AudioQualityPreference.standard => '128K',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '音质偏好：${preference.label}',
-      onTap: onTap,
-      child: ExcludeSemantics(
-        child: MoePressable(
-          onTap: onTap,
-          haptic: false,
-          scale: 0.96,
-          child: AnimatedContainer(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected ? colors.accentSoft : colors.surfaceSoft,
-              borderRadius: BorderRadius.circular(MoeRadius.md),
-              border: Border.all(
-                color: selected ? colors.accent : colors.lineSoft,
-                width: selected ? 1.5 : 1,
-              ),
-            ),
-            child: Column(
-              children: <Widget>[
-                Text(
-                  preference.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: selected ? colors.accentInk : colors.inkSoft,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _tier,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 9.5,
-                    letterSpacing: 0.6,
-                    color: selected ? colors.accentInk : colors.muted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemeOption extends StatelessWidget {
-  const _ThemeOption({
-    required this.mode,
-    required this.label,
-    required this.style,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final ThemeMode mode;
-  final String label;
-  final MoeThemeStyle style;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    final lightPreview = _PreviewPane(
-      colors: MoeColors.forTheme(style, Brightness.light),
-    );
-    final darkPreview = _PreviewPane(
-      colors: MoeColors.forTheme(style, Brightness.dark),
-    );
-
-    return MoePressable(
-      onTap: onTap,
-      haptic: false,
-      scale: 0.96,
-      semanticLabel: '主题：$label',
-      child: Column(
-        children: <Widget>[
-          AnimatedContainer(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
-            height: 92,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(MoeRadius.md),
-              border: Border.all(
-                color: selected ? colors.accent : colors.line,
-                width: selected ? 2 : 1,
-              ),
-              boxShadow: selected
-                  ? <BoxShadow>[
-                      BoxShadow(
-                        color: colors.accent.withValues(alpha: 0.2),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(MoeRadius.md - 2),
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  switch (mode) {
-                    ThemeMode.light => lightPreview,
-                    ThemeMode.dark => darkPreview,
-                    ThemeMode.system => Row(
-                      children: <Widget>[
-                        Expanded(child: lightPreview),
-                        Expanded(child: darkPreview),
-                      ],
-                    ),
-                  },
-                  if (selected)
-                    Positioned(
-                      right: 6,
-                      top: 6,
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: colors.accent,
-                          border: Border.all(color: Colors.white, width: 1.5),
-                        ),
-                        child: Icon(
-                          Icons.check_rounded,
-                          size: 13,
-                          color: colors.onAccent,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          AnimatedDefaultTextStyle(
-            duration: MoeMotion.normal,
-            style: theme.textTheme.labelSmall!.copyWith(
-              color: selected ? colors.accentInk : colors.inkSoft,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            ),
-            child: Text(label),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 主题风格选择卡里的迷你场景。
 class _ThemeStyleScene extends StatelessWidget {
   const _ThemeStyleScene({required this.style});
 
@@ -902,19 +791,17 @@ class _ThemeStyleScene extends StatelessWidget {
             ),
           ],
           Padding(
-            padding: const EdgeInsets.fromLTRB(9, 8, 9, 7),
+            padding: const EdgeInsets.fromLTRB(7, 6, 7, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 _ThemeSceneHeader(style: style, colors: colors),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Expanded(
                   child: jelly
                       ? _JellySceneBody(colors: colors)
                       : _CreamSceneBody(colors: colors),
                 ),
-                const SizedBox(height: 6),
-                _MiniNavScene(colors: colors, jelly: jelly),
               ],
             ),
           ),
@@ -965,34 +852,34 @@ class _ThemeSceneHeader extends StatelessWidget {
     return Row(
       children: <Widget>[
         Container(
-          width: 22,
-          height: 22,
+          width: 18,
+          height: 18,
           decoration: BoxDecoration(
             color: jelly
                 ? Colors.white.withValues(alpha: 0.58)
                 : colors.surface,
             shape: jelly ? BoxShape.circle : BoxShape.rectangle,
-            borderRadius: jelly ? null : BorderRadius.circular(7),
+            borderRadius: jelly ? null : BorderRadius.circular(6),
             border: Border.all(
               color: jelly ? colors.glassLine : colors.lineSoft,
             ),
           ),
-          padding: const EdgeInsets.all(1.5),
-          child: _sceneMascot(style, 'hero', 18),
+          padding: const EdgeInsets.all(1),
+          child: _sceneMascot(style, 'hero', 14),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _sceneBar(colors.ink.withValues(alpha: 0.72), 26, 3.5),
-            const SizedBox(height: 3),
-            _sceneBar(colors.inkSoft.withValues(alpha: 0.5), 17, 2.5),
+            _sceneBar(colors.ink.withValues(alpha: 0.72), 20, 3),
+            const SizedBox(height: 2.5),
+            _sceneBar(colors.inkSoft.withValues(alpha: 0.5), 13, 2),
           ],
         ),
         const Spacer(),
         Container(
-          width: 16,
-          height: 16,
+          width: 14,
+          height: 14,
           decoration: BoxDecoration(
             color: jelly
                 ? Colors.white.withValues(alpha: 0.55)
@@ -1003,7 +890,7 @@ class _ThemeSceneHeader extends StatelessWidget {
             ),
           ),
           alignment: Alignment.center,
-          child: Icon(Icons.tune_rounded, size: 8, color: colors.inkSoft),
+          child: Icon(Icons.tune_rounded, size: 7, color: colors.inkSoft),
         ),
       ],
     );
@@ -1029,7 +916,7 @@ class _CreamSceneBody extends StatelessWidget {
             iconColor: colors.accentInk,
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 5),
         Expanded(
           child: _BakedCard(
             colors: colors,
@@ -1066,7 +953,7 @@ class _BakedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(10),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -1075,7 +962,7 @@ class _BakedCard extends StatelessWidget {
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: colors.shadowSoft,
-            blurRadius: 6,
+            blurRadius: 5,
             offset: const Offset(0, 2),
           ),
         ],
@@ -1085,35 +972,35 @@ class _BakedCard extends StatelessWidget {
         fit: StackFit.expand,
         children: <Widget>[
           Positioned(
-            left: 5,
-            top: 5,
+            left: 4,
+            top: 4,
             child: Container(
-              width: 12,
-              height: 12,
+              width: 11,
+              height: 11,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: colors.surfaceAt(0.55),
               ),
               alignment: Alignment.center,
-              child: Icon(icon, size: 7, color: iconColor),
+              child: Icon(icon, size: 6.5, color: iconColor),
             ),
           ),
           Positioned(
-            right: -3,
-            bottom: -5,
+            right: -2,
+            bottom: -3,
             child: IgnorePointer(
-              child: _sceneMascot(MoeThemeStyle.cream, pose, 34),
+              child: _sceneMascot(MoeThemeStyle.cream, pose, 28),
             ),
           ),
           Positioned(
-            left: 5,
-            bottom: 7,
+            left: 4,
+            bottom: 5,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                _sceneBar(colors.ink.withValues(alpha: 0.78), 20, 3),
-                const SizedBox(height: 2.5),
-                _sceneBar(colors.inkSoft.withValues(alpha: 0.55), 14, 2.2),
+                _sceneBar(colors.ink.withValues(alpha: 0.78), 16, 2.6),
+                const SizedBox(height: 2),
+                _sceneBar(colors.inkSoft.withValues(alpha: 0.55), 11, 2),
               ],
             ),
           ),
@@ -1135,8 +1022,8 @@ class _JellySceneBody extends StatelessWidget {
         Align(
           alignment: Alignment.center,
           child: Container(
-            width: 50,
-            height: 50,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: Colors.white.withValues(alpha: 0.44),
@@ -1144,13 +1031,13 @@ class _JellySceneBody extends StatelessWidget {
               boxShadow: <BoxShadow>[
                 BoxShadow(
                   color: colors.accent.withValues(alpha: 0.16),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
             padding: const EdgeInsets.all(4),
-            child: _sceneMascot(MoeThemeStyle.jelly, 'radio', 40),
+            child: _sceneMascot(MoeThemeStyle.jelly, 'radio', 38),
           ),
         ),
         Positioned(
@@ -1261,170 +1148,6 @@ class _JellySceneBody extends StatelessWidget {
   }
 }
 
-class _MiniNavScene extends StatelessWidget {
-  const _MiniNavScene({required this.colors, required this.jelly});
-
-  final MoeColors colors;
-  final bool jelly;
-
-  @override
-  Widget build(BuildContext context) {
-    final selectedGradient = jelly
-        ? LinearGradient(colors: <Color>[colors.accent, colors.accent2])
-        : LinearGradient(
-            colors: <Color>[
-              Color.lerp(colors.surface, colors.accent, 0.2)!,
-              Color.lerp(colors.surface, colors.accent, 0.36)!,
-            ],
-          );
-    final fg = jelly ? colors.onAccent : colors.accentInk;
-    return Container(
-      height: 15,
-      decoration: BoxDecoration(
-        color: jelly
-            ? Colors.white.withValues(alpha: 0.5)
-            : colors.surface.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: jelly ? colors.glassLine : colors.lineSoft),
-      ),
-      padding: const EdgeInsets.all(2),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
-                gradient: selectedGradient,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Container(
-                    width: 4.5,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: fg,
-                    ),
-                  ),
-                  const SizedBox(width: 2.5),
-                  _sceneBar(fg, 12, 2.4),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  Icons.favorite_border_rounded,
-                  size: 8,
-                  color: colors.muted,
-                ),
-                const SizedBox(width: 2),
-                _sceneBar(colors.muted.withValues(alpha: 0.6), 9, 2.2),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PreviewPane extends StatelessWidget {
-  const _PreviewPane({required this.colors});
-
-  final MoeColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final jelly = colors.isJelly;
-    return Container(
-      color: colors.bg,
-      padding: const EdgeInsets.all(9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: jelly ? null : colors.accent,
-                  gradient: jelly
-                      ? LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: <Color>[colors.accent2, colors.accent],
-                        )
-                      : null,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.ink.withValues(alpha: 0.75),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            height: 22,
-            decoration: BoxDecoration(
-              color: jelly ? null : colors.surface,
-              gradient: jelly
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: <Color>[colors.glassShine, colors.surface],
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: jelly ? colors.glassLine : colors.lineSoft,
-              ),
-            ),
-          ),
-          const Spacer(),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Container(
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: colors.accentSoft,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: jelly
-                      ? colors.accent
-                      : colors.sage.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(jelly ? 8 : 6),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SettingSwitchRow extends StatelessWidget {
   const _SettingSwitchRow({
     required this.icon,
@@ -1483,6 +1206,7 @@ class _SettingRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailingText,
+    this.trailingEmphasis = false,
     this.onTap,
   });
 
@@ -1490,6 +1214,7 @@ class _SettingRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? trailingText;
+  final bool trailingEmphasis;
   final VoidCallback? onTap;
 
   @override
@@ -1521,7 +1246,10 @@ class _SettingRow extends StatelessWidget {
           if (trailingText != null)
             Text(
               trailingText!,
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: trailingEmphasis ? colors.accentInk : colors.muted,
+                fontWeight: trailingEmphasis ? FontWeight.w700 : null,
+              ),
             ),
           if (onTap != null) ...<Widget>[
             const SizedBox(width: 2),

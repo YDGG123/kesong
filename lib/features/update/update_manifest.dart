@@ -90,7 +90,7 @@ class UpdateArtifact {
         final mirror = item?.toString().trim() ?? '';
         if (mirror.isEmpty) continue;
         final parsed = Uri.tryParse(mirror);
-        // 镜像地址写错或不是 http/https 时直接忽略。
+        // 镜像地址写错或不是 http/https 时直接忽略，不影响主地址与其它镜像。
         if (!_isHttpUri(parsed)) continue;
         final normalized = parsed.toString();
         if (normalized == uri.toString() || mirrorUris.contains(normalized)) {
@@ -125,7 +125,7 @@ class UpdateArtifact {
   }
 }
 
-/// 把原生上报的 ABI 与清单里的键统一成 Android 标准 ABI。
+/// 把原生上报的 ABI 与清单里的键统一成 Android 标准 ABI 名。
 String? normalizeAndroidAbi(String? raw) {
   final value = raw?.trim().toLowerCase() ?? '';
   if (value.isEmpty) return null;
@@ -177,7 +177,7 @@ class UpdateManifest {
   /// Android 通用包（旧版扁平 `android` 字段或新格式里的 `universal`）。
   final UpdateArtifact? android;
 
-  /// 按 ABI 拆分的 Android 安装包，键为标准 ABI。
+  /// 按 ABI 拆分的 Android 安装包，键为标准 ABI 名（如 `arm64-v8a`）。
   final Map<String, UpdateArtifact> androidAbis;
 
   final List<UpdateHistoryEntry> history;

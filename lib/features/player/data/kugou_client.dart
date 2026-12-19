@@ -60,7 +60,7 @@ extension _RankWeight on LyricCandidate {
   }
 }
 
-/// 候选排序。
+/// 候选排序：官方推荐优先，其次完整版（krctype=1），再看时长吻合与分数。
 List<LyricCandidate> rankLyricCandidates(
   List<LyricCandidate> list,
   double durationSec,
@@ -72,7 +72,7 @@ List<LyricCandidate> rankLyricCandidates(
   return ranked;
 }
 
-/// KRC 前 4 字节是 `krc1`。
+/// KRC 前 4 字节是 `krc1`，之后每字节与固定密钥异或得到 zlib 流。
 const List<int> krcMagic = <int>[0x6b, 0x72, 0x63, 0x31];
 const List<int> krcXorKey = <int>[
   0x40,
@@ -93,7 +93,7 @@ const List<int> krcXorKey = <int>[
   0x69,
 ];
 
-/// 把酷狗返回的 base64 KRC 解成明文。
+/// 把酷狗返回的 base64 KRC 解成明文。不是 KRC / 没有逐字数据时抛 [SourceException]。
 String decodeKrcBase64(String base64Text) {
   List<int> raw;
   try {
@@ -185,7 +185,7 @@ String _hashForQuality(Track track, String quality) {
   return track.ref.toLowerCase();
 }
 
-/// iOS 的 AVPlayer 不支持 Ogg Vorbis。
+/// iOS 的 AVPlayer 不支持 Ogg Vorbis，取流时明确拒绝 .ogg/.opus 地址。
 bool _isUnsupportedOgg(Object? ext, String url) {
   final clean = '${ext ?? ''}'.toLowerCase().trim();
   if (clean == 'ogg' || clean == 'opus') return true;
@@ -231,7 +231,7 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     return _device = await loadOrCreateDeviceIdentity(_store, random: random);
   }
 
-  /// 签名：参数按 key 升序拼 k=v 后取 md5。
+  /// signature = md5(盐 + 参数按 key 升序拼成 k=v + 盐)
   static String sign(Map<String, Object> params) {
     final keys = params.keys.toList()..sort();
     final body = keys.map((key) => '$key=${params[key]}').join();
@@ -313,7 +313,7 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     if (raw is! Map) return null;
     final hash = raw['FileHash'];
     if (hash is! String || hash.isEmpty) return null;
-    // 搜索接口里真正的 album_audio_id 是 MixSongID。
+    // 搜索接口里真正的 album_audio_id 是 MixSongID（ID 同值）；Audioid 是。
     final albumAudio = _firstPositiveInt(<Object?>[
       raw['MixSongID'],
       raw['MixSongId'],
@@ -371,13 +371,13 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     return value.toLowerCase();
   }
 
-  /// 取播放地址。
+  /// 取播放地址：。
   @override
   Future<PlayUrl> resolve(Track track) {
     return resolveWithQuality(track, AudioQualityPreference.standard);
   }
 
-  /// 按用户音质偏好取流。
+  /// 按用户音质偏好取流：无损优先时授权/V5 接口按 flac → 320 → 128 逐档尝试。
   @override
   Future<PlayUrl> resolveWithQuality(
     Track track,
@@ -388,7 +388,7 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     final auth = authSource;
     var credentials = auth?.current;
     if (credentials != null && !credentials.isLoggedIn) credentials = null;
-    // 私人 FM 会员曲授权要按正式 album_audio_id 走。
+    // 私人 FM 会员曲的高品/无损授权要按正式 album_audio_id（MixSongID）走：。
     final effectiveTrack =
         credentials != null && preference != AudioQualityPreference.standard
         ? await _withCatalogAudioId(track)
@@ -462,7 +462,7 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     throw SourceException(reason.isEmpty ? hint : '$hint（$reason）');
   }
 
-  // 弃用 v1 里错误的 Audioid 映射。
+  // v1 里存过搜索接口 Audioid（Scid）误当 album_audio_id 的错映射，直接弃用。
   static const String _fmCatalogKey = 'moe.fm.catalog.v2';
   static const int _fmCatalogTtlMs = 30 * 24 * 3600 * 1000;
   final Map<String, int> _fmCatalogAudioIds = <String, int>{};
@@ -637,7 +637,7 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     return null;
   }
 
-  /// 高品/无损优先。
+  /// 高品/无损优先：先走有音质档位的账号授权链，再退 V5 与公开直链。
   Future<PlayUrl?> _tryWithQuality(
     Track track,
     String hash,
@@ -929,12 +929,12 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
                 _resolveTrace.add('授权取流$suffix: 成功');
                 return candidate;
               }
-              // 请求了更高档位但服务端降级返回。
+              // 请求了更高档位但服务端降级返回：记下当前最好结果。
               if (best == null ||
                   _playUrlRank(candidate) > _playUrlRank(best)) {
                 best = candidate;
               }
-              // 当前档位已拿到最高可能结果。
+              // 已拿到当前请求档位的最高可能结果（如无损档被降为 128 后。
               if (_playUrlRank(candidate) >= _qualityTokenRank(quality)) {
                 break;
               }
@@ -1116,7 +1116,7 @@ class KugouClient implements MusicSourceClient, QualityAwareSourceClient {
     return null;
   }
 
-  /// 歌词：搜候选 → 官方推荐优先 → 先 KRC。
+  /// 歌词：搜候选 → 官方推荐优先 → 先 KRC，失败再退同一候选的 LRC。
   @override
   Future<LyricFetch?> lyric(Track track) async {
     final uri = Uri.parse(

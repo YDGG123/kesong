@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import '../../core/app_info.dart';
 import 'update_manifest.dart';
 
-/// 原生能力。
+/// 原生能力：读取包版本、iOS 分享安装包、Android 调起系统安装器。
 abstract class UpdateBridge {
   Future<AppVersion> currentVersion();
 
-  /// 当前已安装包实际运行的 ABI。
+  /// 当前已安装包实际运行的 ABI（Android 如 `arm64-v8a` / `armeabi-v7a`）。
   Future<String?> currentAbi();
 
   Future<void> shareFile(String path, {String? name});
@@ -76,7 +76,7 @@ class MethodChannelUpdateBridge implements UpdateBridge {
       });
     } on PlatformException catch (error) {
       if (error.code == 'NEED_INSTALL_PERMISSION') {
-        throw UpdatePermissionException(error.message ?? '请先允许可颂安装应用');
+        throw UpdatePermissionException(error.message ?? '请先允许「可颂音乐」安装应用');
       }
       throw UpdateException(error.message ?? '打开系统安装器失败，请重试');
     } on MissingPluginException {

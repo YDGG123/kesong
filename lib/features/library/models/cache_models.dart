@@ -45,10 +45,10 @@ class CacheEntry {
   final int? lyricV;
   final int? bitrate;
 
-  /// 取流规则版本。
+  /// 取流规则版本：旧版本用错了 album_audio_id，酷狗高品/无损缓存可能是别的歌。
   final int? resolveRev;
 
-  /// 已经尝试过在线升级但没换到明显更好的文件时。
+  /// 已经尝试过在线升级但没换到明显更好的文件时，记下当时的音质偏好名。
   final String? upgradeSkippedFor;
 
   bool get hasCover => (coverPath ?? '').isNotEmpty;

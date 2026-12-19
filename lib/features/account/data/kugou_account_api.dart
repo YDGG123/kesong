@@ -11,7 +11,7 @@ import '../models/account_models.dart';
 import 'account_crypto.dart';
 import 'account_http.dart';
 
-/// 酷狗账号接口的统一配置；测试时可把所有 host 指向本地。
+/// 酷狗账号接口的统一配置；测试时可把所有 host 指向本地 HttpServer。
 class KugouAccountHosts {
   const KugouAccountHosts({
     this.loginHost = 'http://login.user.kugou.com',
@@ -57,7 +57,7 @@ class KugouAccountApi {
   final KugouAccountHosts hosts;
   final DateTime Function() _now;
 
-  // 全账号体系以酷狗概念版为准。
+  // 全账号体系以酷狗概念版为准：appid 3116 + 概念版客户端 + lite 签名盐。
   static const int appId = 3116;
   static const int clientVer = 11440;
   static const int srcAppId = 2919;
@@ -93,7 +93,7 @@ class KugouAccountApi {
   int _unixNow() => _now().millisecondsSinceEpoch ~/ 1000;
   int get _nowMs => _now().millisecondsSinceEpoch;
 
-  // 概念版登录/续期要带 t1/t2。
+  // 概念版登录/续期要带 t1/t2（含 guid/dev）——由本机设备标识确定性派生，全程一致。
   String _guidOf(DeviceIdentity device) => md5Hex('moe-guid-${device.mid}');
   String _devOf(DeviceIdentity device) =>
       md5Hex('moe-dev-${device.mid}').toUpperCase();
@@ -1797,11 +1797,11 @@ class KugouAccountApi {
 
   // MARK: - 内容黑名单（官方「不喜欢」账号同步）
 
-  /// 内容黑名单管理（默认）场景；猜你喜欢=474、每日推荐=18。
+  /// 内容黑名单管理（默认）场景；猜你喜欢=474、每日推荐=18、主题歌单=30。
   static const int dislikeModuleId = 473;
 
   String _dislikeProof(String token, int clienttime) {
-    // 官方要求 p 只含 clienttime 与 token。
+    // 官方要求 p 只含 clienttime 与 token，裸 RSA（无填充）转 256 位小写 hex。
     return rsaRawEncrypt(
       jsonEncode(<String, Object?>{'clienttime': clienttime, 'token': token}),
     );

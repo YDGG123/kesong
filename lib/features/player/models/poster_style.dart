@@ -116,7 +116,7 @@ List<LyricLine> posterLyricLines(
   return kept.isEmpty ? lyric.lines : kept;
 }
 
-/// 把原歌词里的当前句下标映射到过滤后的选句下标。
+/// 把原歌词里的当前句下标映射到过滤后的选句下标：跳过制作信息，顺延到下一句真歌词。
 int posterMappedInitialIndex(
   List<LyricLine> all,
   List<LyricLine> filtered,

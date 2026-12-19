@@ -38,19 +38,26 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _artifact(path: Path, tag: str, gitee_base: str, github_base: str) -> dict:
+def _artifact(
+    path: Path,
+    tag: str,
+    gitee_base: str,
+    github_base: str,
+    include_mirrors: bool = True,
+) -> dict:
     if not path.is_file():
         raise SystemExit(f"找不到安装包：{path}")
     name = path.name
     gitee_url = f"{gitee_base}/{tag}/{name}"
-    github_url = f"{github_base}/{tag}/{name}"
-    return {
+    artifact = {
         "url": gitee_url,
-        "mirrors": [github_url],
         "sha256": _sha256(path),
         "size": path.stat().st_size,
         "fileName": name,
     }
+    if include_mirrors:
+        artifact["mirrors"] = [f"{github_base}/{tag}/{name}"]
+    return artifact
 
 
 def _load_history(previous: Path | None, new_version: str) -> list[dict]:
@@ -101,7 +108,13 @@ def main() -> int:
         default=f"https://github.com/{GITHUB_REPO}/releases/download",
         help="GitHub Release 下载地址前缀",
     )
+    parser.add_argument(
+        "--no-mirrors",
+        action="store_true",
+        help="不生成 mirrors 镜像字段（只走单个下载源）",
+    )
     args = parser.parse_args()
+    include_mirrors = not args.no_mirrors
 
     manifest: dict = {"version": args.version.strip(), "build": args.build}
     manifest["notes"] = args.notes.strip()
@@ -111,12 +124,18 @@ def main() -> int:
     )
 
     if args.ios:
-        manifest["ios"] = _artifact(args.ios, args.tag, args.gitee_base, args.github_base)
+        manifest["ios"] = _artifact(
+            args.ios, args.tag, args.gitee_base, args.github_base, include_mirrors
+        )
     android: dict[str, dict] = {}
     if args.android_arm64:
-        android["arm64-v8a"] = _artifact(args.android_arm64, args.tag, args.gitee_base, args.github_base)
+        android["arm64-v8a"] = _artifact(
+            args.android_arm64, args.tag, args.gitee_base, args.github_base, include_mirrors
+        )
     if args.android_v7a:
-        android["armeabi-v7a"] = _artifact(args.android_v7a, args.tag, args.gitee_base, args.github_base)
+        android["armeabi-v7a"] = _artifact(
+            args.android_v7a, args.tag, args.gitee_base, args.github_base, include_mirrors
+        )
     if android:
         manifest["android"] = android
 

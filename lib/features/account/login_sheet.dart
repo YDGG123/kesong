@@ -147,7 +147,7 @@ class _LoginSheetState extends ConsumerState<LoginSheet> {
   bool get _mobileReady => RegExp(r'^1\d{10}$').hasMatch(_mobile.text.trim());
   bool get _codeReady => _code.text.trim().length >= 4;
 
-  // 只在「能不能点按钮」真的变化时才重建。
+  // 只在「能不能点按钮」真的变化时才重建：避免每敲一个字符整页重刷导致界面跳动。
   bool _mobileReadyShown = false;
   bool _codeReadyShown = false;
 
@@ -761,7 +761,7 @@ class _SheetTextField extends StatelessWidget {
   }
 }
 
-/// 安全验证。
+/// 安全验证：type 23 走腾讯人机验证（原生 WebView），type 32 输入短信验证码。
 Future<bool> showRiskVerifySheet(
   BuildContext context, {
   required String eventId,

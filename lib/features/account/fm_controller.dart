@@ -101,7 +101,7 @@ class _PendingFmReport {
   final String mode;
   final int generation;
 
-  /// true 表示「不喜欢」的官方反馈。
+  /// true 表示「不喜欢」的官方反馈（action=garbage），不是普通切歌的 play 上报。
   final bool garbage;
 }
 
@@ -125,7 +125,7 @@ class FmController extends Notifier<FmState> {
   bool _seenLoaded = false;
   Future<void>? _seenLoadFuture;
 
-  /// 已发过 garbage（不喜欢）反馈的曲目 id。
+  /// 已发过 garbage（不喜欢）反馈的曲目 id：切歌时不再为它补发 play 上报。
   String? _skipPlayReportFor;
 
   /// 快速连续切歌时的上报合并窗口，测试可调短。
@@ -266,7 +266,7 @@ class FmController extends Notifier<FmState> {
       }
       final player = ref.read(playerControllerProvider.notifier);
       state = state.copyWith(loading: false, loaded: tracks.length);
-      // 开播时队列替换的过渡不能当成切歌。
+      // 开播时队列替换会先让旧的 state.track 短暂对上新的 index。
       _starting = true;
       try {
         await player.playTrack(
@@ -298,7 +298,7 @@ class FmController extends Notifier<FmState> {
     _pendingReport = null;
   }
 
-  /// 切歌反馈先攒着。
+  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play。
   void _scheduleReport(Track track) {
     if (_skipPlayReportFor == track.id) {
       _skipPlayReportFor = null;

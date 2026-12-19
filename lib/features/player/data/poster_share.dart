@@ -19,7 +19,7 @@ class PosterShareException implements Exception {
   String toString() => message;
 }
 
-/// 海报保存与分享原生能力。
+/// 海报保存与分享原生能力：iOS 走相册权限 + UIActivityViewController，Android 走 MediaStore + FileProvider。
 abstract interface class PosterShareService {
   Future<void> saveImage(Uint8List bytes, {required String name});
   Future<void> shareImage(Uint8List bytes, {required String name});
@@ -71,7 +71,7 @@ class MoPosterShareService implements PosterShareService {
 
 typedef PosterExporter = Future<Uint8List> Function(GlobalKey boundaryKey);
 
-/// 把海报 RepaintBoundary 渲染为 1080×1440。
+/// 把海报 RepaintBoundary 渲染为 1080×1440 的 PNG 字节（3:4 预览自动按比例放大）。
 Future<Uint8List> capturePosterPng(
   GlobalKey boundaryKey, {
   double targetWidth = 1080,
@@ -84,7 +84,7 @@ Future<Uint8List> capturePosterPng(
   if (logicalWidth <= 0 || renderObject.size.height <= 0) {
     throw const PosterExportException('海报还没准备好，请稍后再试');
   }
-  // 目标宽高为 1080×1440；toImage 会向上取整像素。
+  // 目标宽高为 1080×1440；toImage 会向上取整像素，这里留极小余量避免。
   final logicalHeight = renderObject.size.height;
   final targetHeight = targetWidth * 4 / 3;
   final ratio =

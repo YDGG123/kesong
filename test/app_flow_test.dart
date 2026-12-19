@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/app.dart';
 import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/app/theme/tokens.dart';
+import 'package:kesong/core/app_info.dart';
+import 'package:kesong/core/storage/key_value_store.dart';
 import 'package:kesong/core/widgets/moe_mascot.dart';
 import 'package:kesong/core/widgets/moe_skeleton.dart';
 import 'package:kesong/features/player/data/kugou_client.dart';
@@ -21,8 +26,83 @@ import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/player_page.dart';
 import 'package:kesong/features/player/widgets/lyric_stage.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
+import 'package:kesong/features/update/update_bridge.dart';
+import 'package:kesong/features/update/update_controller.dart';
+import 'package:kesong/features/update/update_manifest.dart';
+import 'package:kesong/features/update/update_meta.dart';
+import 'package:kesong/features/update/update_network.dart';
 
 import 'support/fakes.dart';
+
+class _FakeUpdateNetwork implements UpdateNetwork {
+  String manifestText = '';
+  Object? fetchError;
+  int fetchCalls = 0;
+
+  @override
+  Future<String> fetchText(Uri uri) async {
+    fetchCalls++;
+    final error = fetchError;
+    if (error != null) throw error;
+    return manifestText;
+  }
+
+  @override
+  Future<void> download(
+    Uri uri,
+    File target, {
+    required UpdateProgressCallback onProgress,
+    required bool Function() isCancelled,
+    int? expectedTotal,
+  }) async {
+    throw StateError('测试不触发下载');
+  }
+}
+
+class _FakeUpdateBridge implements UpdateBridge {
+  @override
+  Future<AppVersion> currentVersion() async =>
+      const AppVersion(version: '1.0.0', build: 1);
+
+  @override
+  Future<String?> currentAbi() async => 'arm64-v8a';
+
+  @override
+  Future<void> shareFile(String path, {String? name}) async {}
+
+  @override
+  Future<void> installApk(String path) async {}
+
+  @override
+  Future<void> openInstallPermissionSettings() async {}
+}
+
+String _updateManifestJson({
+  String version = '2.1.0',
+  int build = 2,
+  String notes = '自动检查更新测试说明',
+}) {
+  return jsonEncode(<String, Object?>{
+    'version': version,
+    'build': build,
+    'notes': notes,
+    'publishedAt': '2026-12-19',
+    'ios': <String, Object?>{
+      'url': 'https://example.com/kesong-$version-unsigned.ipa',
+      'size': 1234,
+    },
+    'android': <String, Object?>{
+      'arm64-v8a': <String, Object?>{
+        'url': 'https://example.com/kesong-$version-arm64-v8a.apk',
+        'size': 2345,
+      },
+      'universal': <String, Object?>{
+        'url': 'https://example.com/kesong-$version-universal.apk',
+        'size': 4567,
+      },
+    },
+  });
+}
 
 class _AppHarness {
   _AppHarness()
@@ -47,6 +127,11 @@ Future<_AppHarness> _pumpApp(
   _AppHarness? harness,
   bool settle = true,
   Future<AppSettings>? initialLoad,
+  bool autoUpdateCheck = false,
+  _FakeUpdateNetwork? updateNetwork,
+  DateTime Function()? updateClock,
+  Duration autoCheckDelay = const Duration(milliseconds: 20),
+  Duration? autoCheckInterval,
 }) async {
   final app = harness ?? _AppHarness();
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -67,6 +152,23 @@ Future<_AppHarness> _pumpApp(
         musicCatalogProvider.overrideWithValue(app.catalog),
         if (initialLoad != null)
           initialAppSettingsLoadProvider.overrideWithValue(initialLoad),
+        updateAutoCheckEnabledProvider.overrideWithValue(autoUpdateCheck),
+        if (autoUpdateCheck) ...[
+          updateAutoCheckDelayProvider.overrideWithValue(autoCheckDelay),
+          updateNetworkProvider.overrideWithValue(
+            updateNetwork ?? _FakeUpdateNetwork(),
+          ),
+          updateBridgeProvider.overrideWithValue(_FakeUpdateBridge()),
+          updateManifestUrisProvider.overrideWithValue(<Uri>[
+            Uri.parse('https://example.com/update.json'),
+          ]),
+          if (updateClock != null)
+            updateClockProvider.overrideWithValue(updateClock),
+          if (autoCheckInterval != null)
+            updateAutoCheckIntervalProvider.overrideWithValue(
+              autoCheckInterval,
+            ),
+        ],
       ],
       child: const MoeApp(),
     ),
@@ -85,18 +187,27 @@ Future<void> _openSearch(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSettings(WidgetTester tester) async {
+  await tester.tap(find.text('我的'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('设置与外观'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('首页品牌头、搜索框与底部导航齐全', (tester) async {
     await _pumpApp(tester);
 
-    expect(find.text('可颂'), findsOneWidget);
-    expect(find.text('好歌趁热听'), findsOneWidget);
+    expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsOneWidget);
     expect(find.text('听点什么'), findsOneWidget);
     expect(find.text('每日推荐'), findsOneWidget);
     expect(find.text('私人 FM'), findsOneWidget);
     expect(find.text('发现'), findsOneWidget);
     expect(find.text('我的'), findsOneWidget);
     expect(find.byType(MiniPlayer), findsOneWidget);
+    // 设置入口只收在「我的」页，发现页右上角不再放齿轮/调节按钮。
+    expect(find.byTooltip('设置与外观'), findsNothing);
     // 首页不常驻搜索态才需要的控件。
     expect(find.text('试试搜'), findsNothing);
     expect(find.text('最近搜索'), findsNothing);
@@ -328,6 +439,8 @@ void main() {
 
     expect(find.byType(PlayerPage), findsOneWidget);
     expect(find.text('正在播放'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
     expect(find.text('酷狗 · 高品 · 无损不可用'), findsOneWidget);
     expect(app.engine.loads, hasLength(1));
     expect(app.engine.loads.single.title, '稻香');
@@ -340,13 +453,152 @@ void main() {
     expect(find.text('上下拖动预览 · 点箭头跳转 · 轻点返回封面'), findsOneWidget);
     expect(find.text('校准'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('收起播放页'));
+    await tester.tap(find.byTooltip('返回'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.byType(PlayerPage), findsNothing);
     expect(find.byType(MiniPlayer), findsOneWidget);
     expect(find.text('稻香'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词页系统返回先回封面，再返回才关闭播放页', (tester) async {
+    await _pumpApp(tester);
+    await _openSearch(tester);
+
+    await tester.tap(find.text('稻香'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('周杰伦 · 魔杰座'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LyricStage), findsOneWidget);
+
+    // 第一次系统返回：只从歌词页回到封面，播放页还在。
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsOneWidget);
+    expect(find.byType(LyricStage), findsNothing);
+
+    // 第二次系统返回：关闭播放页回到首页。
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(find.byType(MiniPlayer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页左缘向右滑：歌词页先回封面，封面页再滑关闭播放页', (tester) async {
+    await _pumpApp(tester);
+    await _openSearch(tester);
+
+    await tester.tap(find.text('稻香'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('周杰伦 · 魔杰座'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LyricStage), findsOneWidget);
+
+    // 歌词页：从屏幕左缘向内滑，先回到封面，不切歌也不关播放页。
+    await tester.timedDragFrom(
+      const Offset(8, 420),
+      const Offset(150, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsOneWidget);
+    expect(find.byType(LyricStage), findsNothing);
+
+    // 封面页：再从左边向内滑，关闭播放页。
+    await tester.timedDragFrom(
+      const Offset(8, 420),
+      const Offset(150, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(find.byType(MiniPlayer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('iOS 播放页走原生转场：左缘右滑直接返回，普通横滑仍能切歌', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final app = await _pumpApp(tester);
+    await _openSearch(tester);
+
+    await tester.tap(find.text('稻香'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('周杰伦 · 魔杰座'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsOneWidget);
+
+    // 非左缘的普通横滑仍然切下一首。
+    await tester.timedDrag(
+      find.descendant(of: find.byType(PlayerPage), matching: find.text('稻香')),
+      const Offset(-150, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(app.engine.loads.last.title, '晴天');
+
+    // 左缘右滑交给系统原生返回手势，关闭播放页。
+    await tester.timedDragFrom(
+      const Offset(6, 420),
+      const Offset(180, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(find.byType(MiniPlayer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首页小播放条支持上一首、下一首', (tester) async {
+    final app = await _pumpApp(tester);
+    final ctx = tester.element(find.byType(MiniPlayer));
+    final container = ProviderScope.containerOf(ctx, listen: false);
+    await container
+        .read(playerControllerProvider.notifier)
+        .playTrack(kTrackA, queue: const <Track>[kTrackA, kTrackB], index: 0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.bySemanticsLabel('上一首'), findsOneWidget);
+    expect(find.bySemanticsLabel('下一首'), findsOneWidget);
+    expect(find.bySemanticsLabel('暂停'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('下一首'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(container.read(playerControllerProvider).track?.id, kTrackB.id);
+    expect(find.text('晴天'), findsWidgets);
+    expect(app.engine.loads.last.title, '晴天');
+
+    await tester.tap(find.bySemanticsLabel('上一首'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(container.read(playerControllerProvider).track?.id, kTrackA.id);
+    expect(app.engine.loads.last.title, '稻香');
     expect(tester.takeException(), isNull);
   });
 
@@ -357,8 +609,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('我的音乐'), findsOneWidget);
     expect(find.text('还没登录'), findsOneWidget);
+    expect(find.byTooltip('设置与外观'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('设置与外观').first);
+    await tester.tap(find.byTooltip('设置与外观'));
     await tester.pumpAndSettle();
     expect(find.text('设置与外观'), findsOneWidget);
 
@@ -399,8 +652,7 @@ void main() {
 
   testWidgets('主题风格选择卡各自画出奶油烘焙与琉璃果冻的场景预览', (tester) async {
     await _pumpApp(tester);
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
 
     final creamScene = find.byKey(
       const ValueKey<String>('theme-style-scene-cream'),
@@ -434,8 +686,7 @@ void main() {
   testWidgets('设置页切换主题风格为琉璃果冻会立即换肤并写入本地', (tester) async {
     final app = await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('设置与外观').first);
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     expect(find.text('主题风格'), findsOneWidget);
 
     await tester.tap(find.text('琉璃果冻'));
@@ -468,17 +719,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('发现页展示三只酥酥与引导语，琉璃果冻换成问候式品牌头', (tester) async {
+  testWidgets('发现页展示三只酥酥与引导语，奶油与琉璃共用问候式品牌头', (tester) async {
     await _pumpApp(tester);
     expect(find.byType(MoeMascot), findsNWidgets(3));
     expect(find.text('想听什么就点一下搜索，酥酥帮你找～'), findsOneWidget);
-    expect(find.text('想听点什么？'), findsNothing);
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     await tester.tap(find.text('琉璃果冻'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('发现'));
     await tester.pumpAndSettle();
 
     expect(find.text('想听点什么？'), findsOneWidget);
@@ -515,8 +768,7 @@ void main() {
   testWidgets('设置页调整歌词字号会立即生效并落盘', (tester) async {
     final app = await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     await tester.scrollUntilVisible(
       find.text('较大'),
       220,
@@ -577,7 +829,12 @@ void main() {
   testWidgets('触感与减弱动效开关生效并持久于本次会话', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('设置与外观'));
+    await _openSettings(tester);
+    await tester.scrollUntilVisible(
+      find.text('触感反馈'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     final switches = find.byType(Switch);
@@ -594,11 +851,10 @@ void main() {
     expect(settings.reduceMotion, isTrue);
   });
 
-  testWidgets('设置页不暴露开发者入口，第三方组件许可收在页脚', (tester) async {
+  testWidgets('设置页不暴露开发者入口，第三方组件许可收在页脚小字', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     expect(find.text('开发者'), findsNothing);
     expect(find.text('设计系统预览'), findsNothing);
     expect(find.text('开源许可'), findsNothing);
@@ -616,11 +872,139 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('设置页收敛为四个分组，版本号只在关于卡出现一次', (tester) async {
+    await _pumpApp(tester);
+
+    await _openSettings(tester);
+
+    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('播放'), findsOneWidget);
+    // 旧版独立的「歌词 / 音质 / 推荐」分组已并入「播放」。
+    expect(find.text('歌词'), findsNothing);
+    expect(find.text('音质'), findsNothing);
+    expect(find.text('推荐'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('体验'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('体验'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('关于'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('关于'), findsOneWidget);
+    // 关于卡显示版本号，旧页脚里重复的「可颂 x.y.z」已移除。
+    expect(find.text('版本'), findsOneWidget);
+    expect(find.text('可颂音乐'), findsOneWidget);
+    expect(find.text('Kesong Music'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^可颂 \d')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置页固定头部带毛玻璃与底部分隔线，滚动后不贴内容', (tester) async {
+    await _pumpApp(tester);
+
+    await _openSettings(tester);
+
+    final header = find.byKey(const ValueKey<String>('settings-sticky-header'));
+    expect(header, findsOneWidget);
+    expect(
+      find.descendant(of: header, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+    final topBefore = tester.getRect(header);
+    final listBefore = tester.getRect(find.byType(ListView));
+    expect(listBefore.top, greaterThanOrEqualTo(topBefore.bottom));
+
+    await tester.drag(find.byType(ListView), const Offset(0, -420));
+    await tester.pumpAndSettle();
+    expect(header, findsOneWidget);
+    expect(tester.getRect(header).top, topBefore.top);
+    expect(
+      tester.getRect(find.byType(ListView)).top,
+      greaterThanOrEqualTo(tester.getRect(header).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置页分段控件触控高度不低于 44 且即时生效', (tester) async {
+    final app = await _pumpApp(tester);
+
+    await _openSettings(tester);
+
+    final darkOption = find.bySemanticsLabel('主题：深色');
+    expect(darkOption, findsOneWidget);
+    expect(tester.getSize(darkOption).height, greaterThanOrEqualTo(44));
+    await tester.tap(darkOption);
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('设置与外观'))).brightness,
+      Brightness.dark,
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('歌词字号'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final lyricLarge = find.bySemanticsLabel('歌词字号：较大');
+    expect(tester.getSize(lyricLarge).height, greaterThanOrEqualTo(44));
+    await tester.tap(lyricLarge);
+    await tester.pumpAndSettle();
+    expect(
+      ProviderScope.containerOf(tester.element(find.text('歌词字号')))
+          .read(appSettingsProvider)
+          .lyricTextSize,
+      LyricTextSize.large,
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('音质偏好'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final qualityHigh = find.bySemanticsLabel('音质偏好：高品优先');
+    expect(tester.getSize(qualityHigh).height, greaterThanOrEqualTo(44));
+    expect(
+      app.store.values[kAppSettingsKey],
+      contains('"lyricTextSize":"large"'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('360dp 窄屏 + 大字体下设置页滚动到底无溢出', (tester) async {
+    await _pumpApp(tester);
+    tester.view.physicalSize = const Size(360 * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    await _openSettings(tester);
+    expect(find.text('设置与外观'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('第三方组件许可'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第三方组件许可'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('设计系统预览页仍可通过内部路由打开且没有布局溢出', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     GoRouter.of(tester.element(find.text('设置与外观'))).push('/design');
     await tester.pump();
     // 设计系统页有循环骨架屏动画，不能用 pumpAndSettle，改为手动推进转场。
@@ -649,22 +1033,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('返回按钮从设置页回到上一页', (tester) async {
+  testWidgets('返回按钮从设置页回到「我的」', (tester) async {
     await _pumpApp(tester);
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     expect(find.text('设置与外观'), findsOneWidget);
 
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
-    expect(find.text('好歌趁热听'), findsOneWidget);
+    expect(find.text('我的音乐'), findsOneWidget);
   });
 
   testWidgets('设置页切换音质偏好会立即落盘并切换说明文案', (tester) async {
     final app = await _pumpApp(tester);
 
-    await tester.tap(find.byTooltip('设置与外观'));
-    await tester.pumpAndSettle();
+    await _openSettings(tester);
     await tester.scrollUntilVisible(
       find.text('音质偏好'),
       220,
@@ -695,6 +1077,196 @@ void main() {
       contains('"qualityPreference":"standard"'),
     );
     expect(find.text('选较低码率，省流量'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自动检查发现新版：我的 tab、我的页更新条与关于行轻提示，点查看直接打开面板', (tester) async {
+    final network = _FakeUpdateNetwork()
+      ..manifestText = _updateManifestJson(
+        version: '2.1.0',
+        build: 2,
+        notes: '自动检查测试说明',
+      );
+    await _pumpApp(
+      tester,
+      autoUpdateCheck: true,
+      updateNetwork: network,
+      settle: false,
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(network.fetchCalls, 1);
+
+    // 发现页保持干净：没有更新横幅，只有底部「我的」tab 的小圆点。
+    expect(find.byKey(const Key('library-update-banner')), findsNothing);
+    expect(find.textContaining('可更新'), findsNothing);
+    expect(find.byKey(const Key('nav-update-dot')), findsOneWidget);
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('library-update-banner')), findsOneWidget);
+    expect(find.text('可颂音乐 2.1.0 可更新'), findsOneWidget);
+    expect(find.byKey(const Key('settings-update-dot')), findsOneWidget);
+
+    // 点更新条进入更新面板，复用已拿到的状态，不再重复请求清单。
+    await tester.tap(find.text('可颂音乐 2.1.0 可更新'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('update-sheet')), findsOneWidget);
+    expect(find.text('发现新版本'), findsOneWidget);
+    expect(find.text('自动检查测试说明'), findsOneWidget);
+    expect(network.fetchCalls, 1);
+
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('update-sheet')), findsNothing);
+
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('检查更新'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('有新版本 2.1.0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('关闭更新条忽略当前版本：提示全部消失，手动检查仍能看到新版', (tester) async {
+    final network = _FakeUpdateNetwork()
+      ..manifestText = _updateManifestJson(version: '2.1.0', build: 2);
+    final app = await _pumpApp(
+      tester,
+      autoUpdateCheck: true,
+      updateNetwork: network,
+      settle: false,
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('library-update-banner')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('library-update-dismiss')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('library-update-banner')), findsNothing);
+    expect(find.byKey(const Key('settings-update-dot')), findsNothing);
+    expect(find.byKey(const Key('nav-update-dot')), findsNothing);
+    final meta = UpdateMeta.decode(app.store.values[kUpdateMetaKey]);
+    expect(meta.dismissedVersion, '2.1.0+2');
+
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('检查更新'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('有新版本'), findsNothing);
+
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('update-sheet')), findsOneWidget);
+    expect(find.text('发现新版本'), findsOneWidget);
+    expect(network.fetchCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自动检查失败完全静默，不打扰页面；手动检查才显示失败原因', (tester) async {
+    final network = _FakeUpdateNetwork()
+      ..fetchError = const UpdateException('网络连接失败，请检查网络后重试');
+    await _pumpApp(
+      tester,
+      autoUpdateCheck: true,
+      updateNetwork: network,
+      settle: false,
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(network.fetchCalls, 1);
+    expect(find.byKey(const Key('nav-update-dot')), findsNothing);
+    expect(find.textContaining('网络连接失败'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+
+    await _openSettings(tester);
+    await tester.scrollUntilVisible(
+      find.text('检查更新'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(network.fetchCalls, 2);
+    expect(find.text('检查更新没成功'), findsOneWidget);
+    expect(find.text('网络连接失败，请检查网络后重试'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('回到前台按间隔节流补查更新，间隔内不重复请求', (tester) async {
+    var now = DateTime(2026, 12, 19, 10);
+    final network = _FakeUpdateNetwork()
+      ..manifestText = _updateManifestJson(version: '1.0.0', build: 1);
+    await _pumpApp(
+      tester,
+      autoUpdateCheck: true,
+      updateNetwork: network,
+      updateClock: () => now,
+      settle: false,
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(network.fetchCalls, 1);
+
+    now = now.add(const Duration(minutes: 5));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(network.fetchCalls, 1);
+
+    now = now.add(const Duration(hours: 12));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(network.fetchCalls, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('360dp 窄屏 + 大字体下更新条与关于行版本提示不溢出', (tester) async {
+    final network = _FakeUpdateNetwork()
+      ..manifestText = _updateManifestJson(version: '2.10.0', build: 3);
+    await _pumpApp(
+      tester,
+      autoUpdateCheck: true,
+      updateNetwork: network,
+      settle: false,
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(360 * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('library-update-banner')), findsOneWidget);
+    expect(find.text('可颂音乐 2.10.0 可更新'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('检查更新'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('有新版本 2.10.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

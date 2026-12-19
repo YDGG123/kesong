@@ -138,7 +138,7 @@ class MoShare(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
       !activity.packageManager.canRequestPackageInstalls()
     ) {
-      result.error("NEED_INSTALL_PERMISSION", "请先允许「可颂」安装应用，再回来重试安装", null)
+      result.error("NEED_INSTALL_PERMISSION", "请先允许「可颂音乐」安装应用，再回来重试安装", null)
       return
     }
     Thread {

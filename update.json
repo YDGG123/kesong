@@ -1,38 +1,42 @@
 {
-  "version": "1.0.1",
-  "build": 3,
-  "notes": "可颂 1.0.1：播放页封面下方新增两行歌词预览，当前句和下一句一眼可见；歌词页整宽居中，长句换行不再偏左；歌词改为拖动预览、点「跳到 m:ss」才跳转，没滑动时轻点返回封面。",
-  "publishedAt": "2026-12-19T00:45:43+08:00",
+  "version": "1.0.2",
+  "build": 7,
+  "notes": "可颂音乐 1.0.2：显示名改为「可颂音乐」，关于页加入 Kesong Music；发现页两套主题统一为按小时问候的「想听点什么？」头部；设置页重组为外观 / 播放 / 体验 / 关于四组并配固定毛玻璃页头；新增自动检查更新与轻提醒，启动及回前台定时静默检查，发现新版只在「我的」tab、更新条和关于行提示，关闭更新条即忽略当前版本；播放页封面下显示两行歌词，歌词页居中且拖动预览后点箭头跳转。",
+  "publishedAt": "2026-12-19T12:50:29+08:00",
   "ios": {
-    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.1/kesong-1.0.1-unsigned.ipa",
+    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.2/kesong-1.0.2-unsigned.ipa",
+    "sha256": "ec562a80ff74fb1a39bd87bd4ca8dc44c080e2ece91ddc633e319d41b9d52358",
+    "size": 14176188,
+    "fileName": "kesong-1.0.2-unsigned.ipa",
     "mirrors": [
-      "https://github.com/YDGG123/kesong/releases/download/v1.0.1/kesong-1.0.1-unsigned.ipa"
-    ],
-    "sha256": "70484fc2b8422aa1eb61dffb54b6abc28cc8a2c8f581bf2d24f1b6a2dee8cdea",
-    "size": 14166136,
-    "fileName": "kesong-1.0.1-unsigned.ipa"
+      "https://github.com/YDGG123/kesong/releases/download/v1.0.2/kesong-1.0.2-unsigned.ipa"
+    ]
   },
   "android": {
     "arm64-v8a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.1/kesong-1.0.1-arm64-v8a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.2/kesong-1.0.2-arm64-v8a.apk",
+      "sha256": "30e312db4c92fa1721711db110697643d103fec4ed6cad4f8bb66d20dc2131fa",
+      "size": 24476557,
+      "fileName": "kesong-1.0.2-arm64-v8a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.1/kesong-1.0.1-arm64-v8a.apk"
-      ],
-      "sha256": "1eed9b4a13fbd64e0154c08320a7e763ed4a8bad101caf7314b9e0b0aab9e30b",
-      "size": 24476525,
-      "fileName": "kesong-1.0.1-arm64-v8a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.2/kesong-1.0.2-arm64-v8a.apk"
+      ]
     },
     "armeabi-v7a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.1/kesong-1.0.1-armeabi-v7a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.2/kesong-1.0.2-armeabi-v7a.apk",
+      "sha256": "89687a2b71518f27e8661d4cc011d0129a7ecc57bbcfc8820324b3478e4a8ed4",
+      "size": 22457045,
+      "fileName": "kesong-1.0.2-armeabi-v7a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.1/kesong-1.0.1-armeabi-v7a.apk"
-      ],
-      "sha256": "677cee1f198a04a8ffc7984e19b3913ebccface935ae4e8b5c6a2417f369e429",
-      "size": 22440629,
-      "fileName": "kesong-1.0.1-armeabi-v7a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.2/kesong-1.0.2-armeabi-v7a.apk"
+      ]
     }
   },
   "history": [
+    {
+      "version": "1.0.1",
+      "notes": "可颂 1.0.1：播放页封面下方新增两行歌词预览，当前句和下一句一眼可见；歌词页整宽居中，长句换行不再偏左；歌词改为拖动预览、点「跳到 m:ss」才跳转，没滑动时轻点返回封面。"
+    },
     {
       "version": "1.0.0",
       "notes": "可颂 1.0.0 正式发布：多平台搜歌与播放、歌词与歌词海报、离线缓存、双主题与酥酥、App 内更新。第一次见面，请多指教！"

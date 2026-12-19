@@ -98,7 +98,7 @@ features/          按功能垂直切片
 - 设置存储：`lib/core/storage/key_value_store.dart` 提供原生键值通道与内存测试实现；`AppSettings`（`lib/app/state/app_settings.dart`）序列化为 `moe.settings.v1` JSON，`main.dart` 启动前预读并通过 `initialAppSettingsProvider` 注入，Notifier 每次修改异步落盘。
 - 歌词字号：`LyricTextSize` 三档倍率经 `appSettingsProvider` 传入 `PlayerPage` → `LyricStage.fontScale`，`_LyricLayout` 缓存键包含字号倍率与系统文字缩放，行高按两者叠加计算。
 - 封面主色：`cover_palette.dart` 纯函数提取主/辅色（色相分桶 + 柔和区间约束），加载器复用 Flutter 图片缓存并做 24×24 下采样与 64 条会话缓存；`PlayerPage` 按曲目封面/本地封面变化触发提取，`_PlayerBackdrop` 用 `_AmbientTintTween` 平滑过渡渐变与三处径向柔光，封面阴影叠加主色光晕；无封面时使用 `colors.accent` / `colors.sage`。
-- 手势层：播放页中部 `Expanded` 外包 `GestureDetector`（`excludeFromSemantics: true`），横向/纵向手势分别累计位移并阻尼位移内容；松手按速度或位移阈值决定切歌、展开歌词或收起播放页，歌词页内层纵向手势优先用于歌词预览。
+- 手势层：播放页中部 `Expanded` 内用 `SizedBox(width: double.infinity)` + `RawGestureDetector`（`HitTestBehavior.translucent`、`excludeFromSemantics: true`）撑满整宽；横向用 `_EdgeAwareHorizontalDragGestureRecognizer`（在 `addAllowedPointer` 记录按下坐标，iOS 封面页左缘 20dp/安全区让给系统原生返回手势），纵向 `VerticalDragGestureRecognizer` 仅封面页启用。横向/纵向分别累计位移并阻尼位移内容，松手按速度或位移阈值决定切歌、展开歌词或收起播放页；歌词页内层纵向手势优先用于歌词预览。外层 `PopScope(canPop: !_showLyrics)` 让系统返回/左缘右滑在歌词页先回封面、再返回才关闭；iOS 页面转场用 `CupertinoPage`（全站 `CupertinoPageTransitionsBuilder`），其它平台保留 `CustomTransitionPage` 淡化上移转场。
 - 迷你播放器从 `cacheControllerProvider` 读取 `entries[track.id].coverPath`，离线时优先显示本地封面。
 
 ## 播放可控性（M8）
