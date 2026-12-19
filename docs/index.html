@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-style="cream" data-mode="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可颂音乐 · Kesong Music — 把歌，烤得刚刚好；再冒个泡。</title>
+<meta name="description" content="可颂音乐（Kesong Music）是一款把多平台搜歌、逐字歌词、歌词海报、离线缓存和双主题装进小面包房的音乐 App。支持 Android 与 iOS。">
+<meta name="theme-color" content="#FAF6F2">
+<meta property="og:type" content="website">
+<meta property="og:title" content="可颂音乐 · Kesong Music">
+<meta property="og:description" content="把歌，烤得刚刚好；再冒个泡。可颂音乐 1.0.2 正式版现已发布。">
+<meta property="og:image" content="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Xj4dbKzoSoBkPrxmddhcmrZIndb">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="可颂音乐 · Kesong Music：把歌，烤得刚刚好；再冒个泡。">
+<link rel="icon" href="assets/favicon.png" sizes="64x64" type="image/png">
+<link rel="icon" href="assets/apple-touch-icon.png" sizes="180x180" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+(function(){
+  var d=document.documentElement;
+  d.classList.add('js');
+  try{
+    var s=localStorage.getItem('ks-site-style');
+    var m=localStorage.getItem('ks-site-mode');
+    if(s==='cream'||s==='jelly') d.setAttribute('data-style',s);
+    if(m==='light'||m==='dark') d.setAttribute('data-mode',m);
+  }catch(e){}
+})();
+</script>
+<style>
+@font-face{font-family:"Noto Sans SC";src:url("assets/fonts/noto-sans-sc.woff2") format("woff2");font-weight:400 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Nunito";src:url("assets/fonts/nunito.woff2") format("woff2");font-weight:700 900;font-style:normal;font-display:swap}
+/* ============================================================
+   可颂音乐官网 · 单页静态站
+   主题：奶油烘焙 cream / 琉璃果冻 jelly × 浅色 light / 深色 dark
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --container:1180px;
+  --radius-xl:38px; --radius-lg:28px; --radius-md:20px; --radius-sm:14px; --pill:999px;
+  --ease:cubic-bezier(.22,.8,.28,1);
+}
+html[data-style="cream"][data-mode="light"]{
+  color-scheme:light;
+  --bg:#FAF6F2; --bg-soft:#F3ECE6; --surface:#FFFFFF; --surface-soft:#FBF7F4;
+  --ink:#3B2F28; --ink-soft:#65574E; --muted:#7C6F67;
+  --accent:#E5896F; --accent-ink:#A84831; --accent-soft:#FBECE6;
+  --peach:#F2B65E; --peach-soft:#FFF1DA; --sky:#A8C3B4; --sky-soft:#EAF2ED;
+  --border:rgba(59,47,40,.10); --border-strong:rgba(59,47,40,.16);
+  --glass:rgba(255,255,255,.76); --glass-strong:rgba(255,255,255,.9);
+  --btn-bg:#A84831; --btn-ink:#FFFFFF;
+  --phone-frame:#33251F;
+  --shadow:0 26px 64px rgba(139,91,61,.13);
+  --shadow-soft:0 12px 34px rgba(139,91,61,.09);
+  --glow-one:rgba(232,153,123,.34); --glow-two:rgba(168,195,180,.34); --glow-three:rgba(242,182,94,.22);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#FBF7F3,#F7F0E9);
+}
+html[data-style="cream"][data-mode="dark"]{
+  color-scheme:dark;
+  --bg:#17120F; --bg-soft:#1E1714; --surface:#221B17; --surface-soft:#2A211C;
+  --ink:#F3E9E3; --ink-soft:#D7C8BF; --muted:#A99A90;
+  --accent:#EF9C82; --accent-ink:#F6B7A2; --accent-soft:#2E221D;
+  --peach:#F5C27A; --peach-soft:#33271A; --sky:#8FBBA6; --sky-soft:#1E2C25;
+  --border:rgba(243,233,227,.11); --border-strong:rgba(243,233,227,.18);
+  --glass:rgba(30,23,19,.72); --glass-strong:rgba(34,27,23,.9);
+  --btn-bg:#F0A08A; --btn-ink:#2A120A;
+  --phone-frame:#090706;
+  --shadow:0 26px 64px rgba(0,0,0,.38);
+  --shadow-soft:0 12px 34px rgba(0,0,0,.28);
+  --glow-one:rgba(239,156,130,.15); --glow-two:rgba(143,187,166,.10); --glow-three:rgba(245,194,122,.08);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#17120F,#1B1411);
+}
+html[data-style="jelly"][data-mode="light"]{
+  color-scheme:light;
+  --bg:#F4FBF8; --bg-soft:#E8F5F0; --surface:#FFFFFF; --surface-soft:#F7FCFA;
+  --ink:#16302B; --ink-soft:#42605A; --muted:#5B756F;
+  --accent:#087868; --accent-ink:#076458; --accent-soft:#DDF4EE;
+  --peach:#FF9E7E; --peach-soft:#FFE8E0; --sky:#77B4FF; --sky-soft:#E8F2FF;
+  --border:rgba(22,48,43,.11); --border-strong:rgba(22,48,43,.17);
+  --glass:rgba(255,255,255,.76); --glass-strong:rgba(255,255,255,.9);
+  --btn-bg:#087868; --btn-ink:#FFFFFF;
+  --phone-frame:#123B36;
+  --shadow:0 26px 64px rgba(8,120,104,.13);
+  --shadow-soft:0 12px 34px rgba(8,120,104,.09);
+  --glow-one:rgba(119,180,255,.25); --glow-two:rgba(255,158,126,.22); --glow-three:rgba(91,220,196,.2);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#F6FCFA,#EEF8F5);
+}
+html[data-style="jelly"][data-mode="dark"]{
+  color-scheme:dark;
+  --bg:#0D2226; --bg-soft:#102A2E; --surface:#123034; --surface-soft:#163A3D;
+  --ink:#EDF9F5; --ink-soft:#BFD8D1; --muted:#9DBAB3;
+  --accent:#5BDCC4; --accent-ink:#86E9D6; --accent-soft:#123B36;
+  --peach:#FFB196; --peach-soft:#372A25; --sky:#8FC2FF; --sky-soft:#1A3348;
+  --border:rgba(237,249,245,.11); --border-strong:rgba(237,249,245,.18);
+  --glass:rgba(13,34,38,.72); --glass-strong:rgba(18,48,52,.9);
+  --btn-bg:#5BDCC4; --btn-ink:#062B26;
+  --phone-frame:#051214;
+  --shadow:0 26px 64px rgba(0,0,0,.42);
+  --shadow-soft:0 12px 34px rgba(0,0,0,.3);
+  --glow-one:rgba(91,220,196,.14); --glow-two:rgba(143,194,255,.12); --glow-three:rgba(255,177,150,.08);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#0D2226,#0F272B);
+}
+html{scroll-behavior:smooth;scroll-padding-top:86px}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  transition:background-color .35s var(--ease),color .35s var(--ease);
+}
+img{max-width:100%;display:block}
+.theme-img.theme-jelly{display:none}
+html[data-style="jelly"] .theme-img.theme-cream{display:none}
+html[data-style="jelly"] .theme-img.theme-jelly{display:block}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+h1,h2,h3,h4,p{margin:0}
+ul{margin:0;padding:0;list-style:none}
+::selection{background:var(--accent-soft);color:var(--ink)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:8px}
+.skip{position:absolute;left:16px;top:-80px;z-index:200;background:var(--btn-bg);color:var(--btn-ink);padding:10px 18px;border-radius:var(--pill);font-weight:800;transition:top .2s}
+.skip:focus{top:12px}
+.wrap{width:min(var(--container),calc(100% - 40px));margin-inline:auto}
+.icon{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.18em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 顶部导航 ---------- */
+.site-header{position:sticky;top:0;z-index:100;background:var(--glass);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border-bottom:1px solid var(--border)}
+.header-inner{height:72px;display:flex;align-items:center;gap:24px}
+.brand{display:flex;align-items:center;gap:11px;flex:none}
+.brand img{width:40px;height:40px;border-radius:13px;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+.brand-text{display:flex;flex-direction:column;line-height:1.16}
+.brand-text b{font-size:16px;font-weight:900;letter-spacing:.01em}
+.brand-text small{font-family:"Nunito",sans-serif;font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.nav{display:flex;align-items:center;gap:4px;margin-left:auto}
+.nav a{padding:9px 15px;border-radius:var(--pill);font-size:14px;font-weight:700;color:var(--ink-soft);transition:background .2s,color .2s}
+.nav a:hover,.nav a:focus-visible{background:var(--accent-soft);color:var(--accent-ink)}
+.header-actions{display:flex;align-items:center;gap:8px;flex:none}
+.style-switch{display:flex;padding:4px;border-radius:var(--pill);background:var(--surface-soft);border:1px solid var(--border)}
+.style-switch button{height:34px;padding:0 13px;border:0;background:transparent;border-radius:var(--pill);font-size:12.5px;font-weight:800;color:var(--muted);cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+.style-switch button[aria-pressed="true"]{background:var(--surface);color:var(--accent-ink);box-shadow:0 4px 12px rgba(0,0,0,.08)}
+.icon-btn{width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--surface-soft);display:grid;place-items:center;cursor:pointer;transition:transform .2s var(--ease),background .2s}
+.icon-btn:hover{transform:translateY(-2px);background:var(--accent-soft)}
+.icon-btn svg{width:19px;height:19px}
+.mode-moon{display:none}
+html[data-mode="dark"] .mode-sun{display:none}
+html[data-mode="dark"] .mode-moon{display:block}
+.menu-btn{display:none}
+.mobile-panel{display:none}
+
+/* ---------- 按钮 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 22px;border-radius:var(--pill);border:1px solid transparent;font-size:15px;font-weight:900;cursor:pointer;transition:transform .22s var(--ease),box-shadow .22s var(--ease),background .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:var(--btn-bg);color:var(--btn-ink);box-shadow:0 12px 26px rgba(0,0,0,.14)}
+.btn-primary:hover{box-shadow:0 16px 32px rgba(0,0,0,.2)}
+.btn-ghost{background:var(--glass);color:var(--ink);border-color:var(--border-strong);backdrop-filter:blur(12px)}
+.btn-ghost:hover{background:var(--surface)}
+.btn-soft{background:var(--accent-soft);color:var(--accent-ink);min-height:44px;font-size:14px}
+.btn-sm{min-height:42px;padding:0 17px;font-size:13.5px}
+.btn-block{width:100%}
+
+/* ---------- Hero ---------- */
+.hero{position:relative;overflow:hidden;background:var(--hero-bg)}
+.hero-inner{position:relative;padding:72px 0 82px;display:grid;grid-template-columns:1.04fr .96fr;gap:44px;align-items:center}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;padding:8px 14px;border-radius:var(--pill);background:var(--glass);border:1px solid var(--border);box-shadow:var(--shadow-soft);font-size:12.5px;font-weight:800;color:var(--ink-soft);backdrop-filter:blur(12px)}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.hero h1{font-size:clamp(2.35rem,4.45vw,3.75rem);line-height:1.14;letter-spacing:-.025em;font-weight:900;margin-top:22px}
+.hero h1 .line1{white-space:nowrap}
+.hero h1 .hl{color:var(--accent-ink);position:relative;display:inline-block}
+.hero h1 .hl::after{content:"";position:absolute;left:2%;right:0;bottom:2px;height:.16em;border-radius:99px;background:var(--accent);opacity:.28;z-index:-1}
+.hero-lead{max-width:530px;margin-top:20px;color:var(--ink-soft);font-size:16.5px;line-height:1.85}
+.hero-cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:28px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.meta-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--pill);border:1px solid var(--border);background:var(--surface-soft);font-size:12px;font-weight:700;color:var(--ink-soft)}
+.hero-visual{position:relative;height:clamp(520px,44.2vw,640px);min-width:0}
+.hero-blob{position:absolute;inset:6% 4% 4% 6%;border-radius:48% 52% 46% 54%/54% 44% 56% 46%;background:linear-gradient(145deg,var(--accent-soft),var(--peach-soft) 55%,var(--sky-soft));filter:blur(.2px);box-shadow:var(--shadow)}
+.hero-mascot{position:absolute;left:-1%;top:3%;width:55%;max-width:330px;height:auto;z-index:2;filter:drop-shadow(0 26px 34px rgba(0,0,0,.14));animation:bob 6s ease-in-out infinite}
+.hero-phone{position:absolute;right:1%;bottom:6px;width:clamp(236px,20.4vw,292px);z-index:3;border-radius:42px;border:9px solid var(--phone-frame);overflow:hidden;box-shadow:0 30px 60px rgba(0,0,0,.25);transform:rotate(3deg);background:var(--phone-frame)}
+.hero-phone img{width:100%;height:auto;aspect-ratio:9/20;object-fit:cover}
+.chip-float{position:absolute;z-index:4;display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border-radius:var(--pill);background:var(--glass-strong);border:1px solid var(--border);box-shadow:var(--shadow-soft);font-size:12px;font-weight:800;white-space:nowrap;backdrop-filter:blur(14px)}
+.chip-float .icon{color:var(--accent-ink)}
+.chip-float.c1{left:2%;bottom:62px;right:auto}
+.chip-float.c2{bottom:66px;left:0}
+.chip-float.c3{top:46%;right:-6px}
+.bubble{position:absolute;border-radius:50%;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.9),rgba(255,255,255,.16) 45%,transparent 72%);border:1px solid var(--border);z-index:1;animation:floaty 7s ease-in-out infinite}
+.bubble.b1{width:36px;height:36px;left:46%;top:8%}
+.bubble.b2{width:20px;height:20px;left:8%;bottom:18%;animation-delay:-2.5s}
+.bubble.b3{width:26px;height:26px;right:32%;bottom:4%;animation-delay:-4s}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-9px) rotate(2deg)}}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+
+/* ---------- 信任条 ---------- */
+.trust{position:relative;z-index:5;margin-top:-22px;padding-bottom:10px}
+.trust-inner{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-radius:26px;background:var(--glass-strong);border:1px solid var(--border);box-shadow:var(--shadow-soft);backdrop-filter:blur(18px);overflow:hidden}
+.trust-item{display:flex;align-items:center;gap:12px;padding:20px 22px;min-width:0}
+.trust-item+.trust-item{border-left:1px solid var(--border)}
+.trust-ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);flex:none}
+.trust-ic .icon{width:19px;height:19px}
+.trust-item b{display:block;font-size:13.5px;font-weight:900;line-height:1.35}
+.trust-item small{display:block;font-size:12px;color:var(--muted);line-height:1.45;margin-top:2px}
+
+/* ---------- 通用 section ---------- */
+section.block{padding:88px 0}
+.sec-head{max-width:690px;margin-bottom:34px}
+.sec-tag{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:900;letter-spacing:.02em}
+.sec-head h2{font-size:clamp(1.85rem,3.3vw,2.7rem);line-height:1.2;letter-spacing:-.02em;font-weight:900;margin-top:14px}
+.sec-head p{color:var(--ink-soft);font-size:15.5px;line-height:1.8;margin-top:12px}
+.sec-head.center{margin-inline:auto;text-align:center}
+.soft-band{background:var(--bg-soft)}
+
+/* ---------- 功能 Bento ---------- */
+.feature-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:18px}
+.fcard{position:relative;overflow:hidden;border-radius:var(--radius-lg);padding:26px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft);transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.fcard:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+.span-7{grid-column:span 7}.span-5{grid-column:span 5}.span-4{grid-column:span 4}.span-12{grid-column:span 12}
+.fcard .fic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);margin-bottom:15px}
+.fcard .fic .icon{width:21px;height:21px}
+.fcard h3{font-size:19px;font-weight:900;letter-spacing:-.01em}
+.fcard p{color:var(--ink-soft);font-size:14px;line-height:1.75;margin-top:7px;max-width:520px}
+.fcard.cream-tint{background:linear-gradient(150deg,var(--accent-soft),var(--surface) 70%)}
+.fcard.sage-tint{background:linear-gradient(150deg,var(--sky-soft),var(--surface) 72%)}
+.fcard.peach-tint{background:linear-gradient(150deg,var(--peach-soft),var(--surface) 72%)}
+.fvis{margin-top:18px}
+.mock-search{display:flex;align-items:center;gap:9px;height:44px;padding:0 15px;border-radius:var(--pill);background:var(--surface-soft);border:1px solid var(--border);font-size:13px;font-weight:700;color:var(--ink-soft)}
+.mock-search .icon{color:var(--muted)}
+.mock-search span:last-child{margin-left:auto;font-size:11px;color:var(--muted)}
+.mock-pills{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.mock-pill{padding:5px 11px;border-radius:var(--pill);background:var(--surface-soft);border:1px solid var(--border);font-size:11.5px;font-weight:800;color:var(--ink-soft)}
+.mock-pill.on{background:var(--btn-bg);color:var(--btn-ink);border-color:transparent}
+.lyric-mock{padding:16px 18px;border-radius:20px;background:var(--surface-soft);border:1px solid var(--border);text-align:center}
+.lyric-mock .cur{font-size:15px;font-weight:900;color:var(--accent-ink)}
+.lyric-mock .next{font-size:12.5px;color:var(--muted);margin-top:4px}
+.cache-mock{display:flex;align-items:center;gap:12px;padding:13px 15px;border-radius:18px;background:var(--surface-soft);border:1px solid var(--border)}
+.cache-ring{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);flex:none}
+.cache-mock b{display:block;font-size:12.5px;font-weight:900}
+.cache-mock small{display:block;font-size:11px;color:var(--muted)}
+.swatch-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:17px}
+.swatch{position:relative;border:1.5px solid var(--border);border-radius:16px;padding:6px;cursor:pointer;background:transparent;text-align:center;transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
+.swatch:hover{transform:translateY(-2px)}
+.swatch[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.swatch .sw{height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:4px;margin-bottom:5px}
+.swatch .sw i{width:9px;height:9px;border-radius:50%;display:block}
+.swatch span{display:block;font-size:10.5px;font-weight:800;color:var(--ink-soft);line-height:1.3}
+.sw-cream-light{background:linear-gradient(135deg,#FAF6F2,#F6DFCC)}
+.sw-cream-dark{background:linear-gradient(135deg,#241B16,#3C261C)}
+.sw-jelly-light{background:linear-gradient(135deg,#F4FBF8,#D5F3E9)}
+.sw-jelly-dark{background:linear-gradient(135deg,#0D2226,#155248)}
+.update-mock{display:flex;align-items:center;gap:9px;padding:10px 13px;border-radius:16px;background:var(--accent-soft);border:1px solid var(--border);font-size:12px;font-weight:900;color:var(--ink)}
+.update-mock .ub-ic{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:var(--surface);color:var(--accent-ink);flex:none}
+.update-mock .ub-view{margin-left:auto;color:var(--accent-ink);font-size:11px;white-space:nowrap}
+.mascot-band{display:flex;align-items:center;gap:20px;padding:22px 28px;background:linear-gradient(120deg,var(--accent-soft),var(--surface) 58%,var(--sky-soft))}
+.mascot-band img{width:82px;height:82px;object-fit:contain;flex:none}
+.mascot-band .quote{font-size:clamp(1.05rem,2vw,1.35rem);font-weight:900;letter-spacing:-.01em}
+.mascot-band .quote-sub{margin-top:4px;color:var(--ink-soft);font-size:13px}
+.mascot-stats{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.mascot-stats span{padding:7px 12px;border-radius:var(--pill);background:var(--glass);border:1px solid var(--border);font-size:11.5px;font-weight:800;color:var(--ink-soft);white-space:nowrap}
+
+/* ---------- 界面画廊 ---------- */
+.gallery-grid{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:20px;overflow-x:auto;overscroll-behavior-inline:contain;padding:4px 2px 16px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:var(--accent-soft) transparent}
+.gallery-grid::-webkit-scrollbar{height:8px}
+.gallery-grid::-webkit-scrollbar-thumb{background:var(--accent-soft);border-radius:99px}
+.gallery-grid::-webkit-scrollbar-track{background:transparent}
+.gallery-grid.dragging,.gallery-grid.scroll-anim{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.shot{margin:0;flex:0 0 clamp(276px,27vw,320px);scroll-snap-align:start;display:flex;flex-direction:column;padding:18px 16px 21px;border-radius:28px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft);transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.shot:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.phone-shot{width:100%;max-width:280px;margin:0 auto;aspect-ratio:9/20;border-radius:30px;border:7px solid var(--phone-frame);background:var(--surface-soft);overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.16)}
+.phone-shot img{width:100%;height:100%;object-fit:cover}
+.shot-copy{padding:16px 4px 0;text-align:center}
+.shot-copy b{display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:900}
+.shot-copy span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);font-size:10.5px;font-weight:900;flex:none}
+.shot-copy p{margin:6px auto 0;max-width:280px;font-size:12.5px;line-height:1.7;color:var(--muted)}
+.gallery-controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px}
+.gallery-hint{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:700}
+.gallery-arrow{width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:var(--shadow-soft);transition:transform .2s var(--ease),border-color .2s,color .2s,opacity .2s;flex:none}
+.gallery-arrow:hover:not(:disabled){transform:translateY(-2px);border-color:var(--accent);color:var(--accent-ink)}
+.gallery-arrow:disabled{opacity:.35;cursor:default;box-shadow:none}
+.gallery-arrow .icon{width:18px;height:18px}
+.gallery-arrow.prev .icon{transform:rotate(180deg)}
+.shot-open{display:block;width:100%;padding:0;border:0;background:none;border-radius:26px;cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.phone-shot{transition:box-shadow .25s var(--ease)}
+.shot-open:hover .phone-shot{box-shadow:0 16px 36px rgba(0,0,0,.22)}
+
+/* ---------- 下载 ---------- */
+.download-panel{position:relative;overflow:hidden;border-radius:var(--radius-xl);padding:44px;background:linear-gradient(135deg,var(--accent-soft),var(--surface) 56%,var(--sky-soft));border:1px solid var(--border);box-shadow:var(--shadow)}
+.download-panel::after{content:"";position:absolute;right:-90px;top:-90px;width:280px;height:280px;border-radius:50%;background:var(--peach-soft);opacity:.55;filter:blur(8px);pointer-events:none}
+.dl-head{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:26px}
+.dl-head h2{font-size:clamp(1.8rem,3vw,2.5rem);line-height:1.2;letter-spacing:-.02em;font-weight:900}
+.dl-head p{color:var(--ink-soft);font-size:14.5px;margin-top:8px;max-width:560px}
+.ver-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:var(--pill);background:var(--glass-strong);border:1px solid var(--border);box-shadow:var(--shadow-soft);font-size:12.5px;font-weight:900;color:var(--ink)}
+.ver-pill i{width:8px;height:8px;border-radius:50%;background:var(--accent);display:block}
+.dl-grid{position:relative;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.dl-card{position:relative;border-radius:26px;padding:24px;background:var(--glass-strong);border:1px solid var(--border);box-shadow:var(--shadow-soft);backdrop-filter:blur(14px)}
+.dl-card.recommended{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),var(--shadow-soft)}
+.dl-title{display:flex;align-items:center;gap:11px}
+.dl-ic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);flex:none}
+.dl-ic .icon{width:21px;height:21px}
+.dl-title b{font-size:20px;font-weight:900;line-height:1.2;display:block}
+.dl-title small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.dl-badge{margin-left:auto;padding:5px 10px;border-radius:var(--pill);font-size:11px;font-weight:900;background:var(--accent-soft);color:var(--accent-ink);white-space:nowrap;display:none}
+.dl-card.recommended .dl-badge{display:inline-flex}
+.dl-desc{margin:14px 0 17px;font-size:13.5px;line-height:1.7;color:var(--ink-soft)}
+.dl-actions{display:flex;flex-direction:column;gap:9px}
+.dl-minor{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 14px;border-radius:var(--pill);border:1px dashed var(--border-strong);font-size:12.5px;font-weight:800;color:var(--ink-soft);transition:background .2s,border-color .2s}
+.dl-minor:hover{background:var(--surface);border-color:var(--accent)}
+.dl-note{margin-top:12px;font-size:11.5px;line-height:1.65;color:var(--muted)}
+.ios-step-list{margin:9px 0 0;padding-left:20px;display:grid;gap:6px}
+.ios-step-list li{font-size:12.5px;line-height:1.7;color:var(--ink-soft);padding-left:2px}
+.ios-step-note{margin-top:8px;font-size:11.5px;line-height:1.65;color:var(--muted)}
+.hash-details{margin-top:12px;font-size:11.5px;color:var(--muted)}
+.hash-details summary{cursor:pointer;font-weight:800;color:var(--ink-soft);padding:4px 0}
+.hash-row{display:flex;align-items:flex-start;gap:8px;margin-top:8px;padding:9px 10px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--border)}
+.hash-row code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;line-height:1.55;word-break:break-all;flex:1;color:var(--ink-soft)}
+.copy-btn{flex:none;border:1px solid var(--border);background:var(--surface);border-radius:9px;font-size:10.5px;font-weight:800;padding:4px 8px;cursor:pointer;color:var(--ink-soft)}
+.copy-btn:hover{background:var(--accent-soft);color:var(--accent-ink)}
+.dl-foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;font-size:12.5px;color:var(--ink-soft)}
+.dl-links{display:flex;flex-wrap:wrap;gap:8px}
+.dl-links a{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:var(--pill);background:var(--glass-strong);border:1px solid var(--border);font-weight:800;font-size:12px;transition:transform .2s var(--ease),background .2s}
+.dl-links a:hover{transform:translateY(-1px);background:var(--surface)}
+
+/* ---------- 更新日志 ---------- */
+.release-card{display:grid;grid-template-columns:220px 1fr;gap:30px;padding:32px;border-radius:32px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft)}
+.release-ver .tag{display:inline-flex;padding:6px 11px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;font-weight:900}
+.release-ver .num{display:block;font-family:"Nunito","Noto Sans SC",sans-serif;font-size:42px;line-height:1.1;font-weight:900;letter-spacing:-.02em;margin-top:12px}
+.release-ver .meta{display:block;font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
+.release-ver .meta b{color:var(--ink-soft);font-weight:800}
+.release-notes h3{font-size:20px;font-weight:900;letter-spacing:-.01em}
+.release-notes ul{display:grid;gap:10px;margin-top:14px}
+.release-notes li{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.7;color:var(--ink-soft)}
+.release-notes li .icon{width:17px;height:17px;color:var(--accent-ink);margin-top:4px;flex:none}
+.history{margin-top:14px}
+.history details{border-radius:22px;background:var(--surface);border:1px solid var(--border);overflow:hidden}
+.history summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;cursor:pointer;font-size:14px;font-weight:900;user-select:none}
+.history summary::-webkit-details-marker{display:none}
+.history summary .sum-l{display:inline-flex;align-items:center;gap:8px}
+.history summary .caret{width:18px;height:18px;color:var(--muted);transition:transform .25s var(--ease)}
+.history details[open] summary .caret{transform:rotate(180deg)}
+.history-body{padding:0 20px 18px;display:grid;gap:14px}
+.history-item{padding:15px 16px;border-radius:16px;background:var(--surface-soft);border:1px solid var(--border)}
+.history-item b{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:900}
+.history-item b span{font-size:10.5px;color:var(--muted);font-weight:700}
+.history-item p{font-size:12.5px;line-height:1.75;color:var(--ink-soft);margin-top:6px}
+
+/* ---------- FAQ ---------- */
+.faq-list{max-width:840px;margin-inline:auto;display:grid;gap:12px}
+.faq-list details{border-radius:20px;background:var(--surface);border:1px solid var(--border);overflow:hidden;transition:box-shadow .2s}
+.faq-list details[open]{box-shadow:var(--shadow-soft)}
+.faq-list summary{list-style:none;display:flex;align-items:center;gap:12px;padding:18px 20px;cursor:pointer;font-size:15px;font-weight:900;user-select:none}
+.faq-list summary::-webkit-details-marker{display:none}
+.faq-q{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:900;flex:none}
+.faq-list summary .icon{margin-left:auto;width:17px;height:17px;color:var(--muted);transition:transform .25s var(--ease);flex:none}
+.faq-list details[open] summary .icon{transform:rotate(45deg)}
+.faq-a{padding:0 20px 19px 58px;font-size:13.5px;line-height:1.8;color:var(--ink-soft)}
+.faq-a a{color:var(--accent-ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- 页脚 ---------- */
+.site-footer{background:var(--surface-soft);border-top:1px solid var(--border);padding:52px 0 26px;margin-top:20px}
+.footer-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:30px}
+.footer-brand .brand{margin-bottom:13px}
+.footer-brand p{max-width:300px;font-size:13px;line-height:1.75;color:var(--muted)}
+.footer-col h4{font-size:12.5px;font-weight:900;letter-spacing:.04em;color:var(--ink);margin-bottom:12px}
+.footer-col ul{display:grid;gap:9px}
+.footer-col a,.footer-col button{font-size:13px;color:var(--ink-soft);font-weight:600;text-align:left;background:none;border:0;padding:0;cursor:pointer}
+.footer-col a:hover,.footer-col button:hover{color:var(--accent-ink)}
+.footer-dev{display:inline-flex;align-items:center;gap:6px;color:var(--muted)!important}
+.footer-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:38px;padding-top:18px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.footer-bottom .brand-mini{display:inline-flex;align-items:center;gap:7px}
+.footer-bottom img{width:20px;height:20px;border-radius:6px}
+
+/* ---------- 弹窗 ---------- */
+dialog{border:0;padding:0;background:transparent;max-width:min(600px,calc(100vw - 32px));width:100%}
+dialog::backdrop{background:rgba(18,12,9,.45);backdrop-filter:blur(6px)}
+.dialog-card{border-radius:28px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);padding:28px;color:var(--ink)}
+.dialog-head{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.dialog-head .dl-ic{width:38px;height:38px;border-radius:12px}
+.dialog-head h3{font-size:19px;font-weight:900;flex:1}
+.dialog-close{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--surface-soft);cursor:pointer;display:grid;place-items:center}
+.dialog-card p{font-size:13.5px;line-height:1.8;color:var(--ink-soft)}
+.dialog-card p+p{margin-top:8px}
+/* ---------- 画廊大图 ---------- */
+dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
+.lightbox-card{position:relative;border-radius:30px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);padding:16px 18px 20px;color:var(--ink);animation:lbIn .24s var(--ease)}
+@keyframes lbIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.lb-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 12px}
+.lb-title{display:flex;align-items:baseline;gap:10px;min-width:0}
+.lb-title b{font-size:17px;font-weight:900}
+.lb-title span{font-family:"Nunito",sans-serif;font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+.lb-stage{position:relative;display:flex;align-items:center;justify-content:center;background:var(--bg-soft);border:1px solid var(--border);border-radius:22px;padding:18px 58px;min-height:240px}
+.lb-stage img{width:auto;max-width:100%;height:min(64vh,620px);aspect-ratio:9/20;object-fit:contain;border-radius:26px;border:6px solid var(--phone-frame);background:var(--phone-frame);box-shadow:0 18px 40px rgba(0,0,0,.22)}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--border-strong);background:var(--glass-strong);backdrop-filter:blur(10px);display:grid;place-items:center;cursor:pointer;z-index:2;transition:transform .2s var(--ease),background .2s}
+.lb-nav:hover{background:var(--surface);transform:translateY(-50%) scale(1.06)}
+.lb-nav .icon{width:19px;height:19px}
+.lb-prev{left:12px}.lb-prev .icon{transform:rotate(180deg)}.lb-next{right:12px}
+.lb-desc{margin:14px 6px 2px;font-size:13.5px;line-height:1.75;color:var(--ink-soft);text-align:center}
+@media (max-width:600px){
+  .lb-stage{padding:14px 46px;min-height:200px;border-radius:18px}
+  .lb-stage img{height:min(56vh,480px);border-radius:22px;border-width:5px}
+  .lb-prev{left:6px}.lb-next{right:6px}
+  .lb-nav{width:40px;height:40px}
+  .lb-desc{font-size:13px;margin-top:12px}
+  .lightbox-card{padding:14px 14px 18px;border-radius:24px}
+}
+
+/* ---------- 滚动出现 ---------- */
+.js [data-reveal]{opacity:0;transform:translateY(18px);transition:opacity .65s var(--ease),transform .65s var(--ease)}
+.js [data-reveal].is-visible{opacity:1;transform:none}
+.js [data-reveal][data-delay="1"]{transition-delay:.08s}
+.js [data-reveal][data-delay="2"]{transition-delay:.16s}
+.js [data-reveal][data-delay="3"]{transition-delay:.24s}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:1040px){
+  .nav a{padding:8px 11px;font-size:13px}
+  .style-switch button{padding:0 10px}
+  .hero-inner{gap:26px}
+  .hero-visual{height:515px}
+  .hero-mascot{left:0;width:56%}
+  .hero-phone{width:228px;border-radius:36px;border-width:8px}
+  .gallery-grid{gap:14px;padding:4px 2px 16px}
+  .shot{flex:0 0 252px;scroll-snap-align:center}
+  .phone-shot{max-width:228px}
+}
+@media (max-width:860px){
+  .nav,.header-actions .style-switch{display:none}
+  .menu-btn{display:grid}
+  .header-inner{gap:12px}
+  .header-actions{margin-left:auto}
+  .mobile-panel{display:block;position:fixed;inset:0;z-index:120;pointer-events:none;opacity:0;transition:opacity .2s}
+  .mobile-panel.open{pointer-events:auto;opacity:1}
+  .mobile-backdrop{position:absolute;inset:0;background:rgba(18,12,9,.4);backdrop-filter:blur(4px)}
+  .mobile-sheet{position:absolute;left:12px;right:12px;top:80px;border-radius:28px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);padding:18px;transform:translateY(-8px);transition:transform .25s var(--ease)}
+  .mobile-panel.open .mobile-sheet{transform:none}
+  .mobile-links{display:grid;gap:2px}
+  .mobile-links a{padding:12px 14px;border-radius:14px;font-size:15px;font-weight:800;color:var(--ink-soft)}
+  .mobile-links a:hover{background:var(--accent-soft);color:var(--accent-ink)}
+  .mobile-theme{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:14px;border-top:1px solid var(--border)}
+  .mobile-theme b{font-size:12.5px;color:var(--muted);font-weight:800}
+  .mobile-panel .btn{margin-top:12px}
+  .hero-inner{grid-template-columns:1fr;padding:46px 0 64px}
+  .hero-lead{font-size:15.5px}
+  .hero-visual{height:470px;max-width:520px;margin-inline:auto;width:100%}
+  .hero-mascot{width:56%;max-width:300px}
+  .hero-phone{width:196px}
+  .trust-inner{grid-template-columns:1fr 1fr}
+  .trust-item:nth-child(3){border-left:0}
+  .trust-item:nth-child(n+3){border-top:1px solid var(--border)}
+  .trust-item{padding:16px}
+  .span-7,.span-5,.span-4{grid-column:span 6}
+  .mascot-band{flex-wrap:wrap}
+  .mascot-stats{margin-left:0;width:100%}
+  .download-panel{padding:26px 20px;border-radius:30px}
+  .dl-grid{grid-template-columns:1fr}
+  .release-card{grid-template-columns:1fr;gap:20px;padding:24px}
+  .release-ver{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .release-ver .num{margin-top:0;font-size:34px}
+  .release-ver .meta{margin-top:0;width:100%}
+  .footer-grid{grid-template-columns:1fr 1fr}
+  .footer-brand{grid-column:1/-1}
+}
+@media (max-width:600px){
+  .wrap{width:min(var(--container),calc(100% - 28px))}
+  .header-inner{height:64px}
+  .site-header{--header-h:64px}
+  html{scroll-padding-top:76px}
+  .brand img{width:36px;height:36px;border-radius:12px}
+  .brand-text b{font-size:15px}
+  .brand-text small{font-size:9.5px}
+  .hero h1{font-size:clamp(2rem,9.3vw,2.85rem);margin-top:18px}
+  .hero-lead{font-size:15px}
+  .hero-cta .btn{width:100%}
+  .hero-visual{height:400px}
+  .hero-mascot{left:0;top:4%;width:58%;max-width:240px}
+  .hero-phone{width:150px;border-width:6px;border-radius:28px;right:5%}
+  .chip-float{font-size:10.5px;padding:7px 10px}
+  .chip-float.c1{top:8px;right:0;bottom:auto;left:auto}
+  .chip-float.c2{bottom:22px;left:0}
+  .chip-float.c3{top:auto;bottom:120px;right:-2px}
+  .trust{margin-top:-8px}
+  .trust-item{padding:13px;gap:9px}
+  .trust-ic{width:32px;height:32px;border-radius:11px}
+  .trust-item b{font-size:12px}
+  .trust-item small{font-size:11px}
+  section.block{padding:62px 0}
+  .sec-head{margin-bottom:24px}
+  .fcard{padding:21px;border-radius:24px}
+  .span-7,.span-5,.span-4{grid-column:span 12}
+  .mascot-band{padding:20px}
+  .mascot-band img{width:64px;height:64px}
+  .swatch-grid{gap:6px}
+  .swatch span{font-size:9.5px}
+  .shot{flex-basis:232px;padding:14px 12px 18px}
+  .phone-shot{max-width:208px}
+  .gallery-arrow{width:38px;height:38px}
+  .gallery-hint{font-size:11.5px}
+  .download-panel{padding:22px 16px 20px}
+  .dl-card{padding:20px}
+  .dl-title b{font-size:18px}
+  .release-card{padding:20px}
+  .release-notes h3{font-size:18px}
+  .faq-list summary{font-size:14px;padding:16px}
+  .faq-a{padding:0 16px 17px 16px}
+  .footer-grid{grid-template-columns:1fr;gap:22px}
+  .footer-bottom{flex-direction:column;align-items:flex-start}
+  .hero-blob{inset:8% 2% 4% 2%}
+  .bubble.b1{left:52%;top:2%}
+}
+@media (max-width:340px){
+  .hero h1{font-size:1.9rem}
+  .hero h1 .line1{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
+  .js [data-reveal]{opacity:1!important;transform:none!important}
+}
+</style>
+</head>
+<body>
+
+<!-- 图标符号 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M9 7H5a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v1a3 3 0 0 1-3 3M19 7h-4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v1a3 3 0 0 1-3 3"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 9.5 4.25 4.25 0 0 1 17.5 18H7Z"/><path d="M12 11v5m0 0 2-2m-2 2-2-2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21l8.8-8.3a5 5 0 0 0 0-7.1Z"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 1 9-9c0 2.4-1.7 4-4 4h-1.6a1.6 1.6 0 0 0-1.2 2.7c.5.5.8 1.1.8 1.8 0 .3-.1.5-.2.8-.7.4-1.7.7-2.8.7Z"/><circle cx="7.5" cy="11" r=".7" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r=".7" fill="currentColor" stroke="none"/><circle cx="15" cy="8" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 4v4h4M12 8v4l3 2"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.6 2.9 7.7 7 10 4.1-2.3 7-5.4 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 13.5a5 5 0 0 1 7 0M5 10a10 10 0 0 1 4-2.5M19 10a10 10 0 0 0-4-2.5M12 18h.01"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到主要内容</a>
+
+<!-- ============ 顶部导航 ============ -->
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="可颂音乐首页">
+      <img class="theme-img theme-cream" src="assets/app-icon-cream.webp" alt="" width="512" height="512" decoding="async">
+      <img class="theme-img theme-jelly" src="assets/app-icon-jelly.webp" alt="" width="512" height="512" decoding="async">
+      <span class="brand-text"><b>可颂音乐</b><small>Kesong Music</small></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#features">功能</a>
+      <a href="#gallery">界面</a>
+      <a href="#download">下载</a>
+      <a href="#updates">更新</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="header-actions">
+      <div class="style-switch" id="styleSwitch" role="group" aria-label="主题风格">
+        <button type="button" data-set-style="cream" aria-pressed="true">奶油烘焙</button>
+        <button type="button" data-set-style="jelly" aria-pressed="false">琉璃果冻</button>
+      </div>
+      <button type="button" class="icon-btn" id="modeToggle" aria-label="切换浅色或深色模式" title="切换浅色 / 深色">
+        <svg class="icon mode-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+        <svg class="icon mode-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+      </button>
+      <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="打开菜单" aria-expanded="false" aria-controls="mobilePanel">
+        <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- 移动端抽屉 -->
+<div class="mobile-panel" id="mobilePanel" aria-hidden="true">
+  <div class="mobile-backdrop" data-close-menu></div>
+  <div class="mobile-sheet" role="dialog" aria-label="站点菜单">
+    <nav class="mobile-links" aria-label="移动端导航">
+      <a href="#features">功能</a>
+      <a href="#gallery">界面</a>
+      <a href="#download">下载</a>
+      <a href="#updates">更新</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="mobile-theme">
+      <b>主题风格</b>
+      <div class="style-switch" role="group" aria-label="主题风格（移动端）">
+        <button type="button" data-set-style="cream" aria-pressed="true">奶油烘焙</button>
+        <button type="button" data-set-style="jelly" aria-pressed="false">琉璃果冻</button>
+      </div>
+    </div>
+    <a class="btn btn-primary btn-block" href="#download" data-close-menu>下载可颂音乐</a>
+  </div>
+</div>
+
+<main id="main">
+
+  <!-- ============ 首屏 ============ -->
+  <section class="hero" id="top">
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="dot"></span>可颂音乐 · Kesong Music · v1.0.2 正式版</span>
+        <h1><span class="line1">把歌，烤得刚刚好；</span><br><span class="hl">再冒个泡。</span></h1>
+        <p class="hero-lead">一只爱听歌的酥酥，把多平台搜歌、逐字歌词、歌词海报和离线缓存，装进一间暖乎乎的小面包房。没有冷冰冰的推荐，只有刚好对味的那首歌。</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#download">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+            下载可颂音乐
+          </a>
+          <a class="btn btn-ghost" href="#gallery">
+            先看看界面
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </a>
+        </div>
+        <div class="hero-meta" aria-label="版本信息">
+          <span class="meta-pill"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"></use></svg>奶油烘焙 × 琉璃果冻</span>
+        </div>
+      </div>
+      <div class="hero-visual" aria-label="可颂音乐界面与酥酥">
+        <div class="hero-blob" aria-hidden="true"></div>
+        <span class="bubble b1" aria-hidden="true"></span>
+        <span class="bubble b2" aria-hidden="true"></span>
+        <span class="bubble b3" aria-hidden="true"></span>
+        <img class="hero-mascot theme-img theme-cream" src="assets/mascot-cream.webp" alt="酥酥抱着唱片，戴着耳机" width="420" height="420" fetchpriority="high" decoding="async">
+        <img class="hero-mascot theme-img theme-jelly" src="assets/mascot-jelly.webp" alt="琉璃果冻酥酥抱着唱片，戴着耳机" width="420" height="367" fetchpriority="high" decoding="async">
+        <div class="hero-phone">
+          <img class="theme-img theme-cream" src="assets/shot-discover.webp" alt="可颂音乐奶油烘焙主题发现页：晚上好，益达，想听点什么？" width="720" height="1600" fetchpriority="high" decoding="async">
+          <img class="theme-img theme-jelly" src="assets/shot-discover-jelly.webp" alt="可颂音乐琉璃果冻主题发现页：晚上好，益达，想听点什么？" width="720" height="1600" fetchpriority="high" decoding="async">
+        </div>
+        <span class="chip-float c1"><svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>双主题 · 四套明暗</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 信任条 -->
+  <div class="trust">
+    <div class="wrap">
+      <div class="trust-inner" data-reveal>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg></span>
+          <span><b>不打扰你听歌</b><small>没有弹窗、开屏广告和多余推送</small></span>
+        </div>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+          <span><b>本地优先</b><small>歌单、喜欢和设置只留在本机</small></span>
+        </div>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg></span>
+          <span><b>免费，不刷推荐流</b><small>没有无限下滑的信息流，找到就听</small></span>
+        </div>
+        <div class="trust-item">
+          <span class="trust-ic"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></span>
+          <span><b>Android &amp; iOS 双端</b><small>同一套体验，安装包直接下载</small></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 功能 ============ -->
+  <section class="block" id="features">
+    <div class="wrap">
+      <div class="sec-head" data-reveal>
+        <span class="sec-tag">功能</span>
+        <h2>一间会唱歌的小面包房</h2>
+        <p>不堆砌用不上的功能，只把听歌这件事做舒服：找得到、看得清、存得下，换主题的时候心情也跟着换。</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="fcard cream-tint span-7" data-reveal>
+          <span class="fic"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+          <h3>多平台搜歌，想听的一次找齐</h3>
+          <p>在同一个搜索框里检索酷狗、QQ、酷我，减少在几个 App 之间来回跳。找到歌，点下播放，就这么简单。</p>
+          <div class="fvis">
+            <div class="mock-search">
+              <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+              <span>世界之旅</span>
+              <span>搜歌名、歌手、专辑</span>
+            </div>
+            <div class="mock-pills" aria-hidden="true">
+              <span class="mock-pill on">全部</span>
+              <span class="mock-pill">酷狗</span>
+              <span class="mock-pill">QQ</span>
+              <span class="mock-pill">酷我</span>
+              <span class="mock-pill">每日推荐</span>
+              <span class="mock-pill">私人 FM</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="fcard span-5" data-reveal data-delay="1">
+          <span class="fic"><svg class="icon" aria-hidden="true"><use href="#i-quote"></use></svg></span>
+          <h3>歌词不只是看，还能动手翻</h3>
+          <p>播放页封面下直接露出两行歌词；歌词页整宽居中，上下拖动只预览，点「跳到 m:ss」才真正跳转，没滑动时轻点返回封面。</p>
+          <div class="fvis lyric-mock" aria-hidden="true">
+            <div class="cur">你会等待还是离开</div>
+            <div class="next">刮风这天我试过握着你手</div>
+          </div>
+        </article>
+
+        <article class="fcard sage-tint span-4" data-reveal>
+          <span class="fic"><svg class="icon" aria-hidden="true"><use href="#i-wifi-off"></use></svg></span>
+          <h3>离线缓存，没网也能听</h3>
+          <p>把喜欢的歌提前缓存到本地，通勤、地铁、飞机上都能接着播放，缓存空间还能随时清理。</p>
+          <div class="fvis cache-mock" aria-hidden="true">
+            <span class="cache-ring"><svg class="icon"><use href="#i-check"></use></svg></span>
+            <span><b>已缓存 · 离线可听</b><small>本地音频，不占云端空间</small></span>
+          </div>
+        </article>
+
+        <article class="fcard peach-tint span-4" data-reveal data-delay="1">
+          <span class="fic"><svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg></span>
+          <h3>两套主题，四种心情</h3>
+          <p>奶油烘焙与琉璃果冻，各有浅色和深色。点一下下面的色板，整站立刻跟着换肤——App 里也是同一套。</p>
+          <div class="swatch-grid fvis" role="group" aria-label="切换官网主题">
+            <button type="button" class="swatch" data-theme-preset="cream-light" aria-pressed="true" aria-label="奶油烘焙 浅色">
+              <span class="sw"><i style="background:#FAF6F2"></i><i style="background:#E5896F"></i><i style="background:#3B2F28"></i></span>
+              <span>奶油浅色</span>
+            </button>
+            <button type="button" class="swatch" data-theme-preset="cream-dark" aria-pressed="false" aria-label="奶油烘焙 深色">
+              <span class="sw"><i style="background:#2A211C"></i><i style="background:#EF9C82"></i><i style="background:#F3E9E3"></i></span>
+              <span>奶油深色</span>
+            </button>
+            <button type="button" class="swatch" data-theme-preset="jelly-light" aria-pressed="false" aria-label="琉璃果冻 浅色">
+              <span class="sw"><i style="background:#F4FBF8"></i><i style="background:#087868"></i><i style="background:#16302B"></i></span>
+              <span>琉璃浅色</span>
+            </button>
+            <button type="button" class="swatch" data-theme-preset="jelly-dark" aria-pressed="false" aria-label="琉璃果冻 深色">
+              <span class="sw"><i style="background:#0D2226"></i><i style="background:#5BDCC4"></i><i style="background:#EDF9F5"></i></span>
+              <span>琉璃深色</span>
+            </button>
+          </div>
+        </article>
+
+        <article class="fcard span-4" data-reveal data-delay="2">
+          <span class="fic"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></span>
+          <h3>更新不打扰，新版轻轻提醒</h3>
+          <p>启动和回到前台时静默检查更新，发现新版只在「我的」tab、更新条和关于行提示，不弹窗打断你听歌。</p>
+          <div class="fvis update-mock" aria-hidden="true">
+            <span class="ub-ic"><svg class="icon"><use href="#i-cloud"></use></svg></span>
+            <span>可颂音乐 1.0.2 可更新</span>
+            <span class="ub-view">查看</span>
+          </div>
+        </article>
+
+        <article class="fcard mascot-band span-12" data-reveal>
+          <img class="theme-img theme-cream" src="assets/heart-cream.webp" alt="酥酥比心" width="420" height="420" loading="lazy" decoding="async">
+          <img class="theme-img theme-jelly" src="assets/heart-jelly.webp" alt="琉璃果冻酥酥比心" width="420" height="372" loading="lazy" decoding="async">
+          <div>
+            <p class="quote">“先别急，歌单我来翻；你只管点播放。”</p>
+            <p class="quote-sub">酥酥会在发现页、搜索、每日推荐和登录提示里探出头，不贴纸、不高饱和，只是安静陪着。</p>
+          </div>
+          <div class="mascot-stats" aria-label="产品小数据">
+            <span>3 个搜索来源</span>
+            <span>2 套主题</span>
+            <span>7 种酥酥姿态</span>
+            <span>1 页设置</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 界面画廊 ============ -->
+  <section class="block soft-band" id="gallery">
+    <div class="wrap">
+      <div class="sec-head" data-reveal>
+        <span class="sec-tag">界面</span>
+        <h2>长什么样，一眼就能看到</h2>
+        <p>这些都是当前版本的真实界面：发现页的问候头、播放页的两行歌词、歌词页的居中排版，以及重新收敛过的设置页。点任意一张可以放大看细节。</p>
+      </div>
+
+      <div class="gallery-grid" role="list">
+        <figure class="shot" role="listitem" data-reveal>
+          <button type="button" class="shot-open" data-lightbox="0" aria-label="放大查看：发现页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-discover.webp" alt="奶油烘焙主题发现页：晚上好、想听点什么的问候式品牌头，下面有每日推荐、私人 FM 和接着听" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-discover-jelly.webp" alt="琉璃果冻主题发现页：晚上好、想听点什么的问候式品牌头，下面有每日推荐、私人 FM 和接着听" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <figcaption class="shot-copy"><b><span>01</span>发现</b><p>问候式品牌头，两套主题统一；右上角不再堆设置入口。</p></figcaption>
+        </figure>
+        <figure class="shot" role="listitem" data-reveal data-delay="1">
+          <button type="button" class="shot-open" data-lightbox="1" aria-label="放大查看：播放页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-player.webp" alt="奶油烘焙主题播放页：左上角左向返回箭头，封面下方显示两行歌词预览" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-player-jelly.webp" alt="琉璃果冻主题播放页：左上角左向返回箭头，封面下方显示两行歌词预览" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <figcaption class="shot-copy"><b><span>02</span>播放</b><p>封面下两行歌词，当前句与下一句一眼看到；左上角左向返回。</p></figcaption>
+        </figure>
+        <figure class="shot" role="listitem" data-reveal data-delay="2">
+          <button type="button" class="shot-open" data-lightbox="2" aria-label="放大查看：歌词页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-lyrics.webp" alt="奶油烘焙主题歌词页：歌词整宽居中，底部有跳到 1:17 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-lyrics-jelly.webp" alt="琉璃果冻主题歌词页：歌词整宽居中，底部有跳到 1:38 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <figcaption class="shot-copy"><b><span>03</span>歌词</b><p>整宽居中；拖动只预览，点箭头才跳转到对应时间点。</p></figcaption>
+        </figure>
+        <figure class="shot" role="listitem" data-reveal data-delay="3">
+          <button type="button" class="shot-open" data-lightbox="3" aria-label="放大查看：设置页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-settings.webp" alt="奶油烘焙主题设置页：固定毛玻璃页头，外观与播放分组" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-settings-jelly.webp" alt="琉璃果冻主题设置页：固定毛玻璃页头，外观与播放分组" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <figcaption class="shot-copy"><b><span>04</span>设置</b><p>四个分组加固定毛玻璃页头，主题、歌词字号音质一页收好。</p></figcaption>
+        </figure>
+        <figure class="shot" role="listitem" data-reveal data-delay="3">
+          <button type="button" class="shot-open" data-lightbox="4" aria-label="放大查看：关于页"><div class="phone-shot"><img class="theme-img theme-cream" src="assets/shot-about.webp" alt="奶油烘焙主题设置关于页：可颂音乐 / Kesong Music 品牌行与版本信息" width="720" height="1600" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/shot-about-jelly.webp" alt="琉璃果冻主题设置关于页：可颂音乐 / Kesong Music 品牌行与版本信息" width="720" height="1600" loading="lazy" decoding="async"></div></button>
+          <figcaption class="shot-copy"><b><span>05</span>关于</b><p>「可颂音乐 / Kesong Music」品牌行，版本号和关于信息集中在这里。</p></figcaption>
+        </figure>
+      </div>
+      <div class="gallery-controls">
+        <button type="button" class="gallery-arrow prev" id="galleryPrev" aria-label="查看上一张界面"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+        <span class="gallery-hint"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>左右滑动或点箭头查看更多界面</span>
+        <button type="button" class="gallery-arrow" id="galleryNext" aria-label="查看下一张界面"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 下载 ============ -->
+  <section class="block" id="download">
+    <div class="wrap">
+      <div class="download-panel" data-reveal>
+        <div class="dl-head">
+          <div>
+            <span class="sec-tag">下载</span>
+            <h2 style="margin-top:12px">把可颂带回家</h2>
+            <p>选择你的设备下载安装包。Android 正式版支持覆盖安装，歌单、喜欢和设置都会保留在本地。</p>
+          </div>
+          <span class="ver-pill"><i></i>v1.0.2 · Build 7 · 2026-12-19</span>
+        </div>
+
+        <div class="dl-grid">
+          <div class="dl-card" id="dlAndroid">
+            <div class="dl-title">
+              <span class="dl-ic"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></span>
+              <span><b>Android</b><small>APK 安装包 · 按处理器架构选择</small></span>
+              <span class="dl-badge" id="androidBadge">检测到 Android</span>
+            </div>
+            <p class="dl-desc">绝大多数近年手机选 <b>arm64-v8a</b> 即可；较老的 32 位设备选 <b>armeabi-v7a</b>。安装时如提示“未知来源”，允许当前浏览器或文件管理器安装即可。</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-block" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.2/kesong-1.0.2-arm64-v8a.apk" rel="noopener">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                下载 arm64-v8a · 24.5 MB
+              </a>
+              <a class="dl-minor" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.2/kesong-1.0.2-armeabi-v7a.apk" rel="noopener">
+                armeabi-v7a 兼容包 · 22.5 MB
+              </a>
+            </div>
+            <details class="hash-details">
+              <summary>查看 APK 校验信息（SHA-256）</summary>
+              <div class="hash-row">
+                <code>kesong-1.0.2-arm64-v8a.apk · 30e312db4c92fa1721711db110697643d103fec4ed6cad4f8bb66d20dc2131fa</code>
+                <button type="button" class="copy-btn" data-copy="30e312db4c92fa1721711db110697643d103fec4ed6cad4f8bb66d20dc2131fa">复制</button>
+              </div>
+              <div class="hash-row">
+                <code>kesong-1.0.2-armeabi-v7a.apk · 89687a2b71518f27e8661d4cc011d0129a7ecc57bbcfc8820324b3478e4a8ed4</code>
+                <button type="button" class="copy-btn" data-copy="89687a2b71518f27e8661d4cc011d0129a7ecc57bbcfc8820324b3478e4a8ed4">复制</button>
+              </div>
+            </details>
+            <p class="dl-note">需要系统安装权限；覆盖安装同一签名的新版会保留本地数据。</p>
+          </div>
+
+          <div class="dl-card" id="dlIos">
+            <div class="dl-title">
+              <span class="dl-ic"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></span>
+              <span><b>iOS</b><small>unsigned IPA · 需自行签名或侧载</small></span>
+              <span class="dl-badge" id="iosBadge">检测到 iPhone / iPad</span>
+            </div>
+            <p class="dl-desc">iOS 版提供 <b>unsigned IPA</b>，需要通过 TrollStore 或你自己的签名工具安装。它不是 App Store 版本，官网不提供企业证书或代签服务。</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-block" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.2/kesong-1.0.2-unsigned.ipa" rel="noopener">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                下载 unsigned IPA · 14.2 MB
+              </a>
+              <a class="dl-minor" href="https://github.com/YDGG123/kesong/releases/tag/v1.0.2" target="_blank" rel="noopener">
+                在 GitHub Release 查看安装包与说明
+              </a>
+            </div>
+            <details class="hash-details ios-steps">
+              <summary>第一次装？看看大致三步</summary>
+              <ol class="ios-step-list">
+                <li>准备好你信任的侧载 / 自签工具（如 TrollStore、AltStore、Sideloadly 等），并确认设备兼容。</li>
+                <li>下载上面的 unsigned IPA，用工具导入设备并完成签名或安装。</li>
+                <li>首次打开如提示“未受信任的开发者”，按系统提示在「设置 → 通用 → VPN 与设备管理」（旧系统为「描述文件与设备管理」）中信任对应证书，再启动 App。</li>
+              </ol>
+              <p class="ios-step-note">具体按钮以你使用的工具和系统版本为准；官网不提供证书或代签服务。</p>
+            </details>
+            <details class="hash-details">
+              <summary>查看 IPA 校验信息（SHA-256）</summary>
+              <div class="hash-row">
+                <code>kesong-1.0.2-unsigned.ipa · ec562a80ff74fb1a39bd87bd4ca8dc44c080e2ece91ddc633e319d41b9d52358</code>
+                <button type="button" class="copy-btn" data-copy="ec562a80ff74fb1a39bd87bd4ca8dc44c080e2ece91ddc633e319d41b9d52358">复制</button>
+              </div>
+            </details>
+            <p class="dl-note">不支持 App Store 直接安装；安装前请确认你了解 TrollStore 或自签工具的使用方式。</p>
+          </div>
+        </div>
+
+        <div class="dl-foot">
+          <span>下载慢或打不开？可以去发布页找镜像：</span>
+          <div class="dl-links">
+            <a href="https://gitee.com/DsgGyida/kesong/releases/tag/v1.0.2" target="_blank" rel="noopener">Gitee Release <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-external"></use></svg></a>
+            <a href="https://github.com/YDGG123/kesong/releases/tag/v1.0.2" target="_blank" rel="noopener">GitHub Release <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-external"></use></svg></a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 更新日志 ============ -->
+  <section class="block soft-band" id="updates">
+    <div class="wrap">
+      <div class="sec-head" data-reveal>
+        <span class="sec-tag">更新</span>
+        <h2>一直在变好，但很少吵你</h2>
+        <p>这里只展示最新版本的更新说明，旧版本统一收进「查看更新历史」。</p>
+      </div>
+
+      <div class="release-card" data-reveal>
+        <div class="release-ver">
+          <span class="tag">最新正式版</span>
+          <span class="num">v1.0.2</span>
+          <span class="meta"><b>Build 7</b><br>2026-12-19 发布</span>
+        </div>
+        <div class="release-notes">
+          <h3>可颂音乐 1.0.2</h3>
+          <ul>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>显示名改为「可颂音乐」，关于页加入 Kesong Music。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>发现页两套主题统一为按小时问候的「想听点什么？」头部。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>设置页重组为外观 / 播放 / 体验 / 关于四组，配固定毛玻璃页头。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>播放页封面下显示两行歌词；歌词页居中，拖动预览后点箭头跳转。</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="history" data-reveal>
+        <details>
+          <summary>
+            <span class="sum-l"><svg class="icon" style="width:17px;height:17px" aria-hidden="true"><use href="#i-history"></use></svg>查看更新历史</span>
+            <svg class="icon caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+          </summary>
+          <div class="history-body">
+            <div class="history-item">
+              <b>v1.0.1 <span>Build 6 · 2026-12-19</span></b>
+              <p>可颂 1.0.1：播放页封面下方新增两行歌词预览，当前句和下一句一眼可见；歌词页整宽居中，长句换行不再偏左；歌词改为拖动预览、点「跳到 m:ss」才跳转，没滑动时轻点返回封面。</p>
+            </div>
+            <div class="history-item">
+              <b>v1.0.0 <span>首个正式版</span></b>
+              <p>可颂 1.0.0 正式发布：多平台搜歌与播放、歌词与歌词海报、离线缓存、双主题与酥酥。第一次见面，请多指教！</p>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FAQ ============ -->
+  <section class="block" id="faq">
+    <div class="wrap">
+      <div class="sec-head center" data-reveal>
+        <span class="sec-tag">常见问题</span>
+        <h2>装之前，你可能想问</h2>
+        <p>如果这里没有答案，欢迎到 GitHub Issues 留言。</p>
+      </div>
+
+      <div class="faq-list" data-reveal>
+        <details open>
+          <summary><span class="faq-q">Q</span>Android 安装时提示“未知来源”怎么办？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+          <div class="faq-a">点击安装提示里的“设置”，允许当前浏览器或文件管理器安装应用，然后返回继续安装。首次安装需要开启；之后覆盖更新一般不会再重复询问。</div>
+        </details>
+        <details>
+          <summary><span class="faq-q">Q</span>两个 Android 安装包应该选哪个？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+          <div class="faq-a">近几年的手机基本都是 64 位，直接下载 <b>arm64-v8a</b>（24.5 MB）。只有较老的 32 位设备或模拟器，才需要 <b>armeabi-v7a</b>（22.5 MB）。不确定就优先试 arm64-v8a。</div>
+        </details>
+        <details>
+          <summary><span class="faq-q">Q</span>iPhone 怎么安装？为什么不是 App Store 版本？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+          <div class="faq-a">可颂音乐没有上架 App Store，官网提供的是 <b>unsigned IPA</b>：需要你自己用 TrollStore 或签名工具安装。官网不提供企业证书，也不代签；请确认了解对应工具后再下载。</div>
+        </details>
+        <details>
+          <summary><span class="faq-q">Q</span>以后换版本，歌单和设置会保留吗？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+          <div class="faq-a">会。Android 正式版使用同一套签名覆盖安装，歌单、喜欢、最近播放、设置和离线缓存记录都会保留在本地。</div>
+        </details>
+        <details>
+          <summary><span class="faq-q">Q</span>怎么换主题？官网和 App 里的主题是同一套吗？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+          <div class="faq-a">官网右上角可以直接切「奶油烘焙 / 琉璃果冻」和浅色 / 深色；App 内进入「设置 → 外观」选择主题风格和明暗模式。两处沿用同一套配色令牌，默认都是奶油烘焙浅色。</div>
+        </details>
+        <details>
+          <summary><span class="faq-q">Q</span>遇到问题去哪里反馈？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
+          <div class="faq-a">可以在 <a href="https://github.com/YDGG123/kesong/issues" target="_blank" rel="noopener">GitHub Issues</a> 反馈，尽量带上机型、系统版本和复现步骤。想尝鲜也可以关注页脚的开发版通道，但开发版可能不稳定，不建议当日常主力。</div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ============ 页脚 ============ -->
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="回到顶部">
+          <img class="theme-img theme-cream" src="assets/app-icon-cream.webp" alt="" width="512" height="512" loading="lazy" decoding="async">
+          <img class="theme-img theme-jelly" src="assets/app-icon-jelly.webp" alt="" width="512" height="512" loading="lazy" decoding="async">
+          <span class="brand-text"><b>可颂音乐</b><small>Kesong Music</small></span>
+        </a>
+        <p>把歌，烤得刚刚好；再冒个泡。可颂音乐是一款本地优先的小众听歌 App，用面包和旋律慢慢烤出来。</p>
+      </div>
+      <div class="footer-col">
+        <h4>页面</h4>
+        <ul>
+          <li><a href="#features">功能</a></li>
+          <li><a href="#gallery">界面</a></li>
+          <li><a href="#download">下载</a></li>
+          <li><a href="#updates">更新日志</a></li>
+          <li><a href="#faq">常见问题</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>发布与反馈</h4>
+        <ul>
+          <li><a href="https://gitee.com/DsgGyida/kesong/releases" target="_blank" rel="noopener">Gitee Releases</a></li>
+          <li><a href="https://github.com/YDGG123/kesong" target="_blank" rel="noopener">GitHub 仓库</a></li>
+          <li><a href="https://github.com/YDGG123/kesong/issues" target="_blank" rel="noopener">问题反馈</a></li>
+          <li><a class="footer-dev" href="https://gitee.com/DsgGyida/kesong-dev" target="_blank" rel="noopener">开发版通道（可能不稳定）</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>其他</h4>
+        <ul>
+          <li><button type="button" id="openPrivacy">隐私说明</button></li>
+          <li><span style="font-size:13px;color:var(--ink-soft)">第三方组件许可见 App「设置 → 关于」</span></li>
+          <li><span style="font-size:13px;color:var(--ink-soft)">当前版本：1.0.2 (7)</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span class="brand-mini"><img class="theme-img theme-cream" src="assets/app-icon-cream.webp" alt="" width="512" height="512" loading="lazy" decoding="async"><img class="theme-img theme-jelly" src="assets/app-icon-jelly.webp" alt="" width="512" height="512" loading="lazy" decoding="async">© 2026 可颂音乐 · Kesong Music</span>
+      <span>本站为纯静态页面，不收集个人信息 · 用面包和旋律慢慢烤出来</span>
+    </div>
+  </div>
+</footer>
+
+<!-- 隐私弹窗 -->
+<dialog id="privacyDialog" aria-labelledby="privacyTitle">
+  <div class="dialog-card">
+    <div class="dialog-head">
+      <span class="dl-ic"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+      <h3 id="privacyTitle">隐私说明</h3>
+      <button type="button" class="dialog-close" data-close-dialog aria-label="关闭隐私说明"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <p>本官网是纯静态页面，不设置账号系统，不使用统计或广告脚本，也不会收集、存储你的个人信息。你选择的主题偏好只保存在浏览器本地（localStorage）。</p>
+    <p>安装包由 Gitee / GitHub Releases 提供，下载行为受对应平台规则约束；应用内数据与权限以 App 内说明为准。</p>
+  </div>
+</dialog>
+
+<!-- 画廊大图弹窗 -->
+<dialog id="lightboxDialog" class="lightbox" aria-labelledby="lightboxTitle">
+  <div class="lightbox-card">
+    <div class="lb-top">
+      <div class="lb-title"><b id="lightboxTitle">发现</b><span id="lightboxCounter">1 / 5</span></div>
+      <button type="button" class="dialog-close" data-close-lightbox aria-label="关闭大图"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <div class="lb-stage">
+      <button type="button" class="lb-nav lb-prev" id="lbPrev" aria-label="上一张"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+      <img id="lightboxImg" src="assets/shot-discover.webp" alt="奶油烘焙主题发现页：晚上好、想听点什么的问候式品牌头" width="720" height="1600" decoding="async">
+      <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="下一张"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+    </div>
+    <p class="lb-desc" id="lightboxDesc"></p>
+  </div>
+</dialog>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "可颂音乐",
+  "alternateName": "Kesong Music",
+  "operatingSystem": "Android, iOS",
+  "applicationCategory": "MusicApplication",
+  "softwareVersion": "1.0.2",
+  "datePublished": "2026-12-19",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+  "downloadUrl": "https://gitee.com/DsgGyida/kesong/releases/tag/v1.0.2"
+}
+</script>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  var STYLE_KEY='ks-site-style', MODE_KEY='ks-site-mode';
+
+  function syncUI(){
+    var style=root.getAttribute('data-style')||'cream';
+    var mode=root.getAttribute('data-mode')||'light';
+    document.querySelectorAll('[data-set-style]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-set-style')===style));
+    });
+    document.querySelectorAll('[data-theme-preset]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-theme-preset')===style+'-'+mode));
+    });
+    var modeToggle=document.getElementById('modeToggle');
+    if(modeToggle){
+      modeToggle.setAttribute('aria-label', mode==='dark' ? '切换到浅色模式' : '切换到深色模式');
+      modeToggle.setAttribute('title', mode==='dark' ? '切换到浅色模式' : '切换到深色模式');
+    }
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta){
+      var bg=getComputedStyle(document.body).backgroundColor || '#FAF6F2';
+      meta.setAttribute('content', bg);
+    }
+  }
+  function setStyle(style, persist){
+    if(style!=='cream' && style!=='jelly') return;
+    root.setAttribute('data-style', style);
+    if(persist!==false){ try{ localStorage.setItem(STYLE_KEY, style); }catch(e){} }
+    syncUI();
+  }
+  function setMode(mode, persist){
+    if(mode!=='light' && mode!=='dark') return;
+    root.setAttribute('data-mode', mode);
+    if(persist!==false){ try{ localStorage.setItem(MODE_KEY, mode); }catch(e){} }
+    syncUI();
+  }
+  function initTheme(){
+    syncUI();
+  }
+  initTheme();
+
+  document.querySelectorAll('[data-set-style]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      setStyle(btn.getAttribute('data-set-style'));
+    });
+  });
+  var modeToggle=document.getElementById('modeToggle');
+  if(modeToggle){
+    modeToggle.addEventListener('click', function(){
+      setMode(root.getAttribute('data-mode')==='dark' ? 'light' : 'dark');
+    });
+  }
+  document.querySelectorAll('[data-theme-preset]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var parts=btn.getAttribute('data-theme-preset').split('-');
+      setStyle(parts[0]);
+      setMode(parts[1]);
+    });
+  });
+
+  // 移动端菜单
+  var menuBtn=document.getElementById('menuBtn');
+  var panel=document.getElementById('mobilePanel');
+  function setMenu(open){
+    if(!panel||!menuBtn) return;
+    panel.classList.toggle('open', open);
+    panel.setAttribute('aria-hidden', String(!open));
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
+  }
+  if(menuBtn&&panel){
+    menuBtn.addEventListener('click', function(){ setMenu(!panel.classList.contains('open')); });
+    panel.querySelectorAll('[data-close-menu]').forEach(function(el){ el.addEventListener('click', function(){ setMenu(false); }); });
+    document.addEventListener('keydown', function(e){ if(e.key==='Escape') setMenu(false); });
+    panel.querySelectorAll('a[href^="#"]').forEach(function(a){ a.addEventListener('click', function(){ setMenu(false); }); });
+  }
+
+  // 复制校验值
+  document.querySelectorAll('[data-copy]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var text=btn.getAttribute('data-copy');
+      var done=function(){ var old=btn.textContent; btn.textContent='已复制'; setTimeout(function(){ btn.textContent=old; }, 1500); };
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text, done); });
+      }else{ fallbackCopy(text, done); }
+    });
+  });
+  function fallbackCopy(text, done){
+    try{
+      var ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+    }catch(e){}
+  }
+
+  // 设备识别：只轻量标记推荐，不自动跳转
+  var ua=navigator.userAgent||'';
+  if(/android/i.test(ua)){
+    var a=document.getElementById('dlAndroid'); if(a) a.classList.add('recommended');
+  }else if(/iPhone|iPad|iPod/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)){
+    var i=document.getElementById('dlIos'); if(i) i.classList.add('recommended');
+  }
+
+  // 隐私弹窗
+  var privacy=document.getElementById('privacyDialog');
+  var openPrivacy=document.getElementById('openPrivacy');
+  if(privacy&&openPrivacy){
+    openPrivacy.addEventListener('click', function(){ if(privacy.showModal) privacy.showModal(); else privacy.setAttribute('open',''); });
+    privacy.querySelectorAll('[data-close-dialog]').forEach(function(b){ b.addEventListener('click', function(){ privacy.close(); }); });
+    privacy.addEventListener('click', function(e){ if(e.target===privacy) privacy.close(); });
+  }
+
+  // 画廊大图
+  var shotBtns=[].slice.call(document.querySelectorAll('.shot-open'));
+  var lightbox=document.getElementById('lightboxDialog');
+  if(shotBtns.length && lightbox){
+    var lbImg=document.getElementById('lightboxImg');
+    var lbTitle=document.getElementById('lightboxTitle');
+    var lbDesc=document.getElementById('lightboxDesc');
+    var lbCount=document.getElementById('lightboxCounter');
+    var lbPrev=document.getElementById('lbPrev');
+    var lbNext=document.getElementById('lbNext');
+    var lbData=shotBtns.map(function(btn){
+      var fig=btn.closest('.shot');
+      var cream=btn.querySelector('.theme-cream')||btn.querySelector('img');
+      var jelly=btn.querySelector('.theme-jelly')||cream;
+      var copy=fig.querySelector('.shot-copy');
+      function pick(img){ return {src:img.getAttribute('src'),alt:img.getAttribute('alt')||''}; }
+      return {
+        cream:pick(cream),
+        jelly:pick(jelly),
+        title:copy.querySelector('b').textContent.replace(/^\s*\d+\s*/,'').trim(),
+        desc:copy.querySelector('p').textContent.trim()
+      };
+    });
+    var lbIndex=0, lbTrigger=null;
+    function showShot(i){
+      lbIndex=(i+lbData.length)%lbData.length;
+      var d=lbData[lbIndex];
+      var themed=(document.documentElement.getAttribute('data-style')==='jelly')?d.jelly:d.cream;
+      lbImg.setAttribute('src',themed.src);
+      lbImg.setAttribute('alt',themed.alt);
+      lbTitle.textContent=d.title;
+      lbDesc.textContent=d.desc;
+      lbCount.textContent=(lbIndex+1)+' / '+lbData.length;
+    }
+    function openLightbox(i, trigger){
+      lbTrigger=trigger;
+      showShot(i);
+      if(lightbox.showModal) lightbox.showModal(); else lightbox.setAttribute('open','');
+    }
+    shotBtns.forEach(function(btn,i){ btn.addEventListener('click', function(){ openLightbox(i, btn); }); });
+    lbPrev.addEventListener('click', function(){ showShot(lbIndex-1); });
+    lbNext.addEventListener('click', function(){ showShot(lbIndex+1); });
+    lightbox.querySelectorAll('[data-close-lightbox]').forEach(function(b){ b.addEventListener('click', function(){ lightbox.close(); }); });
+    lightbox.addEventListener('click', function(e){ if(e.target===lightbox) lightbox.close(); });
+    lightbox.addEventListener('keydown', function(e){
+      if(e.key==='ArrowLeft'){ e.preventDefault(); showShot(lbIndex-1); }
+      if(e.key==='ArrowRight'){ e.preventDefault(); showShot(lbIndex+1); }
+    });
+    lightbox.addEventListener('close', function(){ if(lbTrigger) lbTrigger.focus(); });
+  }
+
+  // 画廊横向滚动：箭头、PC 鼠标拖拽
+  var gallery=document.querySelector('.gallery-grid');
+  var gPrev=document.getElementById('galleryPrev');
+  var gNext=document.getElementById('galleryNext');
+  if(gallery && gPrev && gNext){
+    var motionReduce=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function galleryStep(){
+      var first=gallery.querySelector('.shot');
+      if(!first) return 320;
+      var styles=getComputedStyle(gallery);
+      var gap=parseFloat(styles.columnGap||styles.gap)||20;
+      return first.getBoundingClientRect().width+gap;
+    }
+    function updateGalleryNav(){
+      var max=gallery.scrollWidth-gallery.clientWidth;
+      gPrev.disabled=gallery.scrollLeft<=2;
+      gNext.disabled=gallery.scrollLeft>=max-2;
+    }
+    function scrollGalleryBy(delta){
+      var max=Math.max(0,gallery.scrollWidth-gallery.clientWidth);
+      var target=Math.max(0,Math.min(max,gallery.scrollLeft+delta));
+      if(gallery._galleryAnim){ cancelAnimationFrame(gallery._galleryAnim); gallery._galleryAnim=null; }
+      if(motionReduce || !window.requestAnimationFrame){
+        gallery.scrollLeft=target;
+        updateGalleryNav();
+        return;
+      }
+      gallery.classList.add('scroll-anim');
+      var start=gallery.scrollLeft, change=target-start, t0=null;
+      function tick(ts){
+        if(t0===null) t0=ts;
+        var p=Math.min(1,(ts-t0)/360);
+        var eased=1-Math.pow(1-p,3);
+        gallery.scrollLeft=start+change*eased;
+        if(p<1){ gallery._galleryAnim=requestAnimationFrame(tick); }
+        else {
+          gallery._galleryAnim=null;
+          gallery.scrollLeft=target;
+          gallery.classList.remove('scroll-anim');
+          updateGalleryNav();
+        }
+      }
+      gallery._galleryAnim=requestAnimationFrame(tick);
+    }
+    gPrev.addEventListener('click', function(){ scrollGalleryBy(-galleryStep()); });
+    gNext.addEventListener('click', function(){ scrollGalleryBy(galleryStep()); });
+    gallery.addEventListener('scroll', function(){
+      window.requestAnimationFrame(updateGalleryNav);
+    }, {passive:true});
+    window.addEventListener('resize', updateGalleryNav);
+    updateGalleryNav();
+    var gDown=false, gMoved=false, gStartX=0, gStartLeft=0;
+    gallery.addEventListener('pointerdown', function(e){
+      if(e.pointerType==='touch' || e.button!==0) return;
+      if(gallery._galleryAnim){ cancelAnimationFrame(gallery._galleryAnim); gallery._galleryAnim=null; gallery.classList.remove('scroll-anim'); }
+      gDown=true; gMoved=false; gStartX=e.clientX; gStartLeft=gallery.scrollLeft;
+    });
+    window.addEventListener('pointermove', function(e){
+      if(!gDown) return;
+      var dx=e.clientX-gStartX;
+      if(Math.abs(dx)>6){
+        gMoved=true;
+        gallery.classList.add('dragging');
+        gallery.scrollLeft=gStartLeft-dx;
+      }
+    });
+    function endGalleryDrag(){
+      if(!gDown) return;
+      gDown=false;
+      gallery.classList.remove('dragging');
+      if(gMoved){
+        gallery.dataset.dragged='1';
+        setTimeout(function(){ delete gallery.dataset.dragged; }, 80);
+      }
+    }
+    window.addEventListener('pointerup', endGalleryDrag);
+    window.addEventListener('pointercancel', endGalleryDrag);
+    gallery.addEventListener('click', function(e){
+      if(gallery.dataset.dragged==='1'){ e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    gallery.addEventListener('dragstart', function(e){ e.preventDefault(); });
+  }
+
+  // 滚动出现
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var revealItems=document.querySelectorAll('[data-reveal]');
+  if(!('IntersectionObserver' in window) || reduce){
+    revealItems.forEach(function(el){ el.classList.add('is-visible'); });
+  }else{
+    var io=new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){ en.target.classList.add('is-visible'); io.unobserve(en.target); }
+      });
+    }, { threshold:.12, rootMargin:'0px 0px -40px 0px' });
+    revealItems.forEach(function(el){ io.observe(el); });
+  }
+})();
+</script>
+</body>
+</html>
