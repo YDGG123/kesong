@@ -3,13 +3,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_buttons.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_state_view.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_state_view.dart';
 import '../account/widgets/account_track_tile.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
@@ -23,7 +23,7 @@ class RecentsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final library = ref.watch(libraryControllerProvider);
     final hasPlayer = ref.watch(
@@ -62,19 +62,19 @@ class RecentsPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           bottom: false,
           child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   12,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
                 ),
-                child: MoePageHeader(
+                child: KesongPageHeader(
                   title: '最近播放',
                   subtitle: recents.isEmpty
                       ? '听过的歌会自动排在这里'
@@ -89,9 +89,9 @@ class RecentsPage extends ConsumerWidget {
               ),
               Expanded(
                 child: recents.isEmpty
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.history_rounded,
-                        mascot: MoeMascotPose.sleep,
+                        mascot: KesongMascotPose.sleep,
                         title: '还没有播放记录',
                         message: '随便点一首歌开始听，听过的歌会按时间倒序放在这里，方便接着听。',
                         actionLabel: '去搜索好听的歌',
@@ -101,19 +101,19 @@ class RecentsPage extends ConsumerWidget {
                     : ListView(
                         padding: EdgeInsets.fromLTRB(
                           12,
-                          MoeSpace.md,
+                          KesongSpace.md,
                           12,
                           hasPlayer ? 214 : 120,
                         ),
                         children: <Widget>[
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: MoeSpace.xs,
+                              horizontal: KesongSpace.xs,
                             ),
                             child: Row(
                               children: <Widget>[
                                 Expanded(
-                                  child: MoeGhostButton(
+                                  child: KesongGhostButton(
                                     label: '随机播放',
                                     icon: Icons.shuffle_rounded,
                                     expand: true,
@@ -137,9 +137,9 @@ class RecentsPage extends ConsumerWidget {
                                     },
                                   ),
                                 ),
-                                const SizedBox(width: MoeSpace.sm),
+                                const SizedBox(width: KesongSpace.sm),
                                 Expanded(
-                                  child: MoePrimaryButton(
+                                  child: KesongPrimaryButton(
                                     label: '继续播放',
                                     icon: Icons.play_arrow_rounded,
                                     onTap: () => play(0),
@@ -148,8 +148,8 @@ class RecentsPage extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(height: MoeSpace.sm),
-                          MoeCard(
+                          const SizedBox(height: KesongSpace.sm),
+                          KesongCard(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Column(
                               children: <Widget>[
@@ -163,7 +163,7 @@ class RecentsPage extends ConsumerWidget {
                                       child: Semantics(
                                         button: true,
                                         label: '把${recents[i].title}加入歌单',
-                                        child: MoePressable(
+                                        child: KesongPressable(
                                           haptic: false,
                                           scale: 0.9,
                                           onTap: () => showAddToPlaylistSheet(
@@ -186,10 +186,10 @@ class RecentsPage extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(height: MoeSpace.sm),
+                          const SizedBox(height: KesongSpace.sm),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: MoeSpace.xs,
+                              horizontal: KesongSpace.xs,
                             ),
                             child: Text(
                               '只留最近 $kRecentLimit 首，旧记录会自动让位。',

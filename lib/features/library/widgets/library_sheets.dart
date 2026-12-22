@@ -2,13 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../core/widgets/moe_pressable.dart';
-import '../../../core/widgets/moe_playlist_cover.dart';
-import '../../../core/widgets/moe_mascot.dart';
-import '../../../core/widgets/moe_state_view.dart';
-import '../../account/account_controller.dart';
+import '../../../core/widgets/kesong_pressable.dart';
+import '../../../core/widgets/kesong_playlist_cover.dart';
+import '../../../core/widgets/kesong_mascot.dart';
+import '../../../core/widgets/kesong_state_view.dart';
+import '../../account/active_account.dart';
 import '../../account/cloud_library_controller.dart';
-import '../../account/login_sheet.dart';
 import '../../account/models/account_models.dart';
 import '../../player/models/track.dart';
 
@@ -23,12 +22,12 @@ Future<String?> showPlaylistNameDialog(
   return showDialog<String>(
     context: context,
     builder: (dialogContext) {
-      final colors = MoeColors.of(dialogContext);
+      final colors = KesongColors.of(dialogContext);
       return AlertDialog(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MoeRadius.xl),
+          borderRadius: BorderRadius.circular(KesongRadius.xl),
         ),
         title: Text(title),
         content: TextField(
@@ -42,7 +41,7 @@ Future<String?> showPlaylistNameDialog(
             filled: true,
             fillColor: colors.surfaceSoft,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(MoeRadius.md),
+              borderRadius: BorderRadius.circular(KesongRadius.md),
               borderSide: BorderSide.none,
             ),
           ),
@@ -162,14 +161,14 @@ class _AddToCloudPlaylistSheetState
     final host = widget.hostContext;
     Navigator.of(context).pop();
     if (!host.mounted) return;
-    await showLoginSheet(host);
+    await showActiveLoginSheet(host);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    final account = ref.watch(accountControllerProvider);
+    final account = ref.watch(activeAccountProvider).state;
     final cloud = ref.watch(cloudLibraryControllerProvider);
     final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
     final own = cloud.ownPlaylists;
@@ -182,7 +181,7 @@ class _AddToCloudPlaylistSheetState
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(MoeRadius.xxl),
+            top: Radius.circular(KesongRadius.xxl),
           ),
         ),
         child: Column(
@@ -194,15 +193,15 @@ class _AddToCloudPlaylistSheetState
               height: 4,
               decoration: BoxDecoration(
                 color: colors.line,
-                borderRadius: BorderRadius.circular(MoeRadius.pill),
+                borderRadius: BorderRadius.circular(KesongRadius.pill),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                MoeGutter.page,
-                MoeSpace.md,
-                MoeSpace.sm,
-                MoeSpace.xs,
+                KesongGutter.page,
+                KesongSpace.md,
+                KesongSpace.sm,
+                KesongSpace.xs,
               ),
               child: Row(
                 children: <Widget>[
@@ -234,15 +233,15 @@ class _AddToCloudPlaylistSheetState
             if (!account.isLoggedIn)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
-                  MoeGutter.page,
-                  MoeSpace.lg,
+                  KesongGutter.page,
+                  KesongSpace.lg,
                 ),
-                child: MoeStateView(
+                child: KesongStateView(
                   compact: true,
                   icon: Icons.cloud_outlined,
-                  mascot: MoeMascotPose.sun,
+                  mascot: KesongMascotPose.sun,
                   title: '登录后同步账号歌单',
                   message: '登录酷狗账号后，收藏和歌单都会保存到云端。',
                   actionLabel: '去登录',
@@ -253,9 +252,9 @@ class _AddToCloudPlaylistSheetState
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    MoeGutter.page,
-                    MoeSpace.xs,
-                    MoeGutter.page,
+                    KesongGutter.page,
+                    KesongSpace.xs,
+                    KesongGutter.page,
                     0,
                   ),
                   child: Row(
@@ -274,10 +273,10 @@ class _AddToCloudPlaylistSheetState
               if (busy)
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: MoeGutter.page,
+                    horizontal: KesongGutter.page,
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(MoeRadius.pill),
+                    borderRadius: BorderRadius.circular(KesongRadius.pill),
                     child: LinearProgressIndicator(
                       minHeight: 2,
                       color: colors.accentInk,
@@ -289,10 +288,10 @@ class _AddToCloudPlaylistSheetState
                 child: ListView(
                   shrinkWrap: true,
                   padding: const EdgeInsets.fromLTRB(
-                    MoeGutter.page,
-                    MoeSpace.xs,
-                    MoeGutter.page,
-                    MoeSpace.md,
+                    KesongGutter.page,
+                    KesongSpace.xs,
+                    KesongGutter.page,
+                    KesongSpace.md,
                   ),
                   children: <Widget>[
                     _PlaylistActionRow(
@@ -310,11 +309,11 @@ class _AddToCloudPlaylistSheetState
                     else if (cloud.listsError != null &&
                         cloud.playlists.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: MoeSpace.xs),
-                        child: MoeStateView(
+                        padding: const EdgeInsets.only(top: KesongSpace.xs),
+                        child: KesongStateView(
                           compact: true,
                           icon: Icons.cloud_off_rounded,
-                          mascot: MoeMascotPose.sad,
+                          mascot: KesongMascotPose.sad,
                           title: '账号歌单没读到',
                           message: cloud.listsError!,
                           actionLabel: '重试',
@@ -324,7 +323,7 @@ class _AddToCloudPlaylistSheetState
                         ),
                       )
                     else ...<Widget>[
-                      const SizedBox(height: MoeSpace.xs),
+                      const SizedBox(height: KesongSpace.xs),
                       if (liked != null)
                         _PlaylistPickRow(
                           playlist: liked,
@@ -376,20 +375,20 @@ class _PlaylistActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       haptic: false,
       child: Container(
-        constraints: const BoxConstraints(minHeight: MoeTouch.comfortable),
+        constraints: const BoxConstraints(minHeight: KesongTouch.comfortable),
         padding: const EdgeInsets.symmetric(
-          horizontal: MoeSpace.sm,
+          horizontal: KesongSpace.sm,
           vertical: 8,
         ),
         decoration: BoxDecoration(
           color: colors.accentSoft.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(MoeRadius.md),
+          borderRadius: BorderRadius.circular(KesongRadius.md),
         ),
         child: Row(
           children: <Widget>[
@@ -446,9 +445,9 @@ class _PlaylistPickRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       haptic: false,
       child: Padding(
@@ -458,7 +457,7 @@ class _PlaylistPickRow extends StatelessWidget {
             SizedBox(
               width: 42,
               height: 42,
-              child: MoePlaylistCover(
+              child: KesongPlaylistCover(
                 name: playlist.name,
                 cover: playlist.cover,
                 isLike: playlist.isLike,

@@ -1,0 +1,4 @@
+{
+  "plugin.ready": "iTunes Preview is ready",
+  "search.failed": "iTunes search failed (HTTP {status})"
+}

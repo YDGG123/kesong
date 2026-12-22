@@ -1,12 +1,6 @@
 import '../models/track.dart';
 import 'source_models.dart';
 
-const List<MusicSource> kSourceOrder = <MusicSource>[
-  MusicSource.kugou,
-  MusicSource.qq,
-  MusicSource.kuwo,
-];
-
 class SourceSearchState {
   const SourceSearchState({
     required this.source,
@@ -14,6 +8,7 @@ class SourceSearchState {
     required this.count,
     required this.total,
     required this.elapsedMs,
+    this.hasMore,
     this.error,
   });
 
@@ -22,6 +17,9 @@ class SourceSearchState {
   final int count;
   final int total;
   final int elapsedMs;
+
+  /// 源显式给出的「还有下一页」；为空时用旧判定（条数/total）。
+  final bool? hasMore;
   final String? error;
 }
 
@@ -47,6 +45,11 @@ class AggregateSearchResult {
   bool hasMore({required int page, required int pageSize}) {
     for (final state in states) {
       if (!state.ok) continue;
+      final explicit = state.hasMore;
+      if (explicit != null) {
+        if (explicit) return true;
+        continue;
+      }
       if (state.count >= pageSize) return true;
       if (state.total > page * pageSize) return true;
     }
@@ -63,8 +66,9 @@ Future<AggregateSearchResult> searchAcrossSources(
   int pageSize = 20,
 }) async {
   final started = Stopwatch()..start();
+  // 搜索顺序 = 调用方传入的 clients 顺序（由 SourceRegistry 按启用顺序构造）。
   final sources = only == null
-      ? kSourceOrder.where(clients.containsKey).toList(growable: false)
+      ? clients.keys.toList(growable: false)
       : <MusicSource>[only].where(clients.containsKey).toList(growable: false);
   final outcomes = await Future.wait(
     sources.map(
@@ -131,6 +135,7 @@ Future<_SourceOutcome> _searchOne(
         ok: true,
         count: result.tracks.length,
         total: result.total,
+        hasMore: result.hasMore,
         elapsedMs: watch.elapsedMilliseconds,
       ),
     );

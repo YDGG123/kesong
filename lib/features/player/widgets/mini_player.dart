@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
-import '../../../core/widgets/moe_pressable.dart';
+import '../../../core/widgets/kesong_pressable.dart';
 import '../../library/cache_controller.dart';
 import '../player_controller.dart';
 import 'cover_art.dart';
@@ -35,7 +35,7 @@ class MiniPlayer extends ConsumerWidget {
       ),
     );
     final hasTrack = track != null;
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final clock = ref.watch(playbackClockProvider);
     final controller = ref.read(playerControllerProvider.notifier);
@@ -44,22 +44,22 @@ class MiniPlayer extends ConsumerWidget {
       ignoring: !hasTrack,
       child: AnimatedSlide(
         offset: hasTrack ? Offset.zero : const Offset(0, 0.28),
-        duration: MoeMotion.slow,
-        curve: MoeMotion.emphasized,
+        duration: KesongMotion.slow,
+        curve: KesongMotion.emphasized,
         child: AnimatedOpacity(
           opacity: hasTrack ? 1 : 0,
-          duration: MoeMotion.normal,
+          duration: KesongMotion.normal,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: MoeSpace.md),
+            padding: const EdgeInsets.symmetric(horizontal: KesongSpace.md),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(MoeRadius.lg),
+              borderRadius: BorderRadius.circular(KesongRadius.lg),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                 child: Container(
                   height: 62,
                   decoration: BoxDecoration(
                     color: colors.glassStrong,
-                    borderRadius: BorderRadius.circular(MoeRadius.lg),
+                    borderRadius: BorderRadius.circular(KesongRadius.lg),
                     border: Border.all(color: colors.line),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
@@ -80,9 +80,9 @@ class MiniPlayer extends ConsumerWidget {
                                     button: true,
                                     label:
                                         '正在播放 ${track.title}，${track.artist}，点按打开播放页',
-                                    child: MoePressable(
+                                    child: KesongPressable(
                                       onTap: () {
-                                        MoeHaptics.selection();
+                                        KesongHaptics.selection();
                                         context.push('/player');
                                       },
                                       haptic: false,
@@ -96,7 +96,7 @@ class MiniPlayer extends ConsumerWidget {
                                         ),
                                         child: Row(
                                           children: <Widget>[
-                                            MoeCoverArt(
+                                            KesongCoverArt(
                                               cover: track.cover,
                                               localPath: localCover,
                                               size: 42,
@@ -154,7 +154,7 @@ class MiniPlayer extends ConsumerWidget {
                                       icon: Icons.skip_previous_rounded,
                                       label: '上一首',
                                       onTap: () {
-                                        MoeHaptics.tap();
+                                        KesongHaptics.tap();
                                         controller.previous();
                                       },
                                     ),
@@ -163,16 +163,16 @@ class MiniPlayer extends ConsumerWidget {
                                       label: loading
                                           ? '正在缓冲'
                                           : (playing ? '暂停' : '播放'),
-                                      child: MoePressable(
+                                      child: KesongPressable(
                                         onTap: () {
-                                          MoeHaptics.tap();
+                                          KesongHaptics.tap();
                                           controller.toggle();
                                         },
                                         haptic: false,
                                         scale: 0.9,
                                         child: SizedBox(
-                                          width: MoeTouch.minTarget,
-                                          height: MoeTouch.minTarget,
+                                          width: KesongTouch.minTarget,
+                                          height: KesongTouch.minTarget,
                                           child: Center(
                                             child: loading
                                                 ? SizedBox(
@@ -202,7 +202,7 @@ class MiniPlayer extends ConsumerWidget {
                                       icon: Icons.skip_next_rounded,
                                       label: '下一首',
                                       onTap: () {
-                                        MoeHaptics.tap();
+                                        KesongHaptics.tap();
                                         controller.next();
                                       },
                                     ),
@@ -282,17 +282,17 @@ class _MiniControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Semantics(
       button: true,
       label: label,
-      child: MoePressable(
+      child: KesongPressable(
         onTap: onTap,
         haptic: false,
         scale: 0.88,
         child: SizedBox(
-          width: MoeTouch.minTarget,
-          height: MoeTouch.minTarget,
+          width: KesongTouch.minTarget,
+          height: KesongTouch.minTarget,
           child: Center(child: Icon(icon, size: 26, color: colors.ink)),
         ),
       ),

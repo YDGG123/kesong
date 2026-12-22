@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
 
-const List<String> moeFontFallback = <String>[
+const List<String> kesongFontFallback = <String>[
   'PingFang SC',
   'Hiragino Sans GB',
   'Noto Sans SC',
@@ -12,8 +12,8 @@ const List<String> moeFontFallback = <String>[
 ];
 
 /// 页面转场：轻微上移 + 淡入，比系统默认更轻。
-class MoePageTransitionsBuilder extends PageTransitionsBuilder {
-  const MoePageTransitionsBuilder();
+class KesongPageTransitionsBuilder extends PageTransitionsBuilder {
+  const KesongPageTransitionsBuilder();
 
   @override
   Widget buildTransitions<T>(
@@ -25,8 +25,8 @@ class MoePageTransitionsBuilder extends PageTransitionsBuilder {
   ) {
     final curved = CurvedAnimation(
       parent: animation,
-      curve: MoeMotion.emphasized,
-      reverseCurve: MoeMotion.exit,
+      curve: KesongMotion.emphasized,
+      reverseCurve: KesongMotion.exit,
     );
     return FadeTransition(
       opacity: curved,
@@ -41,7 +41,7 @@ class MoePageTransitionsBuilder extends PageTransitionsBuilder {
   }
 }
 
-TextTheme buildMoeTextTheme(MoeColors colors) {
+TextTheme buildKesongTextTheme(KesongColors colors) {
   TextStyle style({
     required double size,
     required FontWeight weight,
@@ -55,7 +55,7 @@ TextTheme buildMoeTextTheme(MoeColors colors) {
       height: height,
       letterSpacing: letterSpacing,
       color: color ?? colors.ink,
-      fontFamilyFallback: moeFontFallback,
+      fontFamilyFallback: kesongFontFallback,
       leadingDistribution: TextLeadingDistribution.even,
     );
   }
@@ -96,11 +96,11 @@ TextTheme buildMoeTextTheme(MoeColors colors) {
   );
 }
 
-ThemeData buildMoeTheme(
+ThemeData buildKesongTheme(
   Brightness brightness, {
-  MoeThemeStyle style = MoeThemeStyle.cream,
+  KesongThemeStyle style = KesongThemeStyle.cream,
 }) {
-  final colors = MoeColors.forTheme(style, brightness);
+  final colors = KesongColors.forTheme(style, brightness);
 
   final scheme =
       ColorScheme.fromSeed(
@@ -124,7 +124,7 @@ ThemeData buildMoeTheme(
         outlineVariant: colors.lineSoft,
       );
 
-  final textTheme = buildMoeTextTheme(colors);
+  final textTheme = buildKesongTextTheme(colors);
   final isDark = brightness == Brightness.dark;
   final snackBg = isDark ? colors.surfaceSoft : colors.ink;
   final snackFg = isDark ? colors.ink : colors.bg;
@@ -149,12 +149,12 @@ ThemeData buildMoeTheme(
         fontWeight: FontWeight.w500,
       ),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(MoeRadius.md + 2),
+        borderRadius: BorderRadius.circular(KesongRadius.md + 2),
       ),
       insetPadding: const EdgeInsets.fromLTRB(
-        MoeGutter.page,
+        KesongGutter.page,
         0,
-        MoeGutter.page,
+        KesongGutter.page,
         14,
       ),
       elevation: 6,
@@ -162,17 +162,17 @@ ThemeData buildMoeTheme(
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{
         TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.android: MoePageTransitionsBuilder(),
-        TargetPlatform.macOS: MoePageTransitionsBuilder(),
+        TargetPlatform.android: KesongPageTransitionsBuilder(),
+        TargetPlatform.macOS: KesongPageTransitionsBuilder(),
       },
     ),
   );
 }
 
 /// 按主题风格取浅/深主题。
-ThemeData moeThemeFor(MoeThemeStyle style, Brightness brightness) =>
-    buildMoeTheme(brightness, style: style);
+ThemeData kesongThemeFor(KesongThemeStyle style, Brightness brightness) =>
+    buildKesongTheme(brightness, style: style);
 
-/// 默认（奶油烘焙）主题；[buildMoeTheme] 不传 style 时同此。
-ThemeData get moeLightTheme => buildMoeTheme(Brightness.light);
-ThemeData get moeDarkTheme => buildMoeTheme(Brightness.dark);
+/// 默认（奶油烘焙）主题；[buildKesongTheme] 不传 style 时同此。
+ThemeData get kesongLightTheme => buildKesongTheme(Brightness.light);
+ThemeData get kesongDarkTheme => buildKesongTheme(Brightness.dark);

@@ -89,7 +89,6 @@ def _load_history(previous: Path | None, new_version: str) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成可颂 App 内更新清单 update.json")
     parser.add_argument("--version", required=True, help="对外版本号，如 1.0.0")
-    parser.add_argument("--build", required=True, type=int, help="构建号（Android versionCode / iOS build）")
     parser.add_argument("--tag", required=True, help="Git Release 标签，如 v1.0.0")
     parser.add_argument("--notes", required=True, help="本版更新说明（主面板只显示这一条）")
     parser.add_argument("--published-at", default="", help="发布时间（ISO 8601，默认取当前东八区时间）")
@@ -116,8 +115,7 @@ def main() -> int:
     args = parser.parse_args()
     include_mirrors = not args.no_mirrors
 
-    manifest: dict = {"version": args.version.strip(), "build": args.build}
-    manifest["notes"] = args.notes.strip()
+    manifest: dict = {"version": args.version.strip(), "notes": args.notes.strip()}
     manifest["publishedAt"] = (
         args.published_at.strip()
         or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8))).isoformat(timespec="seconds")

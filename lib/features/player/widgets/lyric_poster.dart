@@ -108,7 +108,7 @@ TextStyle _posterText({
     color: color,
     height: height,
     letterSpacing: letterSpacing * scale,
-    fontFamilyFallback: moeFontFallback,
+    fontFamilyFallback: kesongFontFallback,
     leadingDistribution: TextLeadingDistribution.even,
   );
 }
@@ -411,7 +411,7 @@ class _CreamPoster extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: MoeCoverArt(
+                      child: KesongCoverArt(
                         cover: track.cover,
                         localPath: localCoverPath,
                         size: 138 * s,
@@ -501,7 +501,7 @@ class _MidnightPoster extends StatelessWidget {
                               ),
                             ],
                           ),
-                          child: MoeCoverArt(
+                          child: KesongCoverArt(
                             cover: track.cover,
                             localPath: localCoverPath,
                             size: 128 * s,
@@ -655,7 +655,7 @@ class _CoverTintPoster extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: MoeCoverArt(
+                    child: KesongCoverArt(
                       cover: track.cover,
                       localPath: localCoverPath,
                       size: 110 * s,

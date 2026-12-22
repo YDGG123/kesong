@@ -4,17 +4,19 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../account/account_controller.dart';
+import '../account/active_account.dart';
+import '../account/plugin_account_cloud.dart';
+import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import '../account/cloud_library_controller.dart';
 import '../account/data/account_http.dart';
 import 'data/prefs.dart';
 import 'models/disliked_track.dart';
 import 'models/song_match.dart';
 import 'models/track.dart';
-import 'player_controller.dart' show kugouClientProvider;
+import 'player_controller.dart' show sourceClientsProvider;
 
 /// 本地「不喜欢」列表存储键（含未登录时的本地条目与已同步条目的缓存）。
-const String kDislikeStoreKey = 'mo.dislike.v1';
+const String kDislikeStoreKey = 'kesong.dislike.v1';
 
 /// 本地最多保留的「不喜欢」条目数，超出后按时间淘汰最旧的。
 const int kDislikeLimit = 500;
@@ -70,9 +72,11 @@ class DislikeOutcome {
     required this.loggedIn,
     required this.synced,
     required this.matchFailed,
+    this.syncSupported = true,
+    this.accountLabel = '酷狗',
   });
 
-  /// 点的时候是否已登录酷狗账号。
+  /// 点的时候是否已登录当前账号。
   final bool loggedIn;
 
   /// 是否已写入官方账号内容黑名单。
@@ -81,8 +85,15 @@ class DislikeOutcome {
   /// 已登录，但酷狗曲库里没匹配到同款，只能在本地屏蔽。
   final bool matchFailed;
 
+  /// 当前账号来源是否支持官方「不喜欢」同步（目前仅酷狗）。
+  final bool syncSupported;
+
+  /// 当前账号展示名（「酷狗」「QQ 音乐」）。
+  final String accountLabel;
+
   String get message {
-    if (!loggedIn) return '已标为不喜欢，登录酷狗账号后会同步到官方';
+    if (!syncSupported) return '已标为不喜欢，当前账号仅在本机生效';
+    if (!loggedIn) return '已标为不喜欢，登录$accountLabel账号后会同步到官方';
     if (matchFailed) return '已标为不喜欢（酷狗没找到同款，仅在本机生效）';
     return '已标为不喜欢，会少推类似的歌';
   }
@@ -106,8 +117,10 @@ class DislikeController extends Notifier<DislikeState> {
     _loadFuture = _restoreLocal();
     // 只订阅用户 id：token 续期/资料刷新会换 session 对象，盯着整个 session 会。
     final key = ref.watch(
-      accountControllerProvider.select(
-        (value) => value.session.isLoggedIn ? value.session.userid : '',
+      activeAccountProvider.select(
+        (value) => value.state.isLoggedIn
+            ? '${value.sourceId}:${value.state.session.userid}'
+            : '',
       ),
     );
     if (key != _accountKey) {
@@ -117,6 +130,18 @@ class DislikeController extends Notifier<DislikeState> {
       }
     }
     return const DislikeState();
+  }
+
+  bool _syncSupported() => ref.read(dislikeSyncSupportedProvider);
+
+  /// 真正调用官方读写前的能力与登录态检查。
+  bool _canWriteRemote() {
+    final active = ref.read(activeAccountProvider);
+    if (!active.pluginReady || !active.state.isLoggedIn) return false;
+    if (!ref.read(pluginCloudMutationsActiveProvider)) return false;
+    return ref
+        .read(pluginCloudGatewayProvider)
+        .supports(active.sourceId, 'mutations@1', 'getDislikes');
   }
 
   Future<void> _restoreLocal() async {
@@ -181,13 +206,13 @@ class DislikeController extends Notifier<DislikeState> {
   }
 
   Future<Track?> _matchKugouTrack(Track track) async {
-    if (track.source == MusicSource.kugou && track.ref.isNotEmpty) return track;
+    if (track.source.id == 'kugou' && track.ref.isNotEmpty) return track;
     final keyword = '${track.title} ${track.artist}'.trim();
     if (keyword.isEmpty) return null;
+    final client = ref.read(sourceClientsProvider)[MusicSource.kugou];
+    if (client == null) return null;
     try {
-      final result = await ref
-          .read(kugouClientProvider)
-          .search(keyword, pageSize: 15);
+      final result = await client.search(keyword, pageSize: 15);
       final wantTitle = normSongTitle(track.title);
       final wantArtist = normSongArtist(track.artist);
       Track? best;
@@ -214,15 +239,34 @@ class DislikeController extends Notifier<DislikeState> {
     }
   }
 
+  Future<void> _editRemote({
+    required bool add,
+    required List<({String hash, String name, String mixsongid})> items,
+  }) async {
+    final sourceId = ref.read(activeAccountProvider).sourceId;
+    await ref
+        .read(pluginCloudGatewayProvider)
+        .editDislikes(sourceId, add: add, items: items);
+  }
+
+  Future<List<DislikedTrack>> _fetchRemote() async {
+    final sourceId = ref.read(activeAccountProvider).sourceId;
+    return ref.read(pluginCloudGatewayProvider).getDislikes(sourceId);
+  }
+
   /// 标记「不喜欢」：已登录时写官方账号黑名单（失败抛错并保持原状态，不假装成功）。
   Future<DislikeOutcome> dislike(Track track) async {
     await _ensureLoaded();
-    final account = ref.read(accountControllerProvider);
+    final active = ref.read(activeAccountProvider);
+    final account = active.state;
+    final syncSupported = _syncSupported();
     if (state.items.any((item) => item.matches(track))) {
       return DislikeOutcome(
         loggedIn: account.isLoggedIn,
         synced: true,
         matchFailed: false,
+        syncSupported: syncSupported,
+        accountLabel: active.sourceName,
       );
     }
     if (state.busyIds.contains(track.id)) {
@@ -240,31 +284,26 @@ class DislikeController extends Notifier<DislikeState> {
           throw const AccountHttpException('取消喜欢没成功，稍后再试');
         }
       }
-      var hash = track.source == MusicSource.kugou
+      var hash = track.source.id == 'kugou'
           ? track.ref.trim().toLowerCase()
           : '';
       var mixsongid = '';
       var synced = false;
       var matchFailed = false;
-      if (account.isLoggedIn) {
+      if (_canWriteRemote()) {
         final kugou = await _matchKugouTrack(track);
         if (kugou == null) {
           matchFailed = true;
         } else {
-          final repository = ref.read(accountRepositoryProvider);
-          await repository.withAuth(
-            (token, userid) => repository.api.editAccountDislikes(
-              token,
-              userid,
-              add: true,
-              items: <({String hash, String name, String mixsongid})>[
-                (
-                  hash: kugou.ref,
-                  name: '${kugou.artist} - ${kugou.title}'.trim(),
-                  mixsongid: '${kugou.cloudAudioId ?? ''}',
-                ),
-              ],
-            ),
+          await _editRemote(
+            add: true,
+            items: <({String hash, String name, String mixsongid})>[
+              (
+                hash: kugou.ref,
+                name: '${kugou.artist} - ${kugou.title}'.trim(),
+                mixsongid: '${kugou.cloudAudioId ?? ''}',
+              ),
+            ],
           );
           hash = kugou.ref.trim().toLowerCase();
           mixsongid = '${kugou.cloudAudioId ?? ''}';
@@ -292,6 +331,8 @@ class DislikeController extends Notifier<DislikeState> {
         loggedIn: account.isLoggedIn,
         synced: synced,
         matchFailed: matchFailed,
+        syncSupported: syncSupported,
+        accountLabel: active.sourceName,
       );
     } finally {
       if (ref.mounted) _setBusy(track.id, false);
@@ -323,27 +364,21 @@ class DislikeController extends Notifier<DislikeState> {
   }
 
   Future<void> _removeEntries(List<DislikedTrack> targets) async {
-    final account = ref.read(accountControllerProvider);
-    if (account.isLoggedIn) {
+    if (_canWriteRemote()) {
       final remote = targets
           .where((item) => item.synced && item.ref.isNotEmpty)
           .toList();
       if (remote.isNotEmpty) {
-        final repository = ref.read(accountRepositoryProvider);
-        await repository.withAuth(
-          (token, userid) => repository.api.editAccountDislikes(
-            token,
-            userid,
-            add: false,
-            items: <({String hash, String name, String mixsongid})>[
-              for (final item in remote)
-                (
-                  hash: item.ref,
-                  name: item.officialName,
-                  mixsongid: item.mixsongid,
-                ),
-            ],
-          ),
+        await _editRemote(
+          add: false,
+          items: <({String hash, String name, String mixsongid})>[
+            for (final item in remote)
+              (
+                hash: item.ref,
+                name: item.officialName,
+                mixsongid: item.mixsongid,
+              ),
+          ],
         );
       }
     }
@@ -362,27 +397,21 @@ class DislikeController extends Notifier<DislikeState> {
   /// 清空全部「不喜欢」；登录时先删官方黑名单，失败则不清。
   Future<void> clearAll() async {
     await _ensureLoaded();
-    final account = ref.read(accountControllerProvider);
-    if (account.isLoggedIn) {
+    if (_canWriteRemote()) {
       final remote = state.items
           .where((item) => item.synced && item.ref.isNotEmpty)
           .toList();
       if (remote.isNotEmpty) {
-        final repository = ref.read(accountRepositoryProvider);
-        await repository.withAuth(
-          (token, userid) => repository.api.editAccountDislikes(
-            token,
-            userid,
-            add: false,
-            items: <({String hash, String name, String mixsongid})>[
-              for (final item in remote)
-                (
-                  hash: item.ref,
-                  name: item.officialName,
-                  mixsongid: item.mixsongid,
-                ),
-            ],
-          ),
+        await _editRemote(
+          add: false,
+          items: <({String hash, String name, String mixsongid})>[
+            for (final item in remote)
+              (
+                hash: item.ref,
+                name: item.officialName,
+                mixsongid: item.mixsongid,
+              ),
+          ],
         );
       }
     }
@@ -394,17 +423,14 @@ class DislikeController extends Notifier<DislikeState> {
 
   /// 登录后拉取官方账号黑名单，合并本地未同步条目，并把可补传的本地条目传上去。
   Future<void> refreshFromAccount() async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn || state.syncing) return;
+    final account = ref.read(activeAccountProvider).state;
+    if (!account.isLoggedIn || !_canWriteRemote() || state.syncing) return;
     await _ensureLoaded();
     if (!ref.mounted) return;
     state = state.copyWith(syncing: true, syncError: null);
     final seqAtStart = _mutationSeq;
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      final remote = await repository.withAuth(
-        (token, userid) => repository.api.fetchAccountDislikes(token, userid),
-      );
+      final remote = await _fetchRemote();
       if (!ref.mounted) return;
       // 拉取期间用户改过列表：官方响应可能还没包含刚写入的条目，不能拿旧快照覆盖。
       final changedDuringFetch = seqAtStart != _mutationSeq;
@@ -440,24 +466,18 @@ class DislikeController extends Notifier<DislikeState> {
   }
 
   Future<void> _uploadPending(List<DislikedTrack> pending) async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) return;
+    if (!_canWriteRemote()) return;
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      await repository.withAuth(
-        (token, userid) => repository.api.editAccountDislikes(
-          token,
-          userid,
-          add: true,
-          items: <({String hash, String name, String mixsongid})>[
-            for (final item in pending)
-              (
-                hash: item.ref,
-                name: item.officialName,
-                mixsongid: item.mixsongid,
-              ),
-          ],
-        ),
+      await _editRemote(
+        add: true,
+        items: <({String hash, String name, String mixsongid})>[
+          for (final item in pending)
+            (
+              hash: item.ref,
+              name: item.officialName,
+              mixsongid: item.mixsongid,
+            ),
+        ],
       );
       if (!ref.mounted) return;
       final refs = pending.map((item) => item.ref).toSet();

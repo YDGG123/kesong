@@ -3,13 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/app/theme/tokens.dart';
-import 'package:kesong/core/widgets/moe_bottom_nav.dart';
-import 'package:kesong/core/widgets/moe_playlist_cover.dart';
+import 'package:kesong/core/widgets/kesong_bottom_nav.dart';
+import 'package:kesong/core/widgets/kesong_playlist_cover.dart';
 
-Widget _wrap(Widget child, {MoeThemeStyle style = MoeThemeStyle.cream}) {
+Widget _wrap(Widget child, {KesongThemeStyle style = KesongThemeStyle.cream}) {
   return ProviderScope(
     child: MaterialApp(
-      theme: moeThemeFor(style, Brightness.light),
+      theme: kesongThemeFor(style, Brightness.light),
       home: Scaffold(body: Center(child: child)),
     ),
   );
@@ -19,14 +19,14 @@ void main() {
   testWidgets('底部导航选中胶囊撑满整格，不再是细长一条', (tester) async {
     await tester.pumpWidget(
       _wrap(
-        MoeBottomNav(
-          items: const <MoeNavItem>[
-            MoeNavItem(
+        KesongBottomNav(
+          items: const <KesongNavItem>[
+            KesongNavItem(
               label: '发现',
               icon: Icons.explore_outlined,
               activeIcon: Icons.explore_rounded,
             ),
-            MoeNavItem(
+            KesongNavItem(
               label: '我的',
               icon: Icons.favorite_border_rounded,
               activeIcon: Icons.favorite_rounded,
@@ -58,19 +58,19 @@ void main() {
             SizedBox(
               width: 140,
               height: 140,
-              child: MoePlaylistCover(name: '我喜欢的歌单', isLike: true),
+              child: KesongPlaylistCover(name: '我喜欢的歌单', isLike: true),
             ),
             SizedBox(width: 12),
             SizedBox(
               width: 42,
               height: 42,
-              child: MoePlaylistCover(name: '默认收藏', radius: 11),
+              child: KesongPlaylistCover(name: '默认收藏', radius: 11),
             ),
             SizedBox(width: 12),
             SizedBox(
               width: 42,
               height: 42,
-              child: MoePlaylistCover(name: '   ', radius: 11),
+              child: KesongPlaylistCover(name: '   ', radius: 11),
             ),
           ],
         ),

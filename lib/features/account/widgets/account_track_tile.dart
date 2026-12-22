@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../core/widgets/moe_pressable.dart';
+import '../../../core/widgets/kesong_pressable.dart';
 import '../../library/cache_controller.dart';
 import '../../player/models/track.dart';
 import '../../player/widgets/cover_art.dart';
@@ -28,7 +28,7 @@ class AccountTrackTile extends ConsumerWidget {
     final coverPath = ref.watch(
       cacheControllerProvider.select((s) => s.entries[track.id]?.coverPath),
     );
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final subtitle = <String>[
       track.artist,
@@ -37,13 +37,13 @@ class AccountTrackTile extends ConsumerWidget {
     return Semantics(
       button: true,
       label: '${track.title}，${track.artist}',
-      child: MoePressable(
+      child: KesongPressable(
         onTap: onTap,
         haptic: false,
         scale: 0.985,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: MoeSpace.sm,
+            horizontal: KesongSpace.sm,
             vertical: 7,
           ),
           child: Row(
@@ -62,7 +62,7 @@ class AccountTrackTile extends ConsumerWidget {
                     ),
                   ),
                 ),
-              MoeCoverArt(
+              KesongCoverArt(
                 cover: track.cover,
                 localPath: coverPath,
                 size: 46,

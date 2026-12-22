@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../player/data/prefs.dart';
 import '../player/models/song_match.dart';
 import '../player/models/track.dart';
-import '../player/player_controller.dart' show kugouClientProvider;
-import 'account_controller.dart';
+import '../plugins/auth/plugin_account_manager.dart';
+import '../plugins/capabilities/plugin_cloud_adapter.dart';
+import 'active_account.dart';
+import 'plugin_account_cloud.dart';
 import 'data/account_http.dart';
 import 'models/account_models.dart';
 
@@ -177,13 +179,22 @@ class CloudLibraryState {
 
 const Object _unset = Object();
 
-const String _listsCacheKey = 'mo.cloud.lists.v1';
-const String kCloudLikedCacheKey = 'mo.cloud.liked.v1';
-const String _dailyCacheKey = 'mo.fm.daily.v1';
+const String _listsCacheKey = 'kesong.cloud.lists.v1';
+const String kCloudLikedCacheKey = 'kesong.cloud.liked.v1';
+const String _dailyCacheKey = 'kesong.fm.daily.v1';
 
-String _normTitle(String input) => normSongTitle(input);
-
-String _normArtist(String input) => normSongArtist(input);
+/// 每个账号来源各自一份缓存；酷狗沿用旧键兼容已有缓存。
+String cloudListsCacheKeyFor(String sourceId) =>
+    sourceId == kCloudAccountSourceId
+    ? _listsCacheKey
+    : '$_listsCacheKey.$sourceId';
+String cloudLikedCacheKeyFor(String sourceId) =>
+    sourceId == kCloudAccountSourceId
+    ? kCloudLikedCacheKey
+    : '$kCloudLikedCacheKey.$sourceId';
+String _dailyCacheKeyFor(String sourceId) => sourceId == kCloudAccountSourceId
+    ? _dailyCacheKey
+    : '$_dailyCacheKey.$sourceId';
 
 bool _sameSong(Track a, Track b) => sameTrack(a, b);
 
@@ -192,33 +203,69 @@ final cloudLibraryControllerProvider =
       CloudLibraryController.new,
     );
 
+/// 本次冷启动（进程）内已为「来源:用户」拉取过一次歌单封面的标记。
+final _coverRefreshedSourcesProvider = Provider<Set<String>>(
+  (ref) => <String>{},
+);
+
 /// 账号云端歌单、我喜欢与每日推荐：带本地缓存兜底，登录态变化时自动重新加载。
 class CloudLibraryController extends Notifier<CloudLibraryState> {
   late KeyValueStore _store;
   String _loadedFor = '';
   String _dailyLoadedFor = '';
 
+  bool get _usePlugin => ref.read(pluginCloudLibraryActiveProvider);
+
+  bool _usePluginMutations() =>
+      ref.read(pluginCloudLibraryActiveProvider) &&
+      ref.read(pluginCloudMutationsActiveProvider);
+
+  String get _activeSourceId => ref.read(activeAccountProvider).sourceId;
+
+  String get _activeSourceLabel => ref.read(activeAccountProvider).sourceName;
+
+  String _pluginUserIdFor(String sourceId) {
+    return ref.read(pluginAccountManagerProvider).accounts[sourceId]?.userId ??
+        '';
+  }
+
+  String _pluginUserId() => _pluginUserIdFor(_activeSourceId);
+
+  bool _isCurrent(String sourceId, String userid) {
+    if (!ref.mounted) return false;
+    return _activeSourceId == sourceId && _pluginUserIdFor(sourceId) == userid;
+  }
+
   @override
   CloudLibraryState build() {
     _store = ref.read(keyValueStoreProvider);
-    // 只订阅登录用户 id：token 续期或昵称/头像刷新也会产生新会话对象。
-    final key = ref.watch(
-      accountControllerProvider.select(
-        (s) => s.session.isLoggedIn ? s.session.userid : '',
+    // 只订阅「来源 + 登录态 + 用户 id」：token 续期或昵称/头像刷新也会产生新状态。
+    final active = ref.watch(
+      activeAccountProvider.select(
+        (a) => (
+          a.sourceId,
+          a.pluginReady,
+          a.state.isLoggedIn,
+          a.state.session.userid,
+        ),
       ),
     );
+    final pluginMode = ref.watch(pluginCloudLibraryActiveProvider);
+    final sourceId = active.$1;
+    final pluginUser = active.$3 ? active.$4 : '';
+    final key = pluginMode && pluginUser.isNotEmpty
+        ? 'plugin:$sourceId:$pluginUser'
+        : '';
     if (key != _loadedFor) {
       _loadedFor = key;
-      if (key.isNotEmpty) {
-        unawaited(
-          _restoreCacheAndLoad(ref.read(accountControllerProvider).session),
-        );
-      } else {
-        Future<void>.microtask(() {
-          state = const CloudLibraryState();
-          _dailyLoadedFor = '';
-        });
-      }
+      Future<void>.microtask(() async {
+        if (!ref.mounted || _loadedFor != key) return;
+        state = const CloudLibraryState();
+        _dailyLoadedFor = '';
+        if (key.isNotEmpty) {
+          await _restoreCacheAndLoad(sourceId, pluginUser, key);
+        }
+      });
     }
     return const CloudLibraryState();
   }
@@ -228,19 +275,27 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _restoreCacheAndLoad(AccountSession session) async {
-    await _restoreListsCache(session.userid);
-    if (!ref.mounted) return;
-    await _restoreLikedCache(session.userid);
-    if (!ref.mounted) return;
-    await _restoreDailyCache();
-    if (!ref.mounted) return;
+  Future<void> _restoreCacheAndLoad(
+    String sourceId,
+    String userid,
+    String key,
+  ) async {
+    await _restoreListsCache(sourceId, userid, key);
+    if (!ref.mounted || _loadedFor != key) return;
+    await _restoreLikedCache(sourceId, userid, key);
+    if (!ref.mounted || _loadedFor != key) return;
+    await _restoreDailyCache(sourceId, key);
+    if (!ref.mounted || _loadedFor != key) return;
     unawaited(refreshAll());
   }
 
-  Future<void> _restoreListsCache(String userid) async {
+  Future<void> _restoreListsCache(
+    String sourceId,
+    String userid,
+    String key,
+  ) async {
     try {
-      final raw = await _store.getString(_listsCacheKey);
+      final raw = await _store.getString(cloudListsCacheKeyFor(sourceId));
       if (raw == null || raw.isEmpty) return;
       final parsed = jsonDecode(raw);
       if (parsed is! Map || '${parsed['userid']}' != userid) return;
@@ -250,6 +305,7 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
           .map(CloudPlaylist.fromJson)
           .whereType<CloudPlaylist>()
           .toList();
+      if (!ref.mounted || _loadedFor != key) return;
       if (cached.isNotEmpty && state.playlists.isEmpty) {
         state = state.copyWith(playlists: cached, listsFromCache: true);
       }
@@ -258,15 +314,20 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
-  Future<void> _restoreLikedCache(String userid) async {
+  Future<void> _restoreLikedCache(
+    String sourceId,
+    String userid,
+    String key,
+  ) async {
     try {
-      final raw = await _store.getString(kCloudLikedCacheKey);
+      final raw = await _store.getString(cloudLikedCacheKeyFor(sourceId));
       if (raw == null || raw.isEmpty) return;
       final parsed = jsonDecode(raw);
       if (parsed is! Map || '${parsed['userid']}' != userid) return;
       final rows = parsed['tracks'];
       if (rows is! List) return;
       final cached = rows.map(Track.fromJson).whereType<Track>().toList();
+      if (!ref.mounted || _loadedFor != key) return;
       if (cached.isNotEmpty && state.likedTracks.isEmpty) {
         state = state.copyWith(likedTracks: cached, likedFromCache: true);
       }
@@ -275,9 +336,9 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
-  Future<void> _restoreDailyCache() async {
+  Future<void> _restoreDailyCache(String sourceId, String key) async {
     try {
-      final raw = await _store.getString(_dailyCacheKey);
+      final raw = await _store.getString(_dailyCacheKeyFor(sourceId));
       if (raw == null || raw.isEmpty) return;
       final parsed = jsonDecode(raw);
       if (parsed is! Map || parsed['tracks'] is! List) return;
@@ -285,6 +346,7 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
           .map(Track.fromJson)
           .whereType<Track>()
           .toList();
+      if (!ref.mounted || _loadedFor != key) return;
       if (cached.isNotEmpty && state.dailyTracks.isEmpty) {
         state = state.copyWith(
           dailyTracks: cached,
@@ -296,10 +358,14 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
-  Future<void> _persistLists(String userid, List<CloudPlaylist> rows) async {
+  Future<void> _persistLists(
+    String sourceId,
+    String userid,
+    List<CloudPlaylist> rows,
+  ) async {
     try {
       await _store.setString(
-        _listsCacheKey,
+        cloudListsCacheKeyFor(sourceId),
         jsonEncode(<String, Object?>{
           'userid': userid,
           'at': DateTime.now().millisecondsSinceEpoch,
@@ -311,10 +377,14 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
-  Future<void> _persistLiked(String userid, List<Track> tracks) async {
+  Future<void> _persistLiked(
+    String sourceId,
+    String userid,
+    List<Track> tracks,
+  ) async {
     try {
       await _store.setString(
-        kCloudLikedCacheKey,
+        cloudLikedCacheKeyFor(sourceId),
         jsonEncode(<String, Object?>{
           'userid': userid,
           'at': DateTime.now().millisecondsSinceEpoch,
@@ -327,29 +397,58 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   }
 
   Future<void> loadPlaylists({bool force = false}) async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) return;
+    if (!_usePlugin) return;
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
+    if (userid.isEmpty) return;
     if (state.listsLoading) return;
     if (!force && state.playlists.isNotEmpty && state.listsError == null) {
       return;
     }
     state = state.copyWith(listsLoading: true, listsError: null);
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      final rows = await repository.withAuth(
-        (token, userid) => repository.api.fetchCloudPlaylists(token, userid),
-      );
-      if (!ref.mounted) return;
+      final rows = await ref
+          .read(pluginCloudGatewayProvider)
+          .getPlaylists(sourceId);
+      if (!_isCurrent(sourceId, userid)) return;
+      final previous = <String, CloudPlaylist>{
+        for (final item in state.playlists) item.listid: item,
+      };
+      // 接口没给封面时沿用本地缓存里的封面，避免每次刷新先把封面抹掉。
+      final merged = <CloudPlaylist>[
+        for (final row in rows) _inheritCachedCover(row, previous[row.listid]),
+      ];
+      final coverKey = '$sourceId:$userid';
+      final refreshed = ref.read(_coverRefreshedSourcesProvider);
+      final coldStart = !refreshed.contains(coverKey);
+      final coverTargets = <String>{
+        for (final row in merged)
+          if (row.count > 0 &&
+              (coldStart ||
+                  previous[row.listid] == null ||
+                  previous[row.listid]!.count != row.count ||
+                  (row.cover ?? '').trim().isEmpty))
+            row.listid,
+      };
       state = state.copyWith(
-        playlists: rows,
+        playlists: List<CloudPlaylist>.unmodifiable(merged),
         listsLoading: false,
         listsError: null,
         listsFromCache: false,
       );
-      await _persistLists(account.session.userid, rows);
-      await _resolvePlaylistCovers(account.session.userid, rows);
+      await _persistLists(sourceId, userid, state.playlists);
+      if (!_isCurrent(sourceId, userid)) return;
+      refreshed.add(coverKey);
+      if (coverTargets.isNotEmpty) {
+        await _resolvePlaylistCovers(
+          sourceId,
+          userid,
+          state.playlists,
+          onlyListIds: coverTargets,
+        );
+      }
     } catch (error) {
-      if (!ref.mounted) return;
+      if (!_isCurrent(sourceId, userid)) return;
       state = state.copyWith(
         listsLoading: false,
         listsError: '$error',
@@ -358,21 +457,39 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
+  CloudPlaylist _inheritCachedCover(CloudPlaylist row, CloudPlaylist? cached) {
+    if ((row.cover ?? '').trim().isNotEmpty) return row;
+    final cachedCover = cached?.cover?.trim() ?? '';
+    if (cachedCover.isEmpty) return row;
+    return CloudPlaylist(
+      listid: row.listid,
+      gid: row.gid,
+      name: row.name,
+      count: row.count,
+      cover: cachedCover,
+      isOwn: row.isOwn,
+      isLike: row.isLike,
+    );
+  }
+
   Future<void> _resolvePlaylistCovers(
+    String sourceId,
     String userid,
-    List<CloudPlaylist> rows,
-  ) async {
-    final repository = ref.read(accountRepositoryProvider);
+    List<CloudPlaylist> rows, {
+    Set<String>? onlyListIds,
+  }) async {
     var changed = false;
     for (final list in rows) {
-      if (!ref.mounted) return;
-      if (list.count <= 0) continue;
+      if (!_isCurrent(sourceId, userid)) return;
+      if (list.count <= 0 || list.isLike) continue;
+      if (onlyListIds != null && !onlyListIds.contains(list.listid)) continue;
       try {
-        final tracks = await repository.withAuth(
-          (token, uid) =>
-              repository.api.fetchCloudTracks(token, uid, list, pageSize: 300),
-        );
-        if (!ref.mounted) return;
+        final tracks =
+            (await ref
+                    .read(pluginCloudGatewayProvider)
+                    .getPlaylistTracks(sourceId, list.listid, pageSize: 300))
+                .tracks;
+        if (!_isCurrent(sourceId, userid)) return;
         if (tracks.isEmpty) continue;
         final first = sortCloudPlaylistTracks(
           tracks,
@@ -385,8 +502,8 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         // 单个歌单取不到歌时保留缓存里的封面，不阻塞其他歌单。
       }
     }
-    if (changed && ref.mounted) {
-      await _persistLists(userid, state.playlists);
+    if (changed && _isCurrent(sourceId, userid)) {
+      await _persistLists(sourceId, userid, state.playlists);
     }
   }
 
@@ -420,26 +537,23 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   }
 
   Future<void> loadLiked({bool force = false}) async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) return;
+    if (!_usePlugin) return;
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
+    if (userid.isEmpty) return;
     if (state.likedLoading) return;
     if (!force && state.likedTracks.isNotEmpty && state.likedError == null) {
       return;
     }
     final liked = state.likedPlaylist;
-    if (liked == null) return;
     state = state.copyWith(likedLoading: true, likedError: null);
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      final rows = await repository.withAuth(
-        (token, userid) => repository.api.fetchCloudTracks(
-          token,
-          userid,
-          liked,
-          pageSize: 300,
-        ),
-      );
-      if (!ref.mounted) return;
+      final rows =
+          (await ref
+                  .read(pluginCloudGatewayProvider)
+                  .getLikedSongs(sourceId, pageSize: 300))
+              .tracks;
+      if (!_isCurrent(sourceId, userid)) return;
       final sorted = sortCloudPlaylistTracks(rows, CloudPlaylistSort.recent);
       state = state.copyWith(
         likedTracks: sorted,
@@ -447,15 +561,16 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         likedError: null,
         likedFromCache: false,
       );
-      await _persistLiked(account.session.userid, sorted);
-      if (sorted.isNotEmpty) {
+      await _persistLiked(sourceId, userid, sorted);
+      if (!_isCurrent(sourceId, userid)) return;
+      if (sorted.isNotEmpty && liked != null) {
         final cover = sorted.first.cover?.trim() ?? '';
         if (cover.isNotEmpty && _setPlaylistCover(liked.listid, cover)) {
-          await _persistLists(account.session.userid, state.playlists);
+          await _persistLists(sourceId, userid, state.playlists);
         }
       }
     } catch (error) {
-      if (!ref.mounted) return;
+      if (!_isCurrent(sourceId, userid)) return;
       state = state.copyWith(
         likedLoading: false,
         likedError: '$error',
@@ -465,18 +580,19 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   }
 
   Future<List<Track>> fetchPlaylistTracks(CloudPlaylist list) async {
-    final repository = ref.read(accountRepositoryProvider);
-    final rows = await repository.withAuth(
-      (token, userid) =>
-          repository.api.fetchCloudTracks(token, userid, list, pageSize: 300),
-    );
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
+    final rows =
+        (await ref
+                .read(pluginCloudGatewayProvider)
+                .getPlaylistTracks(sourceId, list.listid, pageSize: 300))
+            .tracks;
     final sorted = sortCloudPlaylistTracks(rows, CloudPlaylistSort.recent);
-    if (ref.mounted && sorted.isNotEmpty) {
+    if (_isCurrent(sourceId, userid) && sorted.isNotEmpty) {
       final cover = sorted.first.cover?.trim() ?? '';
       if (cover.isNotEmpty && _setPlaylistCover(list.listid, cover)) {
-        final account = ref.read(accountControllerProvider);
-        if (account.isLoggedIn) {
-          await _persistLists(account.session.userid, state.playlists);
+        if (userid.isNotEmpty) {
+          await _persistLists(sourceId, userid, state.playlists);
         }
       }
     }
@@ -484,8 +600,10 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   }
 
   Future<void> loadDaily({bool force = false}) async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) return;
+    if (!ref.read(pluginCloudRecommendationsActiveProvider)) return;
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
+    if (userid.isEmpty) return;
     final day = _today();
     if (!force &&
         state.dailyTracks.isNotEmpty &&
@@ -496,11 +614,10 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     if (state.dailyLoading) return;
     state = state.copyWith(dailyLoading: true, dailyError: null);
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      final tracks = await repository.withAuth(
-        (token, userid) => repository.api.fetchDailyRecommend(token, userid),
-      );
-      if (!ref.mounted) return;
+      final tracks = await ref
+          .read(pluginCloudGatewayProvider)
+          .getDailySongs(sourceId);
+      if (!_isCurrent(sourceId, userid)) return;
       if (tracks.isEmpty) {
         throw const FormatException('接口没给歌');
       }
@@ -513,7 +630,7 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
       _dailyLoadedFor = day;
       try {
         await _store.setString(
-          _dailyCacheKey,
+          _dailyCacheKeyFor(sourceId),
           jsonEncode(<String, Object?>{
             'date': day,
             'tracks': tracks.map((item) => item.toJson()).toList(),
@@ -523,7 +640,7 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         // 忽略。
       }
     } catch (error) {
-      if (!ref.mounted) return;
+      if (!_isCurrent(sourceId, userid)) return;
       state = state.copyWith(dailyLoading: false, dailyError: '$error');
     }
   }
@@ -538,45 +655,6 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   }
 
   // MARK: - 账号收藏与歌单写入
-
-  Future<Track?> _matchKugouTrack(Track track) async {
-    if (track.source == MusicSource.kugou && track.ref.isNotEmpty) return track;
-    final keyword = '${track.title} ${track.artist}'.trim();
-    if (keyword.isEmpty) return null;
-    final result = await ref
-        .read(kugouClientProvider)
-        .search(keyword, pageSize: 15);
-    final wantTitle = _normTitle(track.title);
-    final wantArtist = _normArtist(track.artist);
-    Track? best;
-    var bestScore = -1;
-    for (final item in result.tracks) {
-      if (item.ref.isEmpty) continue;
-      final itemTitle = _normTitle(item.title);
-      final titleHit = itemTitle == wantTitle;
-      final artistHit =
-          wantArtist.isNotEmpty &&
-          _normArtist(item.artist).contains(wantArtist);
-      if (!titleHit && !(artistHit && itemTitle.contains(wantTitle))) {
-        continue;
-      }
-      final score = (titleHit ? 2 : 0) + (artistHit ? 1 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        best = item;
-      }
-    }
-    return best;
-  }
-
-  Future<CloudPlaylist?> _ensureLikedPlaylist() async {
-    var liked = state.likedPlaylist;
-    if (liked != null) return liked;
-    await loadPlaylists(force: true);
-    if (!ref.mounted) return null;
-    liked = state.likedPlaylist;
-    return liked;
-  }
 
   void _updatePlaylistCount(
     String listid,
@@ -604,18 +682,8 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     state = state.copyWith(playlists: List<CloudPlaylist>.unmodifiable(next));
   }
 
-  /// 切换当前曲目在账号「我喜欢」里的状态，返回切换后是否为喜欢。
-  Future<bool> toggleLike(Track track) async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) {
-      throw const AccountHttpException('先登录酷狗账号再收藏');
-    }
+  Future<bool> _toggleLikePlugin(Track track) async {
     if (state.likingIds.contains(track.id)) return state.isLikedTrack(track);
-    final liked = await _ensureLikedPlaylist();
-    if (!ref.mounted) return state.isLikedTrack(track);
-    if (liked == null) {
-      throw const AccountHttpException('账号里没找到「我喜欢」歌单');
-    }
     final wasLiked = state.isLikedTrack(track);
     state = state.copyWith(
       likingIds: Set<String>.unmodifiable(<String>{
@@ -623,64 +691,24 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         track.id,
       }),
     );
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      final outcome = await repository.withAuth((token, userid) async {
-        final api = repository.api;
-        if (wasLiked) {
-          final rows = await api.fetchCloudTracks(
-            token,
-            userid,
-            liked,
-            pageSize: 300,
-          );
-          Track? row;
-          for (final item in rows) {
-            if (_sameSong(item, track)) {
-              row = item;
-              break;
-            }
-          }
-          final fileid = row?.cloudFileid;
-          if (fileid == null || fileid.isEmpty) {
-            throw const AccountHttpException('云端没找到这首歌，刷新后再试');
-          }
-          await api.removeSongsFromCloudList(
-            token,
-            userid,
-            liked.listid,
-            <String>[fileid],
-          );
-          return <String, Object?>{'liked': false, 'track': null};
-        }
-        final kugou = await _matchKugouTrack(track);
-        if (kugou == null) {
-          throw const AccountHttpException('酷狗里没找到同款，换一首试试');
-        }
-        await api.addSongsToCloudList(
-          token,
-          userid,
-          liked.listid,
-          <CloudUploadSong>[
-            CloudUploadSong(
-              name: '${kugou.title} - ${kugou.artist}'.trim(),
-              hash: kugou.ref,
-              mixsongid: kugou.cloudAudioId,
-            ),
-          ],
-        );
-        return <String, Object?>{'liked': true, 'track': kugou};
-      });
-      if (!ref.mounted) return outcome['liked'] == true;
-      final nowLiked = outcome['liked'] == true;
+      final gateway = ref.read(pluginCloudGatewayProvider);
+      final outcome = await gateway.likeSong(sourceId, track, !wasLiked);
+      if (!_isCurrent(sourceId, userid)) return !wasLiked;
+      final nowLiked = !wasLiked;
       final nextLiked = List<Track>.of(state.likedTracks);
       if (nowLiked) {
-        final added = outcome['track'] as Track?;
-        if (added != null && !nextLiked.any((item) => _sameSong(item, added))) {
+        final added = outcome.track ?? track;
+        if (!nextLiked.any((item) => _sameSong(item, added))) {
           nextLiked.insert(0, added);
         }
       } else {
         nextLiked.removeWhere((item) => _sameSong(item, track));
+        nextLiked.removeWhere(
+          (item) => item.ref.toLowerCase() == track.ref.toLowerCase(),
+        );
       }
       final nextBusy = Set<String>.of(state.likingIds)..remove(track.id);
       state = state.copyWith(
@@ -688,20 +716,25 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         likingIds: Set<String>.unmodifiable(nextBusy),
         likedError: null,
       );
-      final likedCover = nextLiked.isEmpty
-          ? null
-          : nextLiked.first.cover?.trim();
-      _updatePlaylistCount(
-        liked.listid,
-        nextLiked.length,
-        cover: likedCover,
-        setCover: true,
-      );
-      await _persistLiked(account.session.userid, nextLiked);
-      await _persistLists(account.session.userid, state.playlists);
+      final liked = state.likedPlaylist;
+      if (liked != null) {
+        final likedCover = nextLiked.isEmpty
+            ? null
+            : nextLiked.first.cover?.trim();
+        _updatePlaylistCount(
+          liked.listid,
+          nextLiked.length,
+          cover: likedCover,
+          setCover: true,
+        );
+      }
+      if (userid.isNotEmpty) {
+        await _persistLiked(sourceId, userid, nextLiked);
+        await _persistLists(sourceId, userid, state.playlists);
+      }
       return nowLiked;
     } catch (error) {
-      if (ref.mounted) {
+      if (_isCurrent(sourceId, userid)) {
         final nextBusy = Set<String>.of(state.likingIds)..remove(track.id);
         state = state.copyWith(
           likingIds: Set<String>.unmodifiable(nextBusy),
@@ -712,17 +745,22 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
-  /// 把一首歌加入账号歌单（或喜欢你歌单）；已存在返回 false。
-  Future<bool> addTrackToPlaylist(Track track, CloudPlaylist playlist) async {
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) {
-      throw const AccountHttpException('先登录酷狗账号再加入歌单');
+  /// 切换当前曲目在账号「我喜欢」里的状态，返回切换后是否为喜欢。
+  Future<bool> toggleLike(Track track) async {
+    final label = _activeSourceLabel;
+    if (_pluginUserId().isEmpty) {
+      throw AccountHttpException('先登录$label账号再收藏');
     }
-    if (playlist.isLike) {
-      if (state.isLikedTrack(track)) return false;
-      await toggleLike(track);
-      return true;
+    if (!_usePluginMutations()) {
+      throw AccountHttpException('当前$label插件不支持收藏');
     }
+    return _toggleLikePlugin(track);
+  }
+
+  Future<bool> _addTrackToPlaylistPlugin(
+    Track track,
+    CloudPlaylist playlist,
+  ) async {
     if (state.likingIds.contains(track.id)) return false;
     state = state.copyWith(
       likingIds: Set<String>.unmodifiable(<String>{
@@ -730,47 +768,19 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         track.id,
       }),
     );
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
     try {
-      final repository = ref.read(accountRepositoryProvider);
-      String? addedCover;
-      final added = await repository.withAuth((token, userid) async {
-        final api = repository.api;
-        final kugou = await _matchKugouTrack(track);
-        if (kugou == null) {
-          throw const AccountHttpException('酷狗里没找到同款，换一首试试');
-        }
-        final rows = await api.fetchCloudTracks(
-          token,
-          userid,
-          playlist,
-          pageSize: 300,
-        );
-        if (rows.any(
-          (row) => row.ref.toLowerCase() == kugou.ref.toLowerCase(),
-        )) {
-          return false;
-        }
-        addedCover = kugou.cover;
-        await api.addSongsToCloudList(
-          token,
-          userid,
-          playlist.listid,
-          <CloudUploadSong>[
-            CloudUploadSong(
-              name: '${kugou.title} - ${kugou.artist}'.trim(),
-              hash: kugou.ref,
-              mixsongid: kugou.cloudAudioId,
-            ),
-          ],
-        );
-        return true;
-      });
-      if (!ref.mounted) return added;
+      final outcome = await ref
+          .read(pluginCloudGatewayProvider)
+          .addSongToPlaylist(sourceId, playlist.listid, track);
+      if (!_isCurrent(sourceId, userid)) return outcome.changed ?? true;
+      final added = outcome.changed ?? true;
       final nextBusy = Set<String>.of(state.likingIds)..remove(track.id);
       if (added) {
-        // 新加的歌收藏时间最新，排在歌单最上面，封面也跟着变成它的封面。
-        final newCover = addedCover?.trim().isNotEmpty == true
-            ? addedCover
+        final matched = outcome.track ?? track;
+        final newCover = matched.cover?.trim().isNotEmpty == true
+            ? matched.cover
             : playlist.cover;
         final nextLists = state.playlists
             .map((item) {
@@ -790,13 +800,15 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
           playlists: List<CloudPlaylist>.unmodifiable(nextLists),
           likingIds: Set<String>.unmodifiable(nextBusy),
         );
-        await _persistLists(account.session.userid, nextLists);
+        if (userid.isNotEmpty) {
+          await _persistLists(sourceId, userid, nextLists);
+        }
       } else {
         state = state.copyWith(likingIds: Set<String>.unmodifiable(nextBusy));
       }
       return added;
     } catch (error) {
-      if (ref.mounted) {
+      if (_isCurrent(sourceId, userid)) {
         final nextBusy = Set<String>.of(state.likingIds)..remove(track.id);
         state = state.copyWith(likingIds: Set<String>.unmodifiable(nextBusy));
       }
@@ -804,28 +816,48 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     }
   }
 
+  /// 把一首歌加入账号歌单（或喜欢你歌单）；已存在返回 false。
+  Future<bool> addTrackToPlaylist(Track track, CloudPlaylist playlist) async {
+    final label = _activeSourceLabel;
+    if (_pluginUserId().isEmpty) {
+      throw AccountHttpException('先登录$label账号再加入歌单');
+    }
+    if (!_usePluginMutations()) {
+      throw AccountHttpException('当前$label插件不支持账号写入');
+    }
+    if (playlist.isLike) {
+      if (state.isLikedTrack(track)) return false;
+      await toggleLike(track);
+      return true;
+    }
+    return _addTrackToPlaylistPlugin(track, playlist);
+  }
+
   Future<CloudPlaylist> createPlaylist(String rawName) async {
     final name = rawName.trim();
     if (name.isEmpty) {
       throw const AccountHttpException('歌单名不能为空');
     }
-    final account = ref.read(accountControllerProvider);
-    if (!account.isLoggedIn) {
-      throw const AccountHttpException('先登录酷狗账号再新建歌单');
+    final label = _activeSourceLabel;
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
+    if (userid.isEmpty) {
+      throw AccountHttpException('先登录$label账号再新建歌单');
     }
-    final repository = ref.read(accountRepositoryProvider);
-    final created = await repository.withAuth(
-      (token, userid) =>
-          repository.api.createCloudPlaylist(token, userid, name),
-    );
-    if (!ref.mounted) return created;
+    if (!_usePluginMutations()) {
+      throw AccountHttpException('当前$label插件不支持账号写入');
+    }
+    final created = await ref
+        .read(pluginCloudGatewayProvider)
+        .createPlaylist(sourceId, name);
+    if (!_isCurrent(sourceId, userid)) return created;
     final liked = state.likedPlaylist;
     final others = state.playlists.where(
       (item) => !item.isLike && item.listid != created.listid,
     );
     final next = <CloudPlaylist>[?liked, created, ...others];
     state = state.copyWith(playlists: List<CloudPlaylist>.unmodifiable(next));
-    await _persistLists(account.session.userid, next);
+    await _persistLists(sourceId, userid, next);
     return created;
   }
 

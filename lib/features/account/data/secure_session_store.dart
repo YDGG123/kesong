@@ -1,18 +1,19 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../player/data/prefs.dart';
 import '../models/account_models.dart';
 
-/// 登录 token 的落盘抽象：生产走原生安全存储，测试走内存。
+/// 旧版内置账号时的登录 token 落盘抽象：仅保留给一次性会话迁移读取。
 abstract class SecureSessionStore {
   Future<AccountSession> load();
   Future<void> save(AccountSession session);
   Future<void> clear();
 }
 
-/// iOS 走 Keychain（安卓在 M5 接 Keystore 同通道）；原生通道不可用时临时回落普通偏好存储。
+/// 读取旧版内置账号存下来的会话（iOS Keychain / 安卓原生通道，原生不可用时回落偏好存储）。
 class NativeSecureSessionStore implements SecureSessionStore {
   NativeSecureSessionStore({KeyValueStore? fallbackStore})
     : _channel = const MethodChannel('com.yd.kesong.music/account'),
@@ -21,7 +22,7 @@ class NativeSecureSessionStore implements SecureSessionStore {
   final MethodChannel _channel;
   final KeyValueStore _fallbackStore;
   bool _nativeBroken = false;
-  static const String _fallbackKey = 'moe.account.fallback.v1';
+  static const String _fallbackKey = 'kesong.account.fallback.v1';
 
   @override
   Future<AccountSession> load() async {
@@ -114,62 +115,8 @@ class MemorySecureSessionStore implements SecureSessionStore {
   }
 }
 
-/// 人机验证 / 官方网页登录的原生入口。测试里可替换。
-abstract class AccountNativeBridge {
-  Future<Map<String, String>?> riskVerify(String txAppId);
-  Future<LoginResult?> loginWeb();
-}
-
-class MethodChannelAccountBridge implements AccountNativeBridge {
-  const MethodChannelAccountBridge();
-
-  static const MethodChannel _channel = MethodChannel(
-    'com.yd.kesong.music/account',
+final secureSessionStoreProvider = Provider<SecureSessionStore>((ref) {
+  return NativeSecureSessionStore(
+    fallbackStore: ref.watch(keyValueStoreProvider),
   );
-
-  @override
-  Future<Map<String, String>?> riskVerify(String txAppId) async {
-    try {
-      final map = await _channel.invokeMapMethod<String, Object?>(
-        'riskVerify',
-        <String, Object?>{'txAppId': txAppId},
-      );
-      if (map == null) return null;
-      return <String, String>{
-        'ticket': '${map['ticket'] ?? ''}',
-        'randstr': '${map['randstr'] ?? ''}',
-      };
-    } on PlatformException catch (error) {
-      if (error.code == 'cancelled') return null;
-      throw AccountNativeException(error.message ?? '人机验证失败');
-    } on MissingPluginException {
-      throw const AccountNativeException('当前设备暂不支持人机验证，请用官方网页登录');
-    }
-  }
-
-  @override
-  Future<LoginResult?> loginWeb() async {
-    try {
-      final map = await _channel.invokeMapMethod<String, Object?>('loginWeb');
-      if (map == null) return null;
-      return LoginResult(
-        token: '${map['token'] ?? ''}',
-        userid: '${map['userid'] ?? ''}',
-      );
-    } on PlatformException catch (error) {
-      if (error.code == 'cancelled') return null;
-      throw AccountNativeException(error.message ?? '网页登录失败');
-    } on MissingPluginException {
-      throw const AccountNativeException('当前设备暂不支持网页登录');
-    }
-  }
-}
-
-class AccountNativeException implements Exception {
-  const AccountNativeException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
+});

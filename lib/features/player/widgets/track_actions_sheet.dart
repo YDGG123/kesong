@@ -4,10 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
-import '../../../core/widgets/moe_pressable.dart';
-import '../../account/account_controller.dart';
+import '../../../core/widgets/kesong_pressable.dart';
+import '../../account/active_account.dart';
 import '../../account/cloud_library_controller.dart';
-import '../../account/login_sheet.dart';
 import '../../library/cache_controller.dart';
 import '../../library/widgets/library_sheets.dart';
 import '../dislike_actions.dart';
@@ -28,13 +27,13 @@ class TrackMoreButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Tooltip(
       message: '更多操作',
       child: Semantics(
         button: true,
         label: '${track.title} 更多操作',
-        child: MoePressable(
+        child: KesongPressable(
           haptic: false,
           scale: 0.9,
           onTap: () =>
@@ -59,7 +58,7 @@ Future<void> showTrackActionsSheet(
   Track track, {
   VoidCallback? onRemove,
 }) {
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (sheetContext) => _TrackActionsSheet(
       hostContext: context,
@@ -91,7 +90,7 @@ class _TrackActionsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final cloud = ref.watch(cloudLibraryControllerProvider);
     final cache = ref.watch(cacheControllerProvider);
     final dislike = ref.watch(dislikeControllerProvider);
@@ -122,9 +121,9 @@ class _TrackActionsSheet extends ConsumerWidget {
       Navigator.of(context).pop();
       Future<void>.microtask(() async {
         if (!hostContext.mounted) return;
-        var loggedIn = container.read(accountControllerProvider).isLoggedIn;
+        var loggedIn = container.read(activeAccountProvider).state.isLoggedIn;
         if (!loggedIn) {
-          loggedIn = await showLoginSheet(hostContext);
+          loggedIn = await showActiveLoginSheet(hostContext);
           if (!loggedIn || !hostContext.mounted) return;
         }
         final messenger = ScaffoldMessenger.maybeOf(hostContext);
@@ -210,16 +209,16 @@ class _TrackActionsSheet extends ConsumerWidget {
 
     return Padding(
       key: const Key('track-actions-sheet'),
-      padding: const EdgeInsets.only(bottom: MoeSpace.sm),
+      padding: const EdgeInsets.only(bottom: KesongSpace.sm),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              MoeSpace.xl,
-              MoeSpace.sm,
-              MoeSpace.md,
-              MoeSpace.xs,
+              KesongSpace.xl,
+              KesongSpace.sm,
+              KesongSpace.md,
+              KesongSpace.xs,
             ),
             child: Column(
               children: <Widget>[
@@ -228,19 +227,19 @@ class _TrackActionsSheet extends ConsumerWidget {
                   height: 4.5,
                   decoration: BoxDecoration(
                     color: colors.line,
-                    borderRadius: BorderRadius.circular(MoeRadius.pill),
+                    borderRadius: BorderRadius.circular(KesongRadius.pill),
                   ),
                 ),
-                const SizedBox(height: MoeSpace.md),
+                const SizedBox(height: KesongSpace.md),
                 Row(
                   children: <Widget>[
-                    MoeCoverArt(
+                    KesongCoverArt(
                       cover: track.cover,
                       localPath: entry?.coverPath,
                       size: 46,
                       radius: 13,
                     ),
-                    const SizedBox(width: MoeSpace.sm),
+                    const SizedBox(width: KesongSpace.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,10 +269,10 @@ class _TrackActionsSheet extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              MoeSpace.md,
-              MoeSpace.sm,
-              MoeSpace.md,
-              MoeSpace.xs,
+              KesongSpace.md,
+              KesongSpace.sm,
+              KesongSpace.md,
+              KesongSpace.xs,
             ),
             child: Row(
               children: <Widget>[
@@ -319,12 +318,12 @@ class _TrackActionsSheet extends ConsumerWidget {
           if (onRemove != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                MoeSpace.md,
-                MoeSpace.xs,
-                MoeSpace.md,
-                MoeSpace.xs,
+                KesongSpace.md,
+                KesongSpace.xs,
+                KesongSpace.md,
+                KesongSpace.xs,
               ),
-              child: MoePressable(
+              child: KesongPressable(
                 onTap: removeFromQueue,
                 haptic: false,
                 semanticLabel: '把${track.title}移出待播',
@@ -333,7 +332,7 @@ class _TrackActionsSheet extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: colors.surfaceSoft,
-                    borderRadius: BorderRadius.circular(MoeRadius.md),
+                    borderRadius: BorderRadius.circular(KesongRadius.md),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -357,12 +356,12 @@ class _TrackActionsSheet extends ConsumerWidget {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              MoeSpace.md,
-              MoeSpace.xs,
-              MoeSpace.md,
-              MoeSpace.xs,
+              KesongSpace.md,
+              KesongSpace.xs,
+              KesongSpace.md,
+              KesongSpace.xs,
             ),
-            child: MoePressable(
+            child: KesongPressable(
               onTap: toggleDislike,
               haptic: false,
               semanticLabel: disliked
@@ -373,7 +372,7 @@ class _TrackActionsSheet extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
                   color: disliked ? colors.accentSoft : colors.surfaceSoft,
-                  borderRadius: BorderRadius.circular(MoeRadius.md),
+                  borderRadius: BorderRadius.circular(KesongRadius.md),
                   border: disliked
                       ? Border.all(color: colors.accent.withValues(alpha: 0.38))
                       : null,
@@ -408,7 +407,7 @@ class _TrackActionsSheet extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: MoeSpace.xs),
+          const SizedBox(height: KesongSpace.xs),
         ],
       ),
     );
@@ -436,7 +435,7 @@ class _ActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final enabled = onTap != null;
     final ink = active
         ? colors.accentInk
@@ -447,7 +446,7 @@ class _ActionTile extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
-      child: MoePressable(
+      child: KesongPressable(
         onTap: onTap,
         haptic: false,
         scale: 0.94,
@@ -456,8 +455,8 @@ class _ActionTile extends StatelessWidget {
           child: Column(
             children: <Widget>[
               AnimatedContainer(
-                duration: MoeMotion.normal,
-                curve: MoeMotion.emphasized,
+                duration: KesongMotion.normal,
+                curve: KesongMotion.emphasized,
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(

@@ -1,23 +1,36 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/plugins/manager/plugin_manager.dart';
+import '../features/plugins/models/plugin_record.dart';
+import '../features/plugins/ui/install_confirm_sheet.dart';
 import 'router.dart';
 import 'state/app_settings.dart';
 import 'theme/theme.dart';
 
-class MoeApp extends ConsumerStatefulWidget {
-  const MoeApp({super.key});
+/// 全局 ScaffoldMessenger key：插件 `host.ui.toast` 通过它弹 SnackBar。
+final GlobalKey<ScaffoldMessengerState> kesongScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
+class KesongApp extends ConsumerStatefulWidget {
+  const KesongApp({super.key});
 
   @override
-  ConsumerState<MoeApp> createState() => _MoeAppState();
+  ConsumerState<KesongApp> createState() => _KesongAppState();
 }
 
-class _MoeAppState extends ConsumerState<MoeApp> {
-  late final GoRouter _router = createMoeRouter();
+class _KesongAppState extends ConsumerState<KesongApp> {
+  final ValueNotifier<int> _shellPopupCount = ValueNotifier<int>(0);
+  late final GoRouter _router = createKesongRouter(
+    shellPopupCount: _shellPopupCount,
+  );
+  StreamSubscription<void>? _pluginImportSub;
+  bool _handlingPluginImport = false;
 
   @override
   void initState() {
@@ -32,11 +45,86 @@ class _MoeAppState extends ConsumerState<MoeApp> {
         }),
       );
     }
+    final host = ref.read(pluginHostProvider);
+    _pluginImportSub = host.importNotifications.listen((_) {
+      unawaited(_consumePluginImports());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_consumePluginImports());
+    });
+  }
+
+  /// 处理系统分享 /「用可颂打开」交给应用的 `.mplugin`：走同一个安装确认弹层。
+  Future<void> _consumePluginImports() async {
+    if (_handlingPluginImport || !mounted) return;
+    _handlingPluginImport = true;
+    try {
+      final host = ref.read(pluginHostProvider);
+      final files = await host.takePendingImports();
+      if (files.isEmpty || !mounted) return;
+      await ref.read(pluginManagerProvider.notifier).bootstrap();
+      for (final file in files) {
+        if (!mounted) break;
+        var attempts = 0;
+        while (kesongNavigatorKey.currentContext == null && attempts < 20) {
+          attempts += 1;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          if (!mounted) break;
+        }
+        final navContext = kesongNavigatorKey.currentContext;
+        if (!mounted || navContext == null || !navContext.mounted) break;
+        final record = await showInstallConfirmSheet(
+          navContext,
+          filePath: file.path,
+          fileName: file.name,
+          fileSize: file.size,
+          origin: const PluginOrigin.file(),
+        );
+        if (!mounted) break;
+        if (record != null) {
+          final entry = ref.read(pluginManagerProvider).entry(record.id);
+          final name = entry?.name ?? record.id;
+          final error = entry?.error;
+          kesongScaffoldMessengerKey.currentState
+            ?..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  error == null ? '已导入并启用「$name」' : '已导入「$name」，但启动失败：$error',
+                ),
+              ),
+            );
+          _router.go('/plugins/${record.id}');
+        }
+        try {
+          final imported = File(file.path);
+          final dir = imported.parent;
+          if (dir.path.contains('kesong-plugin')) {
+            // 文件选择器复制的单文件临时目录：整目录删除。
+            await dir.delete(recursive: true);
+          } else if (dir.uri.pathSegments.contains('plugin-import')) {
+            // 原生分享导入队列目录：只删当前文件，目录空了再顺手删掉。
+            if (await imported.exists()) await imported.delete();
+            try {
+              if (await dir.list().isEmpty) await dir.delete();
+            } catch (_) {
+              // 目录里还有排队中的导入文件，保留即可。
+            }
+          }
+        } catch (_) {
+          // 临时目录清理失败不影响主流程。
+        }
+      }
+    } finally {
+      _handlingPluginImport = false;
+    }
   }
 
   @override
   void dispose() {
+    _pluginImportSub?.cancel();
     _router.dispose();
+    _shellPopupCount.dispose();
     super.dispose();
   }
 
@@ -45,10 +133,11 @@ class _MoeAppState extends ConsumerState<MoeApp> {
     final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp.router(
+      scaffoldMessengerKey: kesongScaffoldMessengerKey,
       title: '可颂音乐',
       debugShowCheckedModeBanner: false,
-      theme: moeThemeFor(settings.themeStyle, Brightness.light),
-      darkTheme: moeThemeFor(settings.themeStyle, Brightness.dark),
+      theme: kesongThemeFor(settings.themeStyle, Brightness.light),
+      darkTheme: kesongThemeFor(settings.themeStyle, Brightness.dark),
       themeMode: settings.themeMode,
       routerConfig: _router,
       builder: (context, child) {

@@ -26,7 +26,7 @@ void main() {
         loaded,
         const AppSettings(
           themeMode: ThemeMode.dark,
-          themeStyle: MoeThemeStyle.jelly,
+          themeStyle: KesongThemeStyle.jelly,
           hapticsEnabled: false,
           reduceMotion: true,
           lyricTextSize: LyricTextSize.large,
@@ -43,12 +43,15 @@ void main() {
       });
       final loaded = await AppSettings.load(store);
       expect(loaded.themeMode, ThemeMode.light);
-      expect(loaded.themeStyle, MoeThemeStyle.cream);
+      expect(loaded.themeStyle, KesongThemeStyle.cream);
 
       store.values[kAppSettingsKey] = jsonEncode(<String, Object?>{
         'themeMode': 'light',
       });
-      expect((await AppSettings.load(store)).themeStyle, MoeThemeStyle.cream);
+      expect(
+        (await AppSettings.load(store)).themeStyle,
+        KesongThemeStyle.cream,
+      );
     });
 
     test('没存过或 JSON 损坏时回到默认设置，不抛异常', () async {
@@ -110,7 +113,7 @@ void main() {
 
       final notifier = container.read(appSettingsProvider.notifier);
       notifier.setThemeMode(ThemeMode.dark);
-      notifier.setThemeStyle(MoeThemeStyle.jelly);
+      notifier.setThemeStyle(KesongThemeStyle.jelly);
       notifier.setHapticsEnabled(false);
       notifier.setReduceMotion(true);
       notifier.setLyricTextSize(LyricTextSize.large);
@@ -123,7 +126,7 @@ void main() {
         await AppSettings.load(store),
         const AppSettings(
           themeMode: ThemeMode.dark,
-          themeStyle: MoeThemeStyle.jelly,
+          themeStyle: KesongThemeStyle.jelly,
           hapticsEnabled: false,
           reduceMotion: true,
           lyricTextSize: LyricTextSize.large,
@@ -131,10 +134,13 @@ void main() {
         ),
       );
       // 同一个风格重复设置不重复写盘，切回奶油烘焙会落盘。
-      notifier.setThemeStyle(MoeThemeStyle.jelly);
-      notifier.setThemeStyle(MoeThemeStyle.cream);
+      notifier.setThemeStyle(KesongThemeStyle.jelly);
+      notifier.setThemeStyle(KesongThemeStyle.cream);
       await Future<void>.delayed(Duration.zero);
-      expect((await AppSettings.load(store)).themeStyle, MoeThemeStyle.cream);
+      expect(
+        (await AppSettings.load(store)).themeStyle,
+        KesongThemeStyle.cream,
+      );
     });
 
     test('迟到的本地设置会补挂，但不会覆盖用户刚改过的设置', () {
@@ -148,25 +154,25 @@ void main() {
       notifier.adoptLoaded(
         const AppSettings(
           themeMode: ThemeMode.dark,
-          themeStyle: MoeThemeStyle.jelly,
+          themeStyle: KesongThemeStyle.jelly,
         ),
       );
       expect(
         container.read(appSettingsProvider).themeStyle,
-        MoeThemeStyle.jelly,
+        KesongThemeStyle.jelly,
       );
       expect(container.read(appSettingsProvider).themeMode, ThemeMode.dark);
 
-      notifier.setThemeStyle(MoeThemeStyle.cream);
+      notifier.setThemeStyle(KesongThemeStyle.cream);
       notifier.adoptLoaded(
         const AppSettings(
           themeMode: ThemeMode.dark,
-          themeStyle: MoeThemeStyle.jelly,
+          themeStyle: KesongThemeStyle.jelly,
         ),
       );
       expect(
         container.read(appSettingsProvider).themeStyle,
-        MoeThemeStyle.cream,
+        KesongThemeStyle.cream,
       );
       expect(container.read(appSettingsProvider).themeMode, ThemeMode.dark);
     });

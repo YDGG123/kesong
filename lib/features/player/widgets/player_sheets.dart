@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
-import '../../../core/widgets/moe_pressable.dart';
+import '../../../core/widgets/kesong_pressable.dart';
 import '../models/track.dart';
 import '../player_controller.dart';
 import 'cover_art.dart';
@@ -27,7 +27,7 @@ String formatSpeed(double speed) {
   return '${speed.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '')}x';
 }
 
-Future<T?> showMoeSheet<T>({
+Future<T?> showKesongSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
@@ -38,7 +38,7 @@ Future<T?> showMoeSheet<T>({
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.34),
     builder: (sheetContext) {
-      final colors = MoeColors.of(sheetContext);
+      final colors = KesongColors.of(sheetContext);
       final bottomInset = MediaQuery.paddingOf(sheetContext).bottom;
       return Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
@@ -46,7 +46,7 @@ Future<T?> showMoeSheet<T>({
           decoration: BoxDecoration(
             color: colors.surface,
             borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(MoeRadius.xl),
+              top: Radius.circular(KesongRadius.xl),
             ),
             boxShadow: <BoxShadow>[
               BoxShadow(
@@ -68,13 +68,13 @@ class _SheetHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Container(
       width: 38,
       height: 4.5,
       decoration: BoxDecoration(
         color: colors.line,
-        borderRadius: BorderRadius.circular(MoeRadius.pill),
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
       ),
     );
   }
@@ -90,18 +90,18 @@ class _SheetHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        MoeSpace.xl,
-        MoeSpace.sm,
-        MoeSpace.md,
-        MoeSpace.sm,
+        KesongSpace.xl,
+        KesongSpace.sm,
+        KesongSpace.md,
+        KesongSpace.sm,
       ),
       child: Column(
         children: <Widget>[
           const _SheetHandle(),
-          const SizedBox(height: MoeSpace.md),
+          const SizedBox(height: KesongSpace.md),
           Row(
             children: <Widget>[
               Expanded(
@@ -122,7 +122,7 @@ class _SheetHeader extends StatelessWidget {
                 ),
               ),
               if (trailing != null) ...<Widget>[
-                const SizedBox(width: MoeSpace.xs),
+                const SizedBox(width: KesongSpace.xs),
                 trailing!,
               ],
             ],
@@ -136,7 +136,7 @@ class _SheetHeader extends StatelessWidget {
 // MARK: - 播放队列
 
 Future<void> showQueueSheet(BuildContext context) {
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (sheetContext) => Consumer(
       builder: (context, ref, _) {
@@ -154,7 +154,7 @@ Future<void> showQueueSheet(BuildContext context) {
                 title: '播放队列',
                 subtitle:
                     '共 ${state.queue.length} 首 · ${state.mode.label} · 拖动右侧把手排序',
-                trailing: MoePressable(
+                trailing: KesongPressable(
                   haptic: false,
                   scale: 0.94,
                   semanticLabel: '清空待播',
@@ -175,8 +175,8 @@ Future<void> showQueueSheet(BuildContext context) {
                       : null,
                   child: ExcludeSemantics(
                     child: AnimatedContainer(
-                      duration: MoeMotion.normal,
-                      curve: MoeMotion.emphasized,
+                      duration: KesongMotion.normal,
+                      curve: KesongMotion.emphasized,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
@@ -185,7 +185,7 @@ Future<void> showQueueSheet(BuildContext context) {
                         color: canClear
                             ? colorsOf(context).accentSoft
                             : colorsOf(context).surfaceSoft,
-                        borderRadius: BorderRadius.circular(MoeRadius.pill),
+                        borderRadius: BorderRadius.circular(KesongRadius.pill),
                       ),
                       child: Text(
                         '清空待播',
@@ -206,10 +206,10 @@ Future<void> showQueueSheet(BuildContext context) {
                     : ReorderableListView.builder(
                         buildDefaultDragHandles: false,
                         padding: const EdgeInsets.fromLTRB(
-                          MoeSpace.md,
+                          KesongSpace.md,
                           0,
-                          MoeSpace.md,
-                          MoeSpace.lg,
+                          KesongSpace.md,
+                          KesongSpace.lg,
                         ),
                         itemCount: state.queue.length,
                         onReorderItem: (oldIndex, newIndex) =>
@@ -219,7 +219,9 @@ Future<void> showQueueSheet(BuildContext context) {
                           final current = index == state.index;
                           return Padding(
                             key: ValueKey<String>('queue-${track.id}'),
-                            padding: const EdgeInsets.only(bottom: MoeSpace.xs),
+                            padding: const EdgeInsets.only(
+                              bottom: KesongSpace.xs,
+                            ),
                             child: _QueueTile(
                               track: track,
                               index: index,
@@ -262,7 +264,7 @@ Future<void> showQueueSheet(BuildContext context) {
   );
 }
 
-MoeColors colorsOf(BuildContext context) => MoeColors.of(context);
+KesongColors colorsOf(BuildContext context) => KesongColors.of(context);
 
 class _QueueTile extends StatelessWidget {
   const _QueueTile({
@@ -286,19 +288,19 @@ class _QueueTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    return MoePressable(
+    final colors = KesongColors.of(context);
+    return KesongPressable(
       onTap: onTap,
       onLongPress: onMore,
       haptic: false,
       semanticLabel: '播放 ${track.title}，长按更多操作',
       child: AnimatedContainer(
-        duration: MoeMotion.normal,
-        curve: MoeMotion.emphasized,
+        duration: KesongMotion.normal,
+        curve: KesongMotion.emphasized,
         padding: const EdgeInsets.fromLTRB(8, 7, 2, 7),
         decoration: BoxDecoration(
           color: current ? colors.accentSoft : colors.surfaceSoft,
-          borderRadius: BorderRadius.circular(MoeRadius.md),
+          borderRadius: BorderRadius.circular(KesongRadius.md),
           border: Border.all(
             color: current
                 ? colors.accent.withValues(alpha: 0.3)
@@ -329,7 +331,7 @@ class _QueueTile extends StatelessWidget {
                     ),
             ),
             const SizedBox(width: 4),
-            MoeCoverArt(cover: track.cover, size: 44, radius: 12),
+            KesongCoverArt(cover: track.cover, size: 44, radius: 12),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -362,7 +364,7 @@ class _QueueTile extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   label: '把${track.title}移出队列',
-                  child: MoePressable(
+                  child: KesongPressable(
                     onTap: onRemove,
                     haptic: false,
                     scale: 0.9,
@@ -385,7 +387,7 @@ class _QueueTile extends StatelessWidget {
               child: Semantics(
                 button: true,
                 label: '${track.title} 更多操作',
-                child: MoePressable(
+                child: KesongPressable(
                   onTap: onMore,
                   haptic: false,
                   scale: 0.9,
@@ -428,7 +430,7 @@ class _QueueTile extends StatelessWidget {
 // MARK: - 倍速
 
 Future<void> showSpeedSheet(BuildContext context) {
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (sheetContext) => Consumer(
       builder: (context, ref, _) {
@@ -436,7 +438,7 @@ Future<void> showSpeedSheet(BuildContext context) {
           playerControllerProvider.select((state) => state.speed),
         );
         return Padding(
-          padding: const EdgeInsets.only(bottom: MoeSpace.sm),
+          padding: const EdgeInsets.only(bottom: KesongSpace.sm),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -446,14 +448,14 @@ Future<void> showSpeedSheet(BuildContext context) {
                   label: option == 1.0 ? '1.0x · 原速' : formatSpeed(option),
                   selected: (speed - option).abs() < 0.001,
                   onTap: () {
-                    MoeHaptics.selection();
+                    KesongHaptics.selection();
                     ref
                         .read(playerControllerProvider.notifier)
                         .setSpeed(option);
                     Navigator.of(sheetContext).pop();
                   },
                 ),
-              const SizedBox(height: MoeSpace.xs),
+              const SizedBox(height: KesongSpace.xs),
             ],
           ),
         );
@@ -476,19 +478,19 @@ class _OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(MoeSpace.md, 2, MoeSpace.md, 2),
-      child: MoePressable(
+      padding: const EdgeInsets.fromLTRB(KesongSpace.md, 2, KesongSpace.md, 2),
+      child: KesongPressable(
         onTap: onTap,
         haptic: false,
         semanticLabel: label,
         child: Container(
           height: 50,
-          padding: const EdgeInsets.symmetric(horizontal: MoeSpace.md),
+          padding: const EdgeInsets.symmetric(horizontal: KesongSpace.md),
           decoration: BoxDecoration(
             color: selected ? colors.accentSoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(MoeRadius.md),
+            borderRadius: BorderRadius.circular(KesongRadius.md),
           ),
           child: Row(
             children: <Widget>[
@@ -514,7 +516,7 @@ class _OptionRow extends StatelessWidget {
 // MARK: - 睡眠定时
 
 Future<void> showSleepSheet(BuildContext context) {
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (sheetContext) => Consumer(
       builder: (context, ref, _) {
@@ -533,7 +535,7 @@ Future<void> showSleepSheet(BuildContext context) {
         }
         void close() => Navigator.of(sheetContext).pop();
         return Padding(
-          padding: const EdgeInsets.only(bottom: MoeSpace.sm),
+          padding: const EdgeInsets.only(bottom: KesongSpace.sm),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -564,7 +566,7 @@ Future<void> showSleepSheet(BuildContext context) {
                     close();
                   },
                 ),
-              const SizedBox(height: MoeSpace.xs),
+              const SizedBox(height: KesongSpace.xs),
             ],
           ),
         );
@@ -576,7 +578,7 @@ Future<void> showSleepSheet(BuildContext context) {
 // MARK: - 歌词校准
 
 Future<void> showLyricOffsetSheet(BuildContext context) {
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (sheetContext) => Consumer(
       builder: (context, ref, _) {
@@ -588,29 +590,29 @@ Future<void> showLyricOffsetSheet(BuildContext context) {
         );
         final controller = ref.read(playerControllerProvider.notifier);
         final theme = Theme.of(sheetContext);
-        final colors = MoeColors.of(sheetContext);
+        final colors = KesongColors.of(sheetContext);
         final noLyric = lyricStatus != LyricLoadStatus.ready;
         final sign = offset > 0 ? '+' : '';
         return Padding(
           padding: const EdgeInsets.fromLTRB(
-            MoeSpace.xl,
-            MoeSpace.sm,
-            MoeSpace.xl,
-            MoeSpace.xl,
+            KesongSpace.xl,
+            KesongSpace.sm,
+            KesongSpace.xl,
+            KesongSpace.xl,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               const _SheetHandle(),
-              const SizedBox(height: MoeSpace.md),
+              const SizedBox(height: KesongSpace.md),
               Text('歌词校准', style: theme.textTheme.titleLarge),
-              const SizedBox(height: MoeSpace.xs),
+              const SizedBox(height: KesongSpace.xs),
               Text(
                 noLyric ? '这首歌暂时没有可用歌词，校准不会生效' : '歌词慢了就调大，歌词快了就调小',
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: MoeSpace.lg),
+              const SizedBox(height: KesongSpace.lg),
               Text(
                 '$sign${offset.toStringAsFixed(1)}s',
                 style: theme.textTheme.displaySmall?.copyWith(
@@ -620,7 +622,7 @@ Future<void> showLyricOffsetSheet(BuildContext context) {
                   ],
                 ),
               ),
-              const SizedBox(height: MoeSpace.lg),
+              const SizedBox(height: KesongSpace.lg),
               Row(
                 children: <Widget>[
                   for (final item in <(String, bool, VoidCallback)>[
@@ -653,19 +655,19 @@ Future<void> showLyricOffsetSheet(BuildContext context) {
                   ],
                 ],
               ),
-              const SizedBox(height: MoeSpace.lg),
+              const SizedBox(height: KesongSpace.lg),
               SizedBox(
                 width: double.infinity,
-                child: MoePressable(
+                child: KesongPressable(
                   onTap: () => Navigator.of(sheetContext).pop(),
                   haptic: false,
                   semanticLabel: '完成歌词校准',
                   child: Container(
-                    height: MoeTouch.comfortable,
+                    height: KesongTouch.comfortable,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: colors.accentInk,
-                      borderRadius: BorderRadius.circular(MoeRadius.pill),
+                      borderRadius: BorderRadius.circular(KesongRadius.pill),
                     ),
                     child: Text(
                       '完成',
@@ -698,15 +700,15 @@ class _OffsetButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Semantics(
       button: true,
       enabled: enabled,
       label: '调整歌词偏移 $label',
-      child: MoePressable(
+      child: KesongPressable(
         onTap: enabled
             ? () {
-                MoeHaptics.selection();
+                KesongHaptics.selection();
                 onTap();
               }
             : null,
@@ -719,7 +721,7 @@ class _OffsetButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: colors.surfaceSoft,
-              borderRadius: BorderRadius.circular(MoeRadius.sm),
+              borderRadius: BorderRadius.circular(KesongRadius.sm),
               border: Border.all(color: colors.line),
             ),
             child: FittedBox(

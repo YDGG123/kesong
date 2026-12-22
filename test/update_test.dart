@@ -517,7 +517,7 @@ void main() {
     late Directory tempDir;
 
     setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('moe-update-test-');
+      tempDir = Directory.systemTemp.createTempSync('kesong-update-test-');
     });
 
     tearDown(() {
@@ -1156,7 +1156,7 @@ void main() {
     late Directory tempDir;
 
     setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('moe-update-auto-');
+      tempDir = Directory.systemTemp.createTempSync('kesong-update-auto-');
     });
 
     tearDown(() {
@@ -1505,7 +1505,7 @@ void main() {
     late Directory tempDir;
 
     setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('moe-update-ui-');
+      tempDir = Directory.systemTemp.createTempSync('kesong-update-ui-');
     });
 
     tearDown(() {
@@ -1542,7 +1542,7 @@ void main() {
             updateDownloadDirProvider.overrideWithValue(tempDir),
           ],
           child: MaterialApp(
-            theme: moeThemeFor(MoeThemeStyle.cream, Brightness.light),
+            theme: kesongThemeFor(KesongThemeStyle.cream, Brightness.light),
             home: const SettingsPage(),
           ),
         ),

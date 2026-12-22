@@ -12,16 +12,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
-import '../../core/widgets/moe_buttons.dart';
-import '../../core/widgets/moe_icon_button.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_pill_chip.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_skeleton.dart';
-import '../../core/widgets/moe_state_view.dart';
-import '../account/account_controller.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_icon_button.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_pill_chip.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_skeleton.dart';
+import '../../core/widgets/kesong_state_view.dart';
+import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
-import '../account/login_sheet.dart';
 import '../library/cache_controller.dart';
 import '../library/models/cache_models.dart';
 import '../library/widgets/library_sheets.dart';
@@ -105,7 +104,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _toggleLyrics() {
-    MoeHaptics.selection();
+    KesongHaptics.selection();
     setState(() => _showLyrics = !_showLyrics);
   }
 
@@ -125,7 +124,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     _resetDrag();
     if (!swipeNext && !swipePrev) return;
     final controller = ref.read(playerControllerProvider.notifier);
-    MoeHaptics.tap();
+    KesongHaptics.tap();
     if (swipeNext) {
       controller.next();
     } else {
@@ -144,7 +143,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     if (openLyrics) {
       _toggleLyrics();
     } else if (closePlayer) {
-      MoeHaptics.selection();
+      KesongHaptics.selection();
       _closePlayer();
     }
   }
@@ -201,7 +200,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       _edgeDx = 0;
       setState(() {});
       if (dx < 56 && velocity <= 320) return;
-      MoeHaptics.selection();
+      KesongHaptics.selection();
       if (_showLyrics) {
         setState(() => _showLyrics = false);
         _kickFrames();
@@ -232,7 +231,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final state = ref.watch(playerControllerProvider);
     final controller = ref.read(playerControllerProvider.notifier);
     final clock = ref.watch(playbackClockProvider);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final reduceMotion = ref.watch(
       appSettingsProvider.select((settings) => settings.reduceMotion),
     );
@@ -258,8 +257,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.all(MoeSpace.xs),
-                  child: MoeIconButton(
+                  padding: const EdgeInsets.all(KesongSpace.xs),
+                  child: KesongIconButton(
                     icon: Icons.arrow_back_ios_new_rounded,
                     iconSize: 17,
                     tooltip: '返回',
@@ -268,9 +267,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 ),
               ),
               const Expanded(
-                child: MoeStateView(
+                child: KesongStateView(
                   icon: Icons.music_note_rounded,
-                  mascot: MoeMascotPose.sleep,
+                  mascot: KesongMascotPose.sleep,
                   title: '还没有正在播放的歌',
                   message: '去搜索页找一首喜欢的歌，点一下就能开始播放。',
                 ),
@@ -306,7 +305,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       canPop: !_showLyrics,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !_showLyrics) return;
-        MoeHaptics.selection();
+        KesongHaptics.selection();
         _resetDrag();
         setState(() => _showLyrics = false);
         _kickFrames();
@@ -336,7 +335,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     trailing: _showLyrics
                         ? (state.lyricStatus == LyricLoadStatus.ready &&
                                   !state.lyric.isEmpty
-                              ? MoeIconButton(
+                              ? KesongIconButton(
                                   icon: Icons.auto_awesome_rounded,
                                   tooltip: '歌词海报',
                                   onTap: () => showLyricPosterSheet(
@@ -351,8 +350,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                     localCoverPath: cacheEntry?.coverPath,
                                   ),
                                 )
-                              : const SizedBox(width: MoeTouch.minTarget))
-                        : MoeIconButton(
+                              : const SizedBox(width: KesongTouch.minTarget))
+                        : KesongIconButton(
                             icon: Icons.lyrics_rounded,
                             tooltip: '显示歌词',
                             onTap: _toggleLyrics,
@@ -415,14 +414,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: MoeGutter.page,
+                              horizontal: KesongGutter.page,
                             ),
                             child: AnimatedSwitcher(
                               duration: reduceMotion
-                                  ? MoeMotion.instant
-                                  : MoeMotion.slow,
-                              switchInCurve: MoeMotion.emphasized,
-                              switchOutCurve: MoeMotion.exit,
+                                  ? KesongMotion.instant
+                                  : KesongMotion.slow,
+                              switchInCurve: KesongMotion.emphasized,
+                              switchOutCurve: KesongMotion.exit,
                               transitionBuilder: (child, animation) {
                                 final isLyrics =
                                     child.key ==
@@ -485,10 +484,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                       onToggleLyrics: _toggleLyrics,
                                       onToggleFavorite: () async {
                                         var loggedIn = ref
-                                            .read(accountControllerProvider)
+                                            .read(activeAccountProvider)
+                                            .state
                                             .isLoggedIn;
                                         if (!loggedIn) {
-                                          loggedIn = await showLoginSheet(
+                                          loggedIn = await showActiveLoginSheet(
                                             context,
                                           );
                                           if (!loggedIn || !context.mounted) {
@@ -561,9 +561,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      MoeSpace.xl,
-                      MoeSpace.xs,
-                      MoeSpace.xl,
+                      KesongSpace.xl,
+                      KesongSpace.xs,
+                      KesongSpace.xl,
                       0,
                     ),
                     child: Column(
@@ -586,16 +586,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           buffering: state.buffering,
                           reduceMotion: reduceMotion,
                           onPrevious: () {
-                            MoeHaptics.tap();
+                            KesongHaptics.tap();
                             controller.previous();
                             _kickFrames();
                           },
                           onToggle: () {
-                            MoeHaptics.tap();
+                            KesongHaptics.tap();
                             controller.toggle();
                           },
                           onNext: () {
-                            MoeHaptics.tap();
+                            KesongHaptics.tap();
                             controller.next();
                           },
                         ),
@@ -603,14 +603,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                         _UtilitiesRow(
                           state: state,
                           onCycleMode: () {
-                            MoeHaptics.selection();
+                            KesongHaptics.selection();
                             controller.cyclePlayMode();
                           },
                           onQueue: () => showQueueSheet(context),
                           onSleep: () => showSleepSheet(context),
                           onSpeed: () => showSpeedSheet(context),
                         ),
-                        const SizedBox(height: MoeSpace.xs),
+                        const SizedBox(height: KesongSpace.xs),
                       ],
                     ),
                   ),
@@ -664,7 +664,7 @@ class _PlayerBackdrop extends StatelessWidget {
     required this.reduceMotion,
   });
 
-  final MoeColors colors;
+  final KesongColors colors;
   final CoverPalette? palette;
   final bool playing;
   final bool reduceMotion;
@@ -681,7 +681,7 @@ class _PlayerBackdrop extends StatelessWidget {
       duration: reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 900),
-      curve: MoeMotion.emphasized,
+      curve: KesongMotion.emphasized,
       builder: (context, tint, _) {
         final top = Color.lerp(colors.bg, tint.primary, dark ? 0.26 : 0.18)!;
         final middle = Color.lerp(
@@ -720,7 +720,7 @@ class _GlowPainter extends CustomPainter {
     required this.dark,
   });
 
-  final MoeColors colors;
+  final KesongColors colors;
   final _AmbientTint tint;
   final bool playing;
   final bool dark;
@@ -843,17 +843,17 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        MoeSpace.sm,
-        MoeSpace.xs,
-        MoeSpace.sm,
+        KesongSpace.sm,
+        KesongSpace.xs,
+        KesongSpace.sm,
         0,
       ),
       child: Row(
         children: <Widget>[
-          MoeIconButton(
+          KesongIconButton(
             icon: Icons.arrow_back_ios_new_rounded,
             iconSize: 17,
             tooltip: '返回',
@@ -876,7 +876,7 @@ class _TopBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     AnimatedSwitcher(
-                      duration: MoeMotion.normal,
+                      duration: KesongMotion.normal,
                       child: status == PlaybackStatus.loading || buffering
                           ? Container(
                               key: const ValueKey<String>('dot'),
@@ -957,7 +957,12 @@ class _PlayerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
+    final album = (track.album ?? '').trim();
+    // 歌曲的专辑字段与歌名相同时（单曲常这样标），只保留歌名，避免连续出现两行同名。
+    final showAlbum =
+        album.isNotEmpty &&
+        album.toLowerCase() != track.title.trim().toLowerCase();
     return LayoutBuilder(
       builder: (context, constraints) {
         final available = constraints.maxHeight;
@@ -971,7 +976,7 @@ class _PlayerPanel extends StatelessWidget {
             Semantics(
               button: true,
               label: '封面，点一下切换到歌词',
-              child: MoePressable(
+              child: KesongPressable(
                 onTap: onToggleLyrics,
                 scale: 0.975,
                 haptic: false,
@@ -1005,10 +1010,10 @@ class _PlayerPanel extends StatelessWidget {
                 fontSize: 15,
               ),
             ),
-            if ((track.album ?? '').isNotEmpty) ...<Widget>[
+            if (showAlbum) ...<Widget>[
               const SizedBox(height: 3),
               Text(
-                track.album!,
+                album,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
@@ -1109,12 +1114,12 @@ class _PlayerLyricPreviewState extends State<_PlayerLyricPreview> {
   @override
   Widget build(BuildContext context) {
     if (widget.lyric.isEmpty) return const SizedBox.shrink();
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Semantics(
       button: true,
       label: '歌词预览，点一下看完整歌词',
-      child: MoePressable(
+      child: KesongPressable(
         onTap: widget.onTap,
         scale: 0.98,
         haptic: false,
@@ -1184,7 +1189,7 @@ class _PlayerCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final jelly = colors.isJelly;
     final dark = colors.bg.computeLuminance() < 0.25;
     final glow = BoxShadow(
@@ -1199,7 +1204,7 @@ class _PlayerCover extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: colors.glassStrong,
-        borderRadius: BorderRadius.circular(MoeRadius.pill),
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
         border: Border.all(color: jelly ? colors.glassLine : colors.line),
         boxShadow: <BoxShadow>[
           if (jelly)
@@ -1276,7 +1281,7 @@ class _PlayerCover extends StatelessWidget {
                   ],
                 ),
                 child: ClipOval(
-                  child: MoeCoverArt(
+                  child: KesongCoverArt(
                     cover: track.cover,
                     localPath: localCoverPath,
                     size: coverSize - 20,
@@ -1297,7 +1302,7 @@ class _PlayerCover extends StatelessWidget {
       width: coverSize,
       height: coverSize,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(MoeRadius.xxl),
+        borderRadius: BorderRadius.circular(KesongRadius.xxl),
         boxShadow: <BoxShadow>[
           glow,
           BoxShadow(
@@ -1311,11 +1316,11 @@ class _PlayerCover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          MoeCoverArt(
+          KesongCoverArt(
             cover: track.cover,
             localPath: localCoverPath,
             size: coverSize,
-            radius: MoeRadius.xxl,
+            radius: KesongRadius.xxl,
             iconSize: coverSize * 0.26,
           ),
           Positioned(right: 12, bottom: 12, child: lyricPill),
@@ -1490,7 +1495,7 @@ class _PlayerActionPillState extends State<_PlayerActionPill>
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final active = widget.active;
     final fg = active ? colors.accentInk : colors.inkSoft;
@@ -1500,12 +1505,12 @@ class _PlayerActionPillState extends State<_PlayerActionPill>
       selected: active,
       label: widget.label,
       excludeSemantics: true,
-      child: MoePressable(
+      child: KesongPressable(
         onTap: widget.onTap,
         scale: 0.94,
         child: AnimatedContainer(
-          duration: widget.reduceMotion ? Duration.zero : MoeMotion.normal,
-          curve: MoeMotion.emphasized,
+          duration: widget.reduceMotion ? Duration.zero : KesongMotion.normal,
+          curve: KesongMotion.emphasized,
           height: 36,
           constraints: BoxConstraints(
             minWidth: 44,
@@ -1514,7 +1519,7 @@ class _PlayerActionPillState extends State<_PlayerActionPill>
           padding: EdgeInsets.symmetric(horizontal: widget.compact ? 0 : 6),
           decoration: BoxDecoration(
             color: active ? colors.accentSoft : colors.surfaceAt(0.72),
-            borderRadius: BorderRadius.circular(MoeRadius.pill),
+            borderRadius: BorderRadius.circular(KesongRadius.pill),
             border: Border.all(
               color: active
                   ? colors.accent.withValues(alpha: 0.38)
@@ -1575,7 +1580,7 @@ class _LyricsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final offset = state.lyricOffset;
     return Column(
       children: <Widget>[
@@ -1583,7 +1588,7 @@ class _LyricsPanel extends StatelessWidget {
           padding: const EdgeInsets.only(top: 4, bottom: 2),
           child: Row(
             children: <Widget>[
-              MoePillChip(
+              KesongPillChip(
                 label: '封面',
                 icon: Icons.photo_library_outlined,
                 selected: false,
@@ -1599,7 +1604,7 @@ class _LyricsPanel extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: colors.accentSoft,
-                    borderRadius: BorderRadius.circular(MoeRadius.pill),
+                    borderRadius: BorderRadius.circular(KesongRadius.pill),
                   ),
                   child: Text(
                     '已校准 ${offset > 0 ? '+' : ''}${offset.toStringAsFixed(1)}s',
@@ -1609,9 +1614,9 @@ class _LyricsPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: MoeSpace.xs),
+                const SizedBox(width: KesongSpace.xs),
               ],
-              MoePillChip(
+              KesongPillChip(
                 label: '校准',
                 icon: Icons.tune_rounded,
                 selected: false,
@@ -1639,16 +1644,16 @@ class _LyricsPanel extends StatelessWidget {
               ],
             ),
             LyricLoadStatus.loading => const _LyricLoading(),
-            LyricLoadStatus.empty => MoeStateView(
+            LyricLoadStatus.empty => KesongStateView(
               icon: Icons.music_off_rounded,
-              mascot: MoeMascotPose.sleep,
+              mascot: KesongMascotPose.sleep,
               compact: true,
               title: '没有找到歌词',
               message: '这首歌可能是纯音乐，或者音源暂时没有收录歌词。',
             ),
-            LyricLoadStatus.error => MoeStateView(
+            LyricLoadStatus.error => KesongStateView(
               icon: Icons.cloud_off_rounded,
-              mascot: MoeMascotPose.sad,
+              mascot: KesongMascotPose.sad,
               compact: true,
               title: '歌词没加载出来',
               message: state.lyricError ?? '网络开小差了，稍后再试试。',
@@ -1656,7 +1661,7 @@ class _LyricsPanel extends StatelessWidget {
               actionIcon: Icons.refresh_rounded,
               onAction: onRetryLyric,
             ),
-            LyricLoadStatus.idle => MoeStateView(
+            LyricLoadStatus.idle => KesongStateView(
               icon: Icons.lyrics_outlined,
               title: '歌词还没加载',
               message: '点击底部播放按钮继续播放，会自动加载逐字歌词。',
@@ -1685,7 +1690,7 @@ class _LyricLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     const widths = <double>[0.46, 0.64, 0.86, 0.58, 0.72, 0.44];
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -1693,7 +1698,10 @@ class _LyricLoading extends StatelessWidget {
         for (var i = 0; i < widths.length; i++) ...<Widget>[
           FractionallySizedBox(
             widthFactor: widths[i],
-            child: MoeSkeleton(height: i == 2 ? 20 : 16, radius: MoeRadius.sm),
+            child: KesongSkeleton(
+              height: i == 2 ? 20 : 16,
+              radius: KesongRadius.sm,
+            ),
           ),
           const SizedBox(height: 18),
         ],
@@ -1724,7 +1732,7 @@ class _ErrorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Center(
       child: SingleChildScrollView(
         child: Column(
@@ -1743,13 +1751,13 @@ class _ErrorPanel extends StatelessWidget {
                 color: colors.accentInk,
               ),
             ),
-            const SizedBox(height: MoeSpace.lg),
+            const SizedBox(height: KesongSpace.lg),
             Text(
               '这首歌暂时放不出来',
               style: theme.textTheme.titleLarge,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: MoeSpace.xs),
+            const SizedBox(height: KesongSpace.xs),
             Text(
               message,
               textAlign: TextAlign.center,
@@ -1758,15 +1766,15 @@ class _ErrorPanel extends StatelessWidget {
               ),
             ),
             if (detail != null && detail!.trim().isNotEmpty) ...<Widget>[
-              const SizedBox(height: MoeSpace.sm),
+              const SizedBox(height: KesongSpace.sm),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: MoeSpace.sm,
-                  vertical: MoeSpace.xs,
+                  horizontal: KesongSpace.sm,
+                  vertical: KesongSpace.xs,
                 ),
                 decoration: BoxDecoration(
                   color: colors.surfaceAt(0.6),
-                  borderRadius: BorderRadius.circular(MoeRadius.sm),
+                  borderRadius: BorderRadius.circular(KesongRadius.sm),
                   border: Border.all(color: colors.lineSoft),
                 ),
                 child: Text(
@@ -1781,15 +1789,15 @@ class _ErrorPanel extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: MoeSpace.xl),
-            MoePrimaryButton(
+            const SizedBox(height: KesongSpace.xl),
+            KesongPrimaryButton(
               label: '重试',
               icon: Icons.refresh_rounded,
               onTap: onRetry,
               expand: false,
             ),
-            const SizedBox(height: MoeSpace.xs),
-            MoeGhostButton(label: '返回', onTap: onBack),
+            const SizedBox(height: KesongSpace.xs),
+            KesongGhostButton(label: '返回', onTap: onBack),
           ],
         ),
       ),
@@ -1818,7 +1826,7 @@ class _ControlsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
@@ -1828,17 +1836,17 @@ class _ControlsRow extends StatelessWidget {
           semanticLabel: '上一首',
           onTap: onPrevious,
         ),
-        const SizedBox(width: MoeSpace.xl),
+        const SizedBox(width: KesongSpace.xl),
         Semantics(
           button: true,
           label: loading || buffering ? '正在缓冲' : (playing ? '暂停' : '播放'),
-          child: MoePressable(
+          child: KesongPressable(
             onTap: onToggle,
             scale: 0.92,
             haptic: false,
             child: AnimatedContainer(
-              duration: reduceMotion ? Duration.zero : MoeMotion.normal,
-              curve: MoeMotion.emphasized,
+              duration: reduceMotion ? Duration.zero : KesongMotion.normal,
+              curve: KesongMotion.emphasized,
               width: 76,
               height: 76,
               decoration: BoxDecoration(
@@ -1912,7 +1920,7 @@ class _ControlsRow extends StatelessWidget {
                             ),
                           )
                         : AnimatedSwitcher(
-                            duration: MoeMotion.fast,
+                            duration: KesongMotion.fast,
                             transitionBuilder: (child, animation) =>
                                 ScaleTransition(
                                   scale: animation,
@@ -1943,7 +1951,7 @@ class _ControlsRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: MoeSpace.xl),
+        const SizedBox(width: KesongSpace.xl),
         _SideControl(
           icon: Icons.skip_next_rounded,
           tooltip: '下一首',
@@ -1970,13 +1978,13 @@ class _SideControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Tooltip(
       message: tooltip,
       child: Semantics(
         button: true,
         label: semanticLabel,
-        child: MoePressable(
+        child: KesongPressable(
           onTap: onTap,
           scale: 0.88,
           haptic: false,
@@ -2089,12 +2097,12 @@ class _UtilityButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final fg = active ? colors.accentInk : colors.inkSoft;
     return Semantics(
       button: true,
       label: semanticLabel,
-      child: MoePressable(
+      child: KesongPressable(
         onTap: onTap,
         haptic: false,
         scale: 0.94,

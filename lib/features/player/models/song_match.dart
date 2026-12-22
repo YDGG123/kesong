@@ -34,11 +34,11 @@ bool sameSongFields(
   return artistKeyA.contains(artistKeyB) || artistKeyB.contains(artistKeyA);
 }
 
-/// 两首曲目是否同一首歌：同为酷狗按哈希；跨源按歌名 + 歌手。
+/// 两首曲目是否同一首歌：同源且都有 ref 时按 ref（忽略大小写）。
 bool sameTrack(Track a, Track b) {
-  if (a.source == MusicSource.kugou && b.source == MusicSource.kugou) {
-    final left = a.ref.toLowerCase();
-    final right = b.ref.toLowerCase();
+  if (a.source == b.source) {
+    final left = a.ref.trim().toLowerCase();
+    final right = b.ref.trim().toLowerCase();
     if (left.isNotEmpty && right.isNotEmpty) return left == right;
   }
   return sameSongFields(a.title, a.artist, b.title, b.artist);

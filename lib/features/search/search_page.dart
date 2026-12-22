@@ -6,24 +6,28 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_logo_mark.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_pill_chip.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_search_field.dart';
-import '../../core/widgets/moe_section_header.dart';
-import '../../core/widgets/moe_skeleton.dart';
-import '../../core/widgets/moe_state_view.dart';
-import '../account/account_controller.dart';
-import '../account/login_sheet.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_logo_mark.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_pill_chip.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_search_field.dart';
+import '../../core/widgets/kesong_section_header.dart';
+import '../../core/widgets/kesong_skeleton.dart';
+import '../../core/widgets/kesong_state_view.dart';
+import '../account/active_account.dart';
+import '../account/fm_controller.dart';
+import '../account/plugin_account_cloud.dart';
 import '../library/cache_controller.dart';
 import '../library/library_controller.dart';
 import '../player/data/aggregate_search.dart';
+import '../player/data/source_registry.dart';
+import '../player/models/source_descriptor.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
 import '../player/widgets/track_actions_sheet.dart';
+import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import 'search_controller.dart';
 
 const List<String> _kQuickSearches = <String>['稻香', '青花瓷', '晴天'];
@@ -37,12 +41,14 @@ class _SourceChoice {
   final IconData icon;
 }
 
-const List<_SourceChoice> _kSourceChoices = <_SourceChoice>[
-  _SourceChoice(null, '全部', Icons.layers_rounded),
-  _SourceChoice(MusicSource.kugou, '酷狗', Icons.graphic_eq_rounded),
-  _SourceChoice(MusicSource.qq, 'QQ', Icons.music_note_rounded),
-  _SourceChoice(MusicSource.kuwo, '酷我', Icons.audiotrack_rounded),
-];
+/// 「全部」+ 当前启用的音源（内置三源顺序不变，插件源随后）。
+List<_SourceChoice> _sourceChoicesFrom(List<SourceDescriptor> registry) {
+  return <_SourceChoice>[
+    const _SourceChoice(null, '全部', Icons.layers_rounded),
+    for (final d in registry)
+      _SourceChoice(d.source, d.shortName, d.icon ?? Icons.music_note_rounded),
+  ];
+}
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
@@ -180,23 +186,24 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final hasPlayer = ref.watch(
       playerControllerProvider.select((state) => state.hasTrack),
     );
-    final account = ref.watch(accountControllerProvider);
+    final account = ref.watch(activeAccountProvider).state;
+    final sourceChoices = _sourceChoicesFrom(ref.watch(enabledSourcesProvider));
     return SafeArea(
       bottom: false,
       child: ListView(
         controller: _scroll,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(
-          MoeGutter.page,
+          KesongGutter.page,
           _searchMode ? 10 : 14,
-          MoeGutter.page,
+          KesongGutter.page,
           hasPlayer ? 214 : 132,
         ),
         children: <Widget>[
           // 搜索态聚焦搜索框：品牌头平滑收起，给最近搜索/试试搜腾出空间。
           AnimatedSize(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
+            duration: KesongMotion.normal,
+            curve: KesongMotion.emphasized,
             alignment: Alignment.topCenter,
             child: _searchMode
                 ? const SizedBox(width: double.infinity)
@@ -213,7 +220,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           Row(
             children: <Widget>[
               Expanded(
-                child: MoeSearchField(
+                child: KesongSearchField(
                   controller: _controller,
                   focusNode: _focusNode,
                   onSubmitted: _onSubmitted,
@@ -230,8 +237,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ],
           ),
           AnimatedSize(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
+            duration: KesongMotion.normal,
+            curve: KesongMotion.emphasized,
             alignment: Alignment.topCenter,
             child: _searchMode
                 ? Column(
@@ -245,18 +252,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           children: <Widget>[
                             for (
                               var i = 0;
-                              i < _kSourceChoices.length;
+                              i < sourceChoices.length;
                               i++
                             ) ...<Widget>[
-                              if (i > 0) const SizedBox(width: MoeSpace.xs),
-                              MoePillChip(
-                                label: _kSourceChoices[i].label,
+                              if (i > 0) const SizedBox(width: KesongSpace.xs),
+                              KesongPillChip(
+                                label: sourceChoices[i].label,
                                 selected:
-                                    search.source == _kSourceChoices[i].source,
-                                icon: _kSourceChoices[i].icon,
+                                    search.source == sourceChoices[i].source,
+                                icon: sourceChoices[i].icon,
                                 dense: true,
                                 onTap: () => unawaited(
-                                  _selectSource(_kSourceChoices[i].source),
+                                  _selectSource(sourceChoices[i].source),
                                 ),
                               ),
                             ],
@@ -269,9 +276,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 : const SizedBox(width: double.infinity),
           ),
           AnimatedSwitcher(
-            duration: MoeMotion.normal,
-            switchInCurve: MoeMotion.emphasized,
-            switchOutCurve: MoeMotion.exit,
+            duration: KesongMotion.normal,
+            switchInCurve: KesongMotion.emphasized,
+            switchOutCurve: KesongMotion.exit,
             layoutBuilder: (current, previous) => Stack(
               alignment: Alignment.topCenter,
               children: <Widget>[...previous, ?current],
@@ -343,7 +350,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         ),
                         state: search,
                         onPlay: (index) {
-                          MoeHaptics.tap();
+                          KesongHaptics.tap();
                           unawaited(
                             ref
                                 .read(playerControllerProvider.notifier)
@@ -372,7 +379,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 }
 
-String moeGreetingForHour(int hour) {
+String kesongGreetingForHour(int hour) {
   if (hour < 5) return '夜深了';
   if (hour < 11) return '早上好';
   if (hour < 14) return '中午好';
@@ -389,11 +396,11 @@ class _SearchHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    final greeting = moeGreetingForHour(DateTime.now().hour);
+    final colors = KesongColors.of(context);
+    final greeting = kesongGreetingForHour(DateTime.now().hour);
     return Row(
       children: <Widget>[
-        const MoeLogoMark(size: 46),
+        const KesongLogoMark(size: 46),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -429,8 +436,8 @@ class _SearchCancelButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    return MoePressable(
+    final colors = KesongColors.of(context);
+    return KesongPressable(
       onTap: onTap,
       haptic: false,
       scale: 0.95,
@@ -460,13 +467,46 @@ class _HomeDiscovery extends ConsumerWidget {
   Future<void> _openGated(
     BuildContext context,
     bool loggedIn,
+    bool recommendationsReady,
     String route,
   ) async {
     if (!loggedIn) {
-      await showLoginSheet(context);
+      await showActiveLoginSheet(context);
+      return;
+    }
+    if (!recommendationsReady) {
+      _showUnsupportedTip(context);
       return;
     }
     if (context.mounted) context.push(route);
+  }
+
+  void _showUnsupportedTip(BuildContext context) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('当前账号暂不支持每日推荐和私人电台，请切换账号或更新账号插件')),
+      );
+  }
+
+  Future<void> _openFmEntry(
+    BuildContext context,
+    WidgetRef ref,
+    bool loggedIn,
+    bool recommendationsReady,
+    PluginRecommendationEntry entry,
+  ) async {
+    if (!loggedIn) {
+      await showActiveLoginSheet(context);
+      return;
+    }
+    if (!recommendationsReady) {
+      _showUnsupportedTip(context);
+      return;
+    }
+    final mode = FmMode.fromPluginEntry(entry);
+    if (context.mounted) context.push('/fm');
+    unawaited(ref.read(fmControllerProvider.notifier).openChannel(mode));
   }
 
   Future<void> _playRecent(
@@ -475,7 +515,7 @@ class _HomeDiscovery extends ConsumerWidget {
     List<Track> recents,
     int index,
   ) async {
-    MoeHaptics.tap();
+    KesongHaptics.tap();
     unawaited(
       ref
           .read(playerControllerProvider.notifier)
@@ -486,87 +526,127 @@ class _HomeDiscovery extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     // watch 确保账号会话在首页就会恢复，点入口时拿到的是已加载的登录态。
     final loggedIn = ref.watch(
-      accountControllerProvider.select((s) => s.isLoggedIn),
+      activeAccountProvider.select((s) => s.state.isLoggedIn),
+    );
+    final recommendationsReady = ref.watch(
+      pluginCloudRecommendationsActiveProvider,
     );
     final recents = ref.watch(
       libraryControllerProvider.select((s) => s.recents),
     );
+    final activeSourceId = ref.watch(
+      activeAccountProvider.select((s) => s.sourceId),
+    );
+    final recommendationEntries = ref
+        .watch(recommendationEntriesProvider)
+        .asData
+        ?.value;
+    final pluginEntries =
+        recommendationEntries != null &&
+            recommendationEntries.sourceId == activeSourceId
+        ? recommendationEntries.entries
+        : const <PluginRecommendationEntry>[];
+    final dailyCard = _DiscoveryCard(
+      title: '每日推荐',
+      subtitle: '每天按口味换一批',
+      icon: Icons.wb_sunny_rounded,
+      start: colors.warmStart,
+      end: colors.warmEnd,
+      iconColor: colors.accentInk,
+      mascot: KesongMascotPose.sun,
+      onTap: () =>
+          _openGated(context, loggedIn, recommendationsReady, '/daily'),
+    );
+    final accountCard = _DiscoveryCard(
+      title: '账号歌单',
+      subtitle: '同步账号歌单与我喜欢',
+      icon: Icons.queue_music_rounded,
+      start: colors.sageStart,
+      end: colors.sageEnd,
+      iconColor: colors.inkSoft,
+      horizontal: true,
+      onTap: () => context.go('/library'),
+    );
+    Widget? entryCard(PluginRecommendationEntry entry) {
+      final isGuess = entry.icon == 'heart' || entry.id == 'guess';
+      return _DiscoveryCard(
+        title: entry.name,
+        subtitle: entry.hint.isNotEmpty
+            ? entry.hint
+            : isGuess
+            ? '猜你喜欢电台'
+            : '为你连续推荐',
+        icon: isGuess ? Icons.favorite_rounded : Icons.radio_rounded,
+        start: isGuess ? colors.sageStart : colors.coolStart,
+        end: isGuess ? colors.sageEnd : colors.coolEnd,
+        iconColor: isGuess ? colors.inkSoft : colors.coolInk,
+        mascot: isGuess ? KesongMascotPose.heart : KesongMascotPose.radio,
+        onTap: () =>
+            _openFmEntry(context, ref, loggedIn, recommendationsReady, entry),
+      );
+    }
+
+    final discoveryCards = <Widget>[
+      dailyCard,
+      if (pluginEntries.isNotEmpty)
+        for (final entry in pluginEntries) entryCard(entry)!
+      else
+        _DiscoveryCard(
+          title: '私人 FM',
+          subtitle: '不知道听什么就听它',
+          icon: Icons.radio_rounded,
+          start: colors.coolStart,
+          end: colors.coolEnd,
+          iconColor: colors.coolInk,
+          mascot: KesongMascotPose.radio,
+          onTap: () =>
+              _openGated(context, loggedIn, recommendationsReady, '/fm'),
+        ),
+    ];
+    // 推荐入口两列排布；「账号歌单」始终单独占一行长条，各账号观感一致。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const MoeSectionHeader(title: '听点什么', subtitle: '从这里开始，随便听听'),
-        const SizedBox(height: MoeSpace.xs),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: SizedBox(
-                height: 156,
-                child: _DiscoveryCard(
-                  title: '每日推荐',
-                  subtitle: '每天按口味换一批',
-                  icon: Icons.wb_sunny_rounded,
-                  start: colors.warmStart,
-                  end: colors.warmEnd,
-                  iconColor: colors.accentInk,
-                  mascot: MoeMascotPose.sun,
-                  onTap: () => _openGated(context, loggedIn, '/daily'),
-                ),
+        const KesongSectionHeader(title: '听点什么', subtitle: '从这里开始，随便听听'),
+        const SizedBox(height: KesongSpace.xs),
+        for (var i = 0; i < discoveryCards.length; i += 2) ...<Widget>[
+          if (i > 0) const SizedBox(height: KesongSpace.sm),
+          Row(
+            children: <Widget>[
+              Expanded(child: SizedBox(height: 156, child: discoveryCards[i])),
+              const SizedBox(width: KesongSpace.sm),
+              Expanded(
+                child: i + 1 < discoveryCards.length
+                    ? SizedBox(height: 156, child: discoveryCards[i + 1])
+                    : const SizedBox.shrink(),
               ),
-            ),
-            const SizedBox(width: MoeSpace.sm),
-            Expanded(
-              child: SizedBox(
-                height: 156,
-                child: _DiscoveryCard(
-                  title: '私人 FM',
-                  subtitle: '不知道听什么就听它',
-                  icon: Icons.radio_rounded,
-                  start: colors.coolStart,
-                  end: colors.coolEnd,
-                  iconColor: colors.coolInk,
-                  mascot: MoeMascotPose.radio,
-                  onTap: () => _openGated(context, loggedIn, '/fm'),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: MoeSpace.sm),
-        SizedBox(
-          height: 82,
-          child: _DiscoveryCard(
-            horizontal: true,
-            title: '账号歌单',
-            subtitle: '同步酷狗歌单与我喜欢',
-            icon: Icons.queue_music_rounded,
-            start: colors.sageStart,
-            end: colors.sageEnd,
-            iconColor: colors.inkSoft,
-            onTap: () => context.go('/library'),
+            ],
           ),
-        ),
+        ],
+        const SizedBox(height: KesongSpace.sm),
+        SizedBox(height: 82, child: accountCard),
         if (recents.isNotEmpty) ...<Widget>[
           const SizedBox(height: 22),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: MoeSectionHeader(
+            child: KesongSectionHeader(
               title: '接着听',
               subtitle: '上次听到这儿',
               actionLabel: '最近播放',
               onAction: () => context.push('/recents'),
             ),
           ),
-          const SizedBox(height: MoeSpace.xs),
+          const SizedBox(height: KesongSpace.xs),
           SizedBox(
             height: 156,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.zero,
               itemCount: recents.take(6).length,
-              separatorBuilder: (_, _) => const SizedBox(width: MoeSpace.sm),
+              separatorBuilder: (_, _) => const SizedBox(width: KesongSpace.sm),
               itemBuilder: (context, index) => _RecentCoverCard(
                 track: recents[index],
                 index: index,
@@ -578,8 +658,10 @@ class _HomeDiscovery extends ConsumerWidget {
         const SizedBox(height: 18),
         Align(
           alignment: Alignment.centerLeft,
-          child: MoeMascotTip(
-            pose: recents.isEmpty ? MoeMascotPose.search : MoeMascotPose.heart,
+          child: KesongMascotTip(
+            pose: recents.isEmpty
+                ? KesongMascotPose.search
+                : KesongMascotPose.heart,
             text: recents.isEmpty ? '想听什么就点一下搜索，酥酥帮你找～' : '点一下封面，酥酥帮你放首歌～',
             onTap: recents.isEmpty
                 ? onStartSearch
@@ -605,7 +687,7 @@ class _RecentCoverCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final localPath = ref.watch(
       cacheControllerProvider.select(
         (state) => state.entries[track.id]?.coverPath,
@@ -613,7 +695,7 @@ class _RecentCoverCard extends ConsumerWidget {
     );
     return SizedBox(
       width: 108,
-      child: MoePressable(
+      child: KesongPressable(
         onTap: onTap,
         scale: 0.96,
         semanticLabel: '播放 ${track.title}，${track.artist}',
@@ -622,7 +704,7 @@ class _RecentCoverCard extends ConsumerWidget {
           children: <Widget>[
             DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(MoeRadius.lg),
+                borderRadius: BorderRadius.circular(KesongRadius.lg),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
                     color: colors.shadowSoft,
@@ -631,11 +713,11 @@ class _RecentCoverCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              child: MoeCoverArt(
+              child: KesongCoverArt(
                 cover: track.cover,
                 localPath: localPath,
                 size: 108,
-                radius: MoeRadius.lg,
+                radius: KesongRadius.lg,
                 iconSize: 34,
               ),
             ),
@@ -685,20 +767,20 @@ class _SearchIdle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        MoeSectionHeader(
+        KesongSectionHeader(
           title: '最近搜索',
           actionLabel: history.isNotEmpty ? '清空' : null,
           onAction: history.isNotEmpty ? onClearHistory : null,
         ),
-        const SizedBox(height: MoeSpace.xs),
+        const SizedBox(height: KesongSpace.xs),
         if (history.isEmpty)
-          MoeCard(
+          KesongCard(
             padding: const EdgeInsets.symmetric(
-              horizontal: MoeSpace.md,
+              horizontal: KesongSpace.md,
               vertical: 14,
             ),
             child: Row(
@@ -716,7 +798,7 @@ class _SearchIdle extends StatelessWidget {
                     color: colors.inkSoft,
                   ),
                 ),
-                const SizedBox(width: MoeSpace.sm),
+                const SizedBox(width: KesongSpace.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -735,11 +817,11 @@ class _SearchIdle extends StatelessWidget {
           )
         else
           Wrap(
-            spacing: MoeSpace.xs,
-            runSpacing: MoeSpace.xs,
+            spacing: KesongSpace.xs,
+            runSpacing: KesongSpace.xs,
             children: <Widget>[
               for (final word in history)
-                MoePillChip(
+                KesongPillChip(
                   label: word,
                   selected: false,
                   icon: Icons.history_rounded,
@@ -753,11 +835,11 @@ class _SearchIdle extends StatelessWidget {
         Text('试试搜', style: theme.textTheme.titleMedium?.copyWith(fontSize: 15)),
         const SizedBox(height: 10),
         Wrap(
-          spacing: MoeSpace.xs,
-          runSpacing: MoeSpace.xs,
+          spacing: KesongSpace.xs,
+          runSpacing: KesongSpace.xs,
           children: <Widget>[
             for (final word in _kQuickSearches)
-              MoePillChip(
+              KesongPillChip(
                 label: word,
                 selected: false,
                 icon: Icons.north_west_rounded,
@@ -770,7 +852,7 @@ class _SearchIdle extends StatelessWidget {
         Center(
           child: Column(
             children: <Widget>[
-              const MoeMascot(pose: MoeMascotPose.search, size: 126),
+              const KesongMascot(pose: KesongMascotPose.search, size: 126),
               const SizedBox(height: 4),
               Text(
                 '搜点什么，酥酥帮你找',
@@ -805,9 +887,9 @@ class _DiscoveryCard extends StatelessWidget {
   final Color iconColor;
   final VoidCallback onTap;
   final bool horizontal;
-  final MoeMascotPose? mascot;
+  final KesongMascotPose? mascot;
 
-  Widget _iconBadge(MoeColors colors) {
+  Widget _iconBadge(KesongColors colors) {
     return Container(
       width: 38,
       height: 38,
@@ -819,7 +901,7 @@ class _DiscoveryCard extends StatelessWidget {
     );
   }
 
-  Widget _arrowBadge(MoeColors colors) {
+  Widget _arrowBadge(KesongColors colors) {
     return Container(
       width: 30,
       height: 30,
@@ -834,17 +916,17 @@ class _DiscoveryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final gradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: <Color>[start, end],
     );
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       scale: 0.975,
       semanticLabel: '$title，$subtitle',
-      child: MoeCard(
+      child: KesongCard(
         padding: horizontal
             ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
             : const EdgeInsets.all(16),
@@ -858,7 +940,7 @@ class _DiscoveryCard extends StatelessWidget {
                     right: -16,
                     bottom: -26,
                     child: IgnorePointer(
-                      child: MoeMascot(pose: mascot!, size: 82),
+                      child: KesongMascot(pose: mascot!, size: 82),
                     ),
                   ),
                   Column(
@@ -973,7 +1055,7 @@ class _DiscoveryCard extends StatelessWidget {
 
 // MARK: - 搜索结果
 
-class _SearchResults extends StatelessWidget {
+class _SearchResults extends ConsumerWidget {
   const _SearchResults({
     super.key,
     required this.state,
@@ -988,13 +1070,14 @@ class _SearchResults extends StatelessWidget {
   final VoidCallback onLoadMore;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
+    final registry = ref.watch(sourceRegistryProvider);
     final okCount = state.states.where((item) => item.ok).length;
     final sourceText = state.source == null
         ? '$okCount 个源'
-        : state.source!.label;
+        : sourceDisplayName(registry, state.source!.id);
     final failed = state.states.where((item) => !item.ok).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1051,23 +1134,25 @@ class _SearchResults extends StatelessWidget {
   }
 }
 
-class _SourceStatusPill extends StatelessWidget {
+class _SourceStatusPill extends ConsumerWidget {
   const _SourceStatusPill({required this.state});
 
   final SourceSearchState state;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
+    final name = sourceDisplayName(
+      ref.watch(sourceRegistryProvider),
+      state.source.id,
+    );
     final ok = state.ok;
     final color = ok ? colors.accentInk : colors.muted;
-    final text = ok
-        ? '${state.source.label} ${state.count}'
-        : '${state.source.label} 未响应';
+    final text = ok ? '$name ${state.count}' : '$name 未响应';
     final tooltip = ok
-        ? '${state.source.label} · ${state.count} 条 · ${state.elapsedMs}ms'
-        : '${state.source.label} · ${state.error ?? '没搜成'}';
+        ? '$name · ${state.count} 条 · ${state.elapsedMs}ms'
+        : '$name · ${state.error ?? '没搜成'}';
     return Tooltip(
       message: tooltip,
       child: Container(
@@ -1076,7 +1161,7 @@ class _SourceStatusPill extends StatelessWidget {
           color: ok
               ? colors.accentSoft.withValues(alpha: 0.6)
               : colors.surfaceSoft,
-          borderRadius: BorderRadius.circular(MoeRadius.pill),
+          borderRadius: BorderRadius.circular(KesongRadius.pill),
           border: Border.all(
             color: ok ? colors.accent.withValues(alpha: 0.25) : colors.lineSoft,
           ),
@@ -1105,22 +1190,25 @@ class _SourceStatusPill extends StatelessWidget {
   }
 }
 
-class _PartialFailureNotice extends StatelessWidget {
+class _PartialFailureNotice extends ConsumerWidget {
   const _PartialFailureNotice({required this.failed, required this.onRetry});
 
   final List<SourceSearchState> failed;
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    final names = failed.map((item) => item.source.label).join('、');
+    final colors = KesongColors.of(context);
+    final registry = ref.watch(sourceRegistryProvider);
+    final names = failed
+        .map((item) => sourceDisplayName(registry, item.source.id))
+        .join('、');
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
       decoration: BoxDecoration(
         color: colors.warmStart.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(MoeRadius.md),
+        borderRadius: BorderRadius.circular(KesongRadius.md),
         border: Border.all(color: colors.warmEnd.withValues(alpha: 0.25)),
       ),
       child: Row(
@@ -1133,7 +1221,7 @@ class _PartialFailureNotice extends StatelessWidget {
               style: theme.textTheme.bodySmall?.copyWith(color: colors.inkSoft),
             ),
           ),
-          MoePressable(
+          KesongPressable(
             onTap: onRetry,
             semanticLabel: '重试搜索',
             child: Padding(
@@ -1161,7 +1249,7 @@ class _ResultsLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Column(
       children: <Widget>[
         Padding(
@@ -1193,23 +1281,23 @@ class _ResultsLoading extends StatelessWidget {
         for (var i = 0; i < 4; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: MoeCard(
+            child: KesongCard(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               child: Row(
                 children: <Widget>[
-                  const MoeSkeleton(
+                  const KesongSkeleton(
                     width: 52,
                     height: 52,
-                    radius: MoeRadius.md,
+                    radius: KesongRadius.md,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        MoeSkeleton(width: i.isEven ? 150 : 112, height: 15),
+                        KesongSkeleton(width: i.isEven ? 150 : 112, height: 15),
                         const SizedBox(height: 8),
-                        MoeSkeleton(width: i.isEven ? 96 : 140, height: 12),
+                        KesongSkeleton(width: i.isEven ? 96 : 140, height: 12),
                       ],
                     ),
                   ),
@@ -1222,7 +1310,7 @@ class _ResultsLoading extends StatelessWidget {
   }
 }
 
-class _SearchError extends StatelessWidget {
+class _SearchError extends ConsumerWidget {
   const _SearchError({
     super.key,
     required this.query,
@@ -1237,14 +1325,16 @@ class _SearchError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    final scope = source == null ? '全部音源' : source!.label;
-    return MoeCard(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = source == null
+        ? '全部音源'
+        : sourceDisplayName(ref.watch(sourceRegistryProvider), source!.id);
+    return KesongCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: MoeStateView(
+      child: KesongStateView(
         compact: true,
         icon: Icons.wifi_off_rounded,
-        mascot: MoeMascotPose.sad,
+        mascot: KesongMascotPose.sad,
         title: '搜索没成功',
         message: '“$query” · $scope\n$message',
         actionLabel: '再试一次',
@@ -1255,7 +1345,7 @@ class _SearchError extends StatelessWidget {
   }
 }
 
-class _SearchEmpty extends StatelessWidget {
+class _SearchEmpty extends ConsumerWidget {
   const _SearchEmpty({
     super.key,
     required this.query,
@@ -1268,17 +1358,20 @@ class _SearchEmpty extends StatelessWidget {
   final VoidCallback onReset;
 
   @override
-  Widget build(BuildContext context) {
-    return MoeCard(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = source == null
+        ? null
+        : sourceDisplayName(ref.watch(sourceRegistryProvider), source!.id);
+    return KesongCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: MoeStateView(
+      child: KesongStateView(
         compact: true,
         icon: Icons.search_off_rounded,
-        mascot: MoeMascotPose.search,
+        mascot: KesongMascotPose.search,
         title: '没找到“$query”',
-        message: source == null
+        message: scope == null
             ? '三个音源都没找到，换个关键词，或者只搜歌名、歌手名。'
-            : '${source!.label} 没找到，换个关键词或切到「全部」试试。',
+            : '$scope 没找到，换个关键词或切到「全部」试试。',
         actionLabel: '换个关键词',
         actionIcon: Icons.refresh_rounded,
         onAction: onReset,
@@ -1296,12 +1389,12 @@ class _ResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final extraSources = track.alts.length;
-    return MoeCard(
+    return KesongCard(
       padding: EdgeInsets.zero,
-      radius: MoeRadius.lg,
-      child: MoePressable(
+      radius: KesongRadius.lg,
+      child: KesongPressable(
         onTap: onTap,
         haptic: false,
         semanticLabel: '播放 ${track.title}，${track.artist}',
@@ -1311,10 +1404,10 @@ class _ResultTile extends StatelessWidget {
             children: <Widget>[
               Stack(
                 children: <Widget>[
-                  MoeCoverArt(
+                  KesongCoverArt(
                     cover: track.cover,
                     size: 52,
-                    radius: MoeRadius.md,
+                    radius: KesongRadius.md,
                   ),
                   Positioned(
                     right: 2,
@@ -1402,20 +1495,18 @@ class _ResultTile extends StatelessWidget {
   }
 }
 
-class _SourceBadge extends StatelessWidget {
+class _SourceBadge extends ConsumerWidget {
   const _SourceBadge({required this.source});
 
   final MusicSource source;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final base = switch (source) {
-      MusicSource.kugou => const Color(0xFF2F6FD0),
-      MusicSource.qq => const Color(0xFF1F9E63),
-      MusicSource.kuwo => const Color(0xFFB06000),
-    };
+    final dark = theme.brightness == Brightness.dark;
+    final registry = ref.watch(sourceRegistryProvider);
+    final base = sourceColor(registry, source.id);
+    final label = sourceDisplayName(registry, source.id);
     final ink = dark ? Color.lerp(base, Colors.white, 0.45)! : base;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
@@ -1424,7 +1515,7 @@ class _SourceBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        source.label,
+        label,
         style: theme.textTheme.labelSmall?.copyWith(
           fontSize: 9.5,
           height: 1.2,
@@ -1445,7 +1536,7 @@ class _ResultsFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     if (state.loadingMore) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1481,7 +1572,7 @@ class _ResultsFooter extends StatelessWidget {
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
               const SizedBox(height: 6),
-              MoePillChip(
+              KesongPillChip(
                 label: '重试加载',
                 selected: false,
                 icon: Icons.refresh_rounded,
@@ -1497,7 +1588,7 @@ class _ResultsFooter extends StatelessWidget {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: MoePillChip(
+          child: KesongPillChip(
             label: '加载更多',
             selected: false,
             icon: Icons.expand_more_rounded,
@@ -1530,7 +1621,7 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),

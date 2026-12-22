@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../../core/artifacts/artifact_downloader.dart';
 import 'update_manifest.dart';
 
 typedef UpdateProgressCallback = void Function(int received, int? total);
@@ -21,9 +22,12 @@ abstract class UpdateNetwork {
 /// 基于 dart:io HttpClient 的轻量更新网络实现（不额外引入第三方依赖）。
 class HttpUpdateNetwork implements UpdateNetwork {
   HttpUpdateNetwork({HttpClient? client})
-    : _client = client ?? _defaultClient();
+    : _client = client ?? _defaultClient() {
+    _downloader = ArtifactDownloader(client: _client, userAgent: _userAgent);
+  }
 
   final HttpClient _client;
+  late final ArtifactDownloader _downloader;
 
   static HttpClient _defaultClient() {
     return HttpClient()
@@ -78,70 +82,18 @@ class HttpUpdateNetwork implements UpdateNetwork {
     required bool Function() isCancelled,
     int? expectedTotal,
   }) async {
-    IOSink? sink;
     try {
-      final request = await _client
-          .getUrl(uri)
-          .timeout(const Duration(seconds: 15));
-      request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-      request.headers.set(HttpHeaders.acceptHeader, '*/*');
-      final response = await request.close().timeout(
-        const Duration(seconds: 15),
+      await _downloader.download(
+        uri,
+        target,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+        expectedTotal: expectedTotal,
       );
-      if (response.statusCode != 200) {
-        throw UpdateException('下载失败（HTTP ${response.statusCode}）');
-      }
-      final total = response.contentLength > 0
-          ? response.contentLength
-          : expectedTotal;
-      await target.parent.create(recursive: true);
-      if (await target.exists()) await target.delete();
-      sink = target.openWrite();
-      var received = 0;
-      onProgress(0, total);
-      await for (final chunk in response.timeout(const Duration(seconds: 25))) {
-        if (isCancelled()) throw const UpdateCancelled();
-        sink.add(chunk);
-        received += chunk.length;
-        onProgress(received, total);
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-      if (isCancelled()) throw const UpdateCancelled();
-    } on UpdateException {
-      await _closeQuietly(sink);
-      rethrow;
-    } on UpdateCancelled {
-      await _closeQuietly(sink);
-      rethrow;
-    } on TimeoutException {
-      await _closeQuietly(sink);
-      throw const UpdateException('下载超时，请检查网络后重试');
-    } on HandshakeException {
-      await _closeQuietly(sink);
-      throw const UpdateException('下载失败：安全连接异常');
-    } on SocketException {
-      await _closeQuietly(sink);
-      throw const UpdateException('下载失败：网络连接中断');
-    } on HttpException catch (error) {
-      await _closeQuietly(sink);
-      throw UpdateException('下载失败：${error.message}');
-    } on FileSystemException {
-      await _closeQuietly(sink);
-      throw const UpdateException('安装包保存失败，请检查存储空间');
-    } catch (_) {
-      await _closeQuietly(sink);
-      throw const UpdateException('下载失败，请稍后重试');
-    }
-  }
-
-  Future<void> _closeQuietly(IOSink? sink) async {
-    if (sink == null) return;
-    try {
-      await sink.close();
-    } catch (_) {
-      // 忽略关闭临时文件的错误，交给上层统一提示。
+    } on ArtifactCancelled {
+      throw const UpdateCancelled();
+    } on ArtifactDownloadException catch (error) {
+      throw UpdateException(error.message);
     }
   }
 }

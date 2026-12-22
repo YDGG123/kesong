@@ -1,6 +1,7 @@
 package com.yd.kesong.music
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -8,13 +9,17 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
-    private var playerCore: MoPlayerCore? = null
-    private var share: MoShare? = null
+    private var playerCore: KesongPlayerCore? = null
+    private var share: KesongShare? = null
+    private var pluginRuntime: KesongPluginRuntime? = null
+    private var pluginHost: KesongPluginHost? = null
+    private var secrets: KesongSecrets? = null
+    private var webSession: KesongPluginWebSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MoAppState.activity = this
-        MoAppState.visible = true
+        KesongAppState.activity = this
+        KesongAppState.visible = true
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -25,29 +30,53 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        MoPrefs(applicationContext, messenger)
-        MoCache(applicationContext, messenger)
-        MoAccount(applicationContext, messenger)
-        playerCore = MoPlayerCore(this, messenger)
-        share = MoShare(this, messenger)
+        KesongPrefs(applicationContext, messenger)
+        KesongCache(applicationContext, messenger)
+        KesongAccount(applicationContext, messenger)
+        playerCore = KesongPlayerCore(this, messenger)
+        share = KesongShare(this, messenger)
+        pluginRuntime = KesongPluginRuntime(messenger)
+        pluginHost = KesongPluginHost(this, messenger)
+        secrets = KesongSecrets(this, messenger)
+        webSession = KesongPluginWebSession(this, messenger)
+        pluginHost?.importFromIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pluginHost?.importFromIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
-        MoAppState.activity = this
-        MoAppState.visible = true
+        KesongAppState.activity = this
+        KesongAppState.visible = true
     }
 
     override fun onPause() {
-        MoAppState.visible = false
+        KesongAppState.visible = false
         super.onPause()
     }
 
     override fun onDestroy() {
         playerCore?.dispose()
         playerCore = null
-        if (MoAppState.activity === this) MoAppState.activity = null
+        pluginRuntime?.dispose()
+        pluginRuntime = null
+        pluginHost = null
+        webSession?.dispose()
+        webSession = null
+        if (KesongAppState.activity === this) KesongAppState.activity = null
         super.onDestroy()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == KesongPluginHost.REQUEST_PICK_PLUGIN) {
+            pluginHost?.onActivityResult(resultCode, data)
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onRequestPermissionsResult(

@@ -48,7 +48,7 @@ class _FakeResolver implements CommunityResolver {
   @override
   final String name;
   @override
-  Set<MusicSource> get supports => const <MusicSource>{MusicSource.kugou};
+  Set<MusicSource> get supports => <MusicSource>{MusicSource.kugou};
   final Future<PlayUrl> Function(Track track) onResolve;
 
   @override
@@ -201,7 +201,7 @@ void main() {
     test('hasMore 边界：总数耗尽或单源条数不足时收尾', () async {
       final kugou = FakeSourceClient(
         MusicSource.kugou,
-        onSearch: (_) async => SearchResult(tracks: const <Track>[], total: 40),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 40),
       );
       final qq = FakeSourceClient(MusicSource.qq);
       final kuwo = FakeSourceClient(MusicSource.kuwo);
@@ -339,15 +339,15 @@ void main() {
           format: 'mp3',
           partial: true,
         ),
-        onSearch: (_) async => const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
       );
       final kugou = FakeSourceClient(
         MusicSource.kugou,
-        onSearch: (_) async => const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
       );
       final kuwo = FakeSourceClient(
         MusicSource.kuwo,
-        onSearch: (_) async => const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
       );
       final catalog = _catalog(kugou: kugou, qq: qq, kuwo: kuwo);
 
@@ -358,17 +358,17 @@ void main() {
       final failingKugou = FakeSourceClient(
         MusicSource.kugou,
         onResolve: (_) async => throw const SourceException('没版权'),
-        onSearch: (_) async => const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
       );
       final failingQq = FakeSourceClient(
         MusicSource.qq,
         onResolve: (_) async => throw const SourceException('要会员'),
-        onSearch: (_) async => const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
       );
       final failingKuwo = FakeSourceClient(
         MusicSource.kuwo,
         onResolve: (_) async => throw const SourceException('试听片段'),
-        onSearch: (_) async => const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
       );
       final failing = _catalog(
         kugou: failingKugou,
@@ -416,14 +416,12 @@ void main() {
       final catalog = _catalog(
         kugou: FakeSourceClient(
           MusicSource.kugou,
-          onSearch: (_) async =>
-              const SearchResult(tracks: <Track>[], total: 0),
+          onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
         ),
         qq: FakeSourceClient(MusicSource.qq),
         kuwo: FakeSourceClient(
           MusicSource.kuwo,
-          onSearch: (_) async =>
-              const SearchResult(tracks: <Track>[], total: 0),
+          onSearch: (_) async => SearchResult(tracks: <Track>[], total: 0),
           onLyric: (_) async => throw const SourceException('酷我歌词查询失败（301）'),
         ),
         lyricFallback: fallback,

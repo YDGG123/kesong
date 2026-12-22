@@ -96,7 +96,7 @@ Future<_SheetResult> _pumpSheet(
       container: container,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: moeLightTheme,
+        theme: kesongLightTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) {
@@ -228,7 +228,7 @@ void main() {
   group('LyricPoster 画布', () {
     testWidgets('三种风格在亮/暗主题、大字号与超长歌词下都不溢出', (tester) async {
       const longLyric = '这是一句很长很长的歌词用来验证海报在超长歌词和系统大字号下都不会溢出布局还能完整排版并保留完整信息';
-      for (final theme in <ThemeData>[moeLightTheme, moeDarkTheme]) {
+      for (final theme in <ThemeData>[kesongLightTheme, kesongDarkTheme]) {
         for (final style in PosterStyle.values) {
           await tester.pumpWidget(
             MaterialApp(
@@ -271,8 +271,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: moeLightTheme,
-          home: const Scaffold(
+          theme: kesongLightTheme,
+          home: Scaffold(
             body: Center(
               child: SizedBox(
                 width: 260,

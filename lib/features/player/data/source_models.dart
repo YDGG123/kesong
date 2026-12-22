@@ -15,17 +15,26 @@ class SourceException implements Exception {
 }
 
 class SearchResult {
-  const SearchResult({required this.tracks, required this.total});
+  const SearchResult({required this.tracks, required this.total, this.hasMore});
 
   final List<Track> tracks;
   final int total;
+
+  /// 源显式告诉宿主是否还有下一页；为空时沿用 count/total 的旧判定。
+  final bool? hasMore;
 }
 
 class LyricFetch {
-  const LyricFetch({required this.raw, required this.isKrc});
+  const LyricFetch({required this.raw, bool isKrc = false, this.format})
+    : _legacyKrcFlag = isKrc;
 
   final String raw;
-  final bool isKrc;
+  final bool _legacyKrcFlag;
+
+  /// 歌词格式：`lrc` / `krc` / `yrc` / `qrc` / `ttml`，未知为空。
+  final String? format;
+
+  bool get isKrc => _legacyKrcFlag || format == 'krc';
 }
 
 /// 单个音源客户端必须提供的三件事：搜索、取流、歌词。

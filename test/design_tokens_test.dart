@@ -29,21 +29,24 @@ double _contrast(Color a, Color b) {
 
 void main() {
   test('iOS 使用原生 Cupertino 转场（自带左缘右滑返回），Android 保持轻淡入转场', () {
-    final builders = moeLightTheme.pageTransitionsTheme.builders;
+    final builders = kesongLightTheme.pageTransitionsTheme.builders;
     expect(
       builders[TargetPlatform.iOS],
       isA<CupertinoPageTransitionsBuilder>(),
     );
-    expect(builders[TargetPlatform.android], isA<MoePageTransitionsBuilder>());
+    expect(
+      builders[TargetPlatform.android],
+      isA<KesongPageTransitionsBuilder>(),
+    );
   });
 
   group('设计令牌', () {
     test('浅色与深色正文、辅助文字、强调文字满足 WCAG AA', () {
-      for (final colors in <MoeColors>[
-        MoeColors.light,
-        MoeColors.dark,
-        MoeColors.jellyLight,
-        MoeColors.jellyDark,
+      for (final colors in <KesongColors>[
+        KesongColors.light,
+        KesongColors.dark,
+        KesongColors.jellyLight,
+        KesongColors.jellyDark,
       ]) {
         expect(_contrast(colors.ink, colors.bg), greaterThanOrEqualTo(7.0));
         expect(_contrast(colors.inkSoft, colors.bg), greaterThanOrEqualTo(4.5));
@@ -64,17 +67,17 @@ void main() {
     });
 
     test('浅色到深色可以连续插值，不丢令牌', () {
-      final mid = MoeColors.light.lerp(MoeColors.dark, 0.5);
-      expect(mid.bg, isNot(MoeColors.light.bg));
-      expect(mid.bg, isNot(MoeColors.dark.bg));
-      expect(mid.accentInk, isNot(MoeColors.light.accentInk));
+      final mid = KesongColors.light.lerp(KesongColors.dark, 0.5);
+      expect(mid.bg, isNot(KesongColors.light.bg));
+      expect(mid.bg, isNot(KesongColors.dark.bg));
+      expect(mid.accentInk, isNot(KesongColors.light.accentInk));
     });
 
     test('主题挂载颜色扩展与完整文字层级', () {
-      final light = moeLightTheme;
-      final dark = moeDarkTheme;
-      expect(light.extension<MoeColors>(), MoeColors.light);
-      expect(dark.extension<MoeColors>(), MoeColors.dark);
+      final light = kesongLightTheme;
+      final dark = kesongDarkTheme;
+      expect(light.extension<KesongColors>(), KesongColors.light);
+      expect(dark.extension<KesongColors>(), KesongColors.dark);
       expect(
         light.textTheme.bodyLarge?.fontFamilyFallback,
         contains('PingFang SC'),
@@ -83,32 +86,35 @@ void main() {
     });
 
     test('两套主题风格各自挂载浅深色板，默认奶油烘焙', () {
-      expect(MoeThemeStyle.fromName('jelly'), MoeThemeStyle.jelly);
-      expect(MoeThemeStyle.fromName('neon'), MoeThemeStyle.cream);
-      expect(MoeThemeStyle.fromName(null), MoeThemeStyle.cream);
+      expect(KesongThemeStyle.fromName('jelly'), KesongThemeStyle.jelly);
+      expect(KesongThemeStyle.fromName('neon'), KesongThemeStyle.cream);
+      expect(KesongThemeStyle.fromName(null), KesongThemeStyle.cream);
 
-      final creamLight = buildMoeTheme(Brightness.light);
-      expect(creamLight.extension<MoeColors>(), MoeColors.light);
-      expect(creamLight.extension<MoeColors>()!.isJelly, isFalse);
+      final creamLight = buildKesongTheme(Brightness.light);
+      expect(creamLight.extension<KesongColors>(), KesongColors.light);
+      expect(creamLight.extension<KesongColors>()!.isJelly, isFalse);
 
-      final jellyLight = moeThemeFor(MoeThemeStyle.jelly, Brightness.light);
-      final jellyDark = moeThemeFor(MoeThemeStyle.jelly, Brightness.dark);
-      expect(jellyLight.extension<MoeColors>(), MoeColors.jellyLight);
-      expect(jellyDark.extension<MoeColors>(), MoeColors.jellyDark);
-      expect(jellyLight.extension<MoeColors>()!.isJelly, isTrue);
+      final jellyLight = kesongThemeFor(
+        KesongThemeStyle.jelly,
+        Brightness.light,
+      );
+      final jellyDark = kesongThemeFor(KesongThemeStyle.jelly, Brightness.dark);
+      expect(jellyLight.extension<KesongColors>(), KesongColors.jellyLight);
+      expect(jellyDark.extension<KesongColors>(), KesongColors.jellyDark);
+      expect(jellyLight.extension<KesongColors>()!.isJelly, isTrue);
       // 两套风格的色板确实不同，不是只换名字。
-      expect(MoeColors.jellyLight.accent, isNot(MoeColors.light.accent));
-      expect(MoeColors.jellyDark.bg, isNot(MoeColors.dark.bg));
+      expect(KesongColors.jellyLight.accent, isNot(KesongColors.light.accent));
+      expect(KesongColors.jellyDark.bg, isNot(KesongColors.dark.bg));
       expect(
-        MoeColors.forTheme(MoeThemeStyle.cream, Brightness.dark),
-        MoeColors.dark,
+        KesongColors.forTheme(KesongThemeStyle.cream, Brightness.dark),
+        KesongColors.dark,
       );
     });
 
     test('琉璃果冻的强调色渐变与玻璃描边令牌齐全', () {
-      for (final colors in <MoeColors>[
-        MoeColors.jellyLight,
-        MoeColors.jellyDark,
+      for (final colors in <KesongColors>[
+        KesongColors.jellyLight,
+        KesongColors.jellyDark,
       ]) {
         expect(colors.accent2, isNot(colors.accent));
         expect(colors.glassLine.a, greaterThan(0));
@@ -118,27 +124,27 @@ void main() {
         expect(colors.meshC.a, greaterThan(0));
       }
       // 深色琉璃果冻的表面自带低透明度，surfaceAt 不能把它叠成灰白。
-      final darkSurface = MoeColors.jellyDark.surfaceAt(0.72);
+      final darkSurface = KesongColors.jellyDark.surfaceAt(0.72);
       expect(darkSurface.a, lessThan(0.1));
       expect(
-        MoeColors.jellyLight.surfaceAt(0.6).a,
-        lessThan(MoeColors.jellyLight.surface.a),
+        KesongColors.jellyLight.surfaceAt(0.6).a,
+        lessThan(KesongColors.jellyLight.surface.a),
       );
-      expect(MoeColors.light.surfaceAt(0.72).a, closeTo(0.72, 1e-6));
+      expect(KesongColors.light.surfaceAt(0.72).a, closeTo(0.72, 1e-6));
       // 半透明表面叠到实色底上仍是实色，不会把卡片洗成灰白。
-      final blended = MoeColors.jellyDark.surfaceOver(
-        MoeColors.jellyDark.accentSoft,
+      final blended = KesongColors.jellyDark.surfaceOver(
+        KesongColors.jellyDark.accentSoft,
         0.65,
       );
       expect(blended.a, 1.0);
-      expect(blended, isNot(MoeColors.jellyDark.surface));
+      expect(blended, isNot(KesongColors.jellyDark.surface));
       expect(
-        MoeColors.light.surfaceOver(MoeColors.light.accentSoft, 0.5).a,
+        KesongColors.light.surfaceOver(KesongColors.light.accentSoft, 0.5).a,
         1.0,
       );
       // 跨风格插值时 style 在中点切换，不会永远停在起始风格。
-      final mid = MoeColors.light.lerp(MoeColors.jellyLight, 0.6);
-      expect(mid.style, MoeThemeStyle.jelly);
+      final mid = KesongColors.light.lerp(KesongColors.jellyLight, 0.6);
+      expect(mid.style, KesongThemeStyle.jelly);
     });
   });
 }

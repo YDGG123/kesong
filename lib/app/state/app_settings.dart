@@ -8,7 +8,7 @@ import '../../core/storage/key_value_store.dart';
 import '../../features/player/models/quality_preference.dart';
 import '../theme/tokens.dart';
 
-const String kAppSettingsKey = 'moe.settings.v1';
+const String kAppSettingsKey = 'kesong.settings.v1';
 
 /// 播放页歌词字号档位（不影响系统其他文字，系统字体缩放仍会叠加生效）。
 enum LyricTextSize {
@@ -34,7 +34,7 @@ enum LyricTextSize {
 class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
-    this.themeStyle = MoeThemeStyle.cream,
+    this.themeStyle = KesongThemeStyle.cream,
     this.hapticsEnabled = true,
     this.reduceMotion = false,
     this.lyricTextSize = LyricTextSize.standard,
@@ -42,7 +42,7 @@ class AppSettings {
   });
 
   final ThemeMode themeMode;
-  final MoeThemeStyle themeStyle;
+  final KesongThemeStyle themeStyle;
   final bool hapticsEnabled;
   final bool reduceMotion;
   final LyricTextSize lyricTextSize;
@@ -50,7 +50,7 @@ class AppSettings {
 
   AppSettings copyWith({
     ThemeMode? themeMode,
-    MoeThemeStyle? themeStyle,
+    KesongThemeStyle? themeStyle,
     bool? hapticsEnabled,
     bool? reduceMotion,
     LyricTextSize? lyricTextSize,
@@ -90,7 +90,7 @@ class AppSettings {
     final reduceMotion = json['reduceMotion'];
     return AppSettings(
       themeMode: themeMode ?? ThemeMode.system,
-      themeStyle: MoeThemeStyle.fromName(json['themeStyle']),
+      themeStyle: KesongThemeStyle.fromName(json['themeStyle']),
       hapticsEnabled: haptics is bool ? haptics : true,
       reduceMotion: reduceMotion is bool ? reduceMotion : false,
       lyricTextSize: LyricTextSize.fromName(json['lyricTextSize']),
@@ -177,7 +177,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     _persist();
   }
 
-  void setThemeStyle(MoeThemeStyle style) {
+  void setThemeStyle(KesongThemeStyle style) {
     if (state.themeStyle == style) return;
     _userChanged = true;
     state = state.copyWith(themeStyle: style);

@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/state/app_settings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
-import '../../../core/widgets/moe_buttons.dart';
-import '../../../core/widgets/moe_icon_button.dart';
-import '../../../core/widgets/moe_pressable.dart';
+import '../../../core/widgets/kesong_buttons.dart';
+import '../../../core/widgets/kesong_icon_button.dart';
+import '../../../core/widgets/kesong_pressable.dart';
 import '../data/poster_share.dart';
 import '../models/lyric.dart';
 import '../models/poster_style.dart';
@@ -32,7 +32,7 @@ Future<void> showLyricPosterSheet(
     artist: track.artist,
   );
   final safeIndex = posterMappedInitialIndex(lyric.lines, lines, initialIndex);
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (sheetContext) => _LyricPosterSheet(
       track: track,
@@ -126,7 +126,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
       } else {
         await service.saveImage(bytes, name: _fileName);
         if (ref.read(appSettingsProvider).hapticsEnabled) {
-          MoeHaptics.success();
+          KesongHaptics.success();
         }
       }
       if (!mounted) return;
@@ -165,7 +165,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final lineCount = _lines.length;
     final canStep = lineCount > 1;
 
@@ -173,15 +173,15 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
       heightFactor: 0.9,
       child: Padding(
         key: const Key('lyric-poster-sheet'),
-        padding: const EdgeInsets.only(bottom: MoeSpace.xs),
+        padding: const EdgeInsets.only(bottom: KesongSpace.xs),
         child: Column(
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                MoeSpace.xl,
-                MoeSpace.sm,
-                MoeSpace.md,
-                MoeSpace.xs,
+                KesongSpace.xl,
+                KesongSpace.sm,
+                KesongSpace.md,
+                KesongSpace.xs,
               ),
               child: Column(
                 children: <Widget>[
@@ -190,10 +190,10 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
                     height: 4.5,
                     decoration: BoxDecoration(
                       color: colors.line,
-                      borderRadius: BorderRadius.circular(MoeRadius.pill),
+                      borderRadius: BorderRadius.circular(KesongRadius.pill),
                     ),
                   ),
-                  const SizedBox(height: MoeSpace.sm),
+                  const SizedBox(height: KesongSpace.sm),
                   Row(
                     children: <Widget>[
                       Expanded(
@@ -211,7 +211,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
                           ],
                         ),
                       ),
-                      MoeIconButton(
+                      KesongIconButton(
                         icon: Icons.close_rounded,
                         tooltip: '关闭',
                         onTap: () => Navigator.of(context).pop(),
@@ -224,9 +224,9 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   2,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   8,
                 ),
                 child: Column(
@@ -295,7 +295,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
                     Row(
                       children: <Widget>[
                         for (var i = 0; i < PosterStyle.values.length; i++) ...[
-                          if (i > 0) const SizedBox(width: MoeSpace.xs),
+                          if (i > 0) const SizedBox(width: KesongSpace.xs),
                           Expanded(
                             child: _StyleCard(
                               style: PosterStyle.values[i],
@@ -325,9 +325,9 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                MoeGutter.page,
+                KesongGutter.page,
                 2,
-                MoeGutter.page,
+                KesongGutter.page,
                 2,
               ),
               child: Column(
@@ -336,7 +336,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
                     height: 20,
                     child: Center(
                       child: AnimatedSwitcher(
-                        duration: MoeMotion.fast,
+                        duration: KesongMotion.fast,
                         child: _notice == null
                             ? Row(
                                 key: const ValueKey<String>('poster-hint'),
@@ -398,7 +398,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
                     children: <Widget>[
                       Expanded(
                         flex: 3,
-                        child: MoePrimaryButton(
+                        child: KesongPrimaryButton(
                           label: _saving ? '保存中…' : '保存到相册',
                           icon: _saving
                               ? Icons.hourglass_top_rounded
@@ -406,10 +406,10 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
                           onTap: _busy ? null : () => _run(share: false),
                         ),
                       ),
-                      const SizedBox(width: MoeSpace.xs),
+                      const SizedBox(width: KesongSpace.xs),
                       Expanded(
                         flex: 2,
-                        child: MoeGhostButton(
+                        child: KesongGhostButton(
                           label: _sharing ? '准备中…' : '分享',
                           icon: Icons.ios_share_rounded,
                           expand: true,
@@ -443,7 +443,7 @@ class _StyleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final swatch = posterSwatchFor(style, palette);
     final shortDesc = style.description.split(' · ').first;
@@ -453,12 +453,12 @@ class _StyleCard extends StatelessWidget {
       selected: selected,
       label: selected ? '${style.semanticLabel}，已选中' : style.semanticLabel,
       excludeSemantics: true,
-      child: MoePressable(
+      child: KesongPressable(
         onTap: onTap,
         scale: 0.95,
         child: AnimatedContainer(
-          duration: MoeMotion.normal,
-          curve: MoeMotion.emphasized,
+          duration: KesongMotion.normal,
+          curve: KesongMotion.emphasized,
           height: 66,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
           decoration: BoxDecoration(
@@ -467,7 +467,7 @@ class _StyleCard extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: <Color>[swatch.start, swatch.end],
             ),
-            borderRadius: BorderRadius.circular(MoeRadius.md),
+            borderRadius: BorderRadius.circular(KesongRadius.md),
             border: Border.all(
               color: selected ? colors.accentInk : colors.line,
               width: selected ? 2 : 1,
@@ -559,13 +559,13 @@ class _LinePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       decoration: BoxDecoration(
         color: colors.surfaceSoft,
-        borderRadius: BorderRadius.circular(MoeRadius.lg),
+        borderRadius: BorderRadius.circular(KesongRadius.lg),
         border: Border.all(color: colors.lineSoft),
       ),
       child: Row(
@@ -625,9 +625,9 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final enabled = onTap != null;
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       scale: 0.9,
       semanticLabel: semanticLabel,

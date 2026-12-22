@@ -3,186 +3,20 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kesong/features/account/account_controller.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/data/account_http.dart';
-import 'package:kesong/features/account/data/account_repository.dart';
-import 'package:kesong/features/account/data/kugou_account_api.dart';
-import 'package:kesong/features/account/data/secure_session_store.dart';
 import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/library_models.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
+import 'package:kesong/features/player/models/song_match.dart';
 import 'package:kesong/features/player/models/track.dart';
-import 'package:kesong/features/player/player_controller.dart';
+
+import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
 
 import 'support/fakes.dart';
-
-class _StubHttp extends AccountHttp {
-  @override
-  Future<AccountHttpResponse> send(
-    String url, {
-    String method = 'GET',
-    Map<String, String> headers = const <String, String>{},
-    List<int>? body,
-    Duration timeout = const Duration(seconds: 10),
-  }) {
-    throw UnimplementedError('测试里不应该发真实网络请求：$url');
-  }
-}
-
-class _FakeCloudApi extends KugouAccountApi {
-  _FakeCloudApi(MemoryKeyValueStore store)
-    : super(http: _StubHttp(), store: store);
-
-  final List<CloudPlaylist> playlists = <CloudPlaylist>[
-    const CloudPlaylist(
-      listid: 'like1',
-      gid: 'g_like',
-      name: '我喜欢',
-      count: 0,
-      isOwn: false,
-      isLike: true,
-    ),
-  ];
-  final Map<String, List<Track>> tracksByList = <String, List<Track>>{};
-  final List<CloudUploadSong> added = <CloudUploadSong>[];
-  final List<String> addListIds = <String>[];
-  final List<String> removedFileIds = <String>[];
-  final List<String> createdNames = <String>[];
-  int fetchPlaylistsCalls = 0;
-  int fetchTracksCalls = 0;
-  int fetchDailyCalls = 0;
-  bool failLike = false;
-  bool failCreate = false;
-  bool failFetchPlaylists = false;
-  bool failFetchTracks = false;
-
-  @override
-  Future<List<CloudPlaylist>> fetchCloudPlaylists(
-    String token,
-    String userid,
-  ) async {
-    fetchPlaylistsCalls++;
-    if (failFetchPlaylists) {
-      throw const AccountHttpException('歌单接口挂了');
-    }
-    return List<CloudPlaylist>.of(playlists);
-  }
-
-  @override
-  Future<List<Track>> fetchCloudTracks(
-    String token,
-    String userid,
-    CloudPlaylist list, {
-    int page = 1,
-    int pageSize = 300,
-  }) async {
-    fetchTracksCalls++;
-    if (failFetchTracks) {
-      throw const AccountHttpException('云端歌曲接口挂了');
-    }
-    return tracksByList[list.listid] ?? const <Track>[];
-  }
-
-  @override
-  Future<void> addSongsToCloudList(
-    String token,
-    String userid,
-    String listid,
-    List<CloudUploadSong> songs,
-  ) async {
-    if (failLike) throw const AccountHttpException('云端写入失败');
-    added.addAll(songs);
-    addListIds.add(listid);
-  }
-
-  @override
-  Future<void> removeSongsFromCloudList(
-    String token,
-    String userid,
-    String listid,
-    List<String> fileids,
-  ) async {
-    if (failLike) throw const AccountHttpException('云端移除失败');
-    removedFileIds.addAll(fileids);
-  }
-
-  @override
-  Future<CloudPlaylist> createCloudPlaylist(
-    String token,
-    String userid,
-    String name,
-  ) async {
-    if (failCreate) throw const AccountHttpException('建歌单失败');
-    createdNames.add(name);
-    final playlist = CloudPlaylist(
-      listid: 'created_${createdNames.length}',
-      gid: 'g_created',
-      name: name,
-      count: 0,
-      isOwn: true,
-    );
-    playlists.add(playlist);
-    return playlist;
-  }
-
-  @override
-  Future<List<Track>> fetchDailyRecommend(String token, String userid) async {
-    fetchDailyCalls++;
-    return <Track>[_kugou('daily', '每日一首', '歌手')];
-  }
-}
-
-class _TestRepo extends AccountRepository {
-  _TestRepo({
-    required _FakeCloudApi api,
-    required MemoryKeyValueStore store,
-    required this.loggedIn,
-  }) : super(api: api, sessionStore: MemorySecureSessionStore(), store: store);
-
-  final bool loggedIn;
-
-  @override
-  Future<T> withAuth<T>(
-    Future<T> Function(String token, String userid) run,
-  ) async {
-    if (!loggedIn) {
-      throw const AccountHttpException('还没登录酷狗账号');
-    }
-    return run('tok', 'u1');
-  }
-}
-
-class _TestAccount extends AccountController {
-  _TestAccount({required this.loggedIn});
-
-  final bool loggedIn;
-
-  @override
-  AccountState build() {
-    return loggedIn
-        ? const AccountState(
-            session: AccountSession(token: 'tok', userid: 'u1', nickname: '小萌'),
-            ready: true,
-          )
-        : const AccountState(ready: true);
-  }
-}
-
-/// 可在测试里改写 session（模拟续期换 token / 资料刷新换昵称）的登录态。
-class _MutableAccount extends AccountController {
-  @override
-  AccountState build() => const AccountState(
-    session: AccountSession(token: 'tok', userid: 'u1', nickname: '小萌'),
-    ready: true,
-  );
-
-  void updateNickname(String nickname) {
-    state = state.copyWith(session: state.session.copyWith(nickname: nickname));
-  }
-}
+import 'support/plugin_account_fakes.dart';
 
 /// 恢复开始时先拍下磁盘快照，等测试放行才返回，用来复现启动恢复竞态。
 class _DelayedStore extends MemoryKeyValueStore {
@@ -228,25 +62,45 @@ Track _qq(String ref, String title, String artist) {
 class _Harness {
   _Harness({
     MemoryKeyValueStore? store,
-    _FakeCloudApi? api,
+    FakeCloudGateway? api,
     this.loggedIn = false,
     SearchHandler? onSearch,
-    _MutableAccount? account,
   }) : store = store ?? MemoryKeyValueStore(),
-       api = api ?? _FakeCloudApi(MemoryKeyValueStore()) {
+       api = api ?? FakeCloudGateway() {
+    if (onSearch != null) {
+      this.api.likeTransform = (track) async {
+        if (track.source.id == 'kugou' && track.ref.isNotEmpty) return track;
+        final keyword = '${track.title} ${track.artist}'.trim();
+        if (keyword.isEmpty) return null;
+        final result = await onSearch(keyword);
+        final wantTitle = normSongTitle(track.title);
+        final wantArtist = normSongArtist(track.artist);
+        Track? best;
+        var bestScore = -1;
+        for (final item in result.tracks) {
+          if (item.ref.isEmpty) continue;
+          final itemTitle = normSongTitle(item.title);
+          final titleHit = itemTitle == wantTitle;
+          final artistHit =
+              wantArtist.isNotEmpty &&
+              normSongArtist(item.artist).contains(wantArtist);
+          if (!titleHit && !(artistHit && itemTitle.contains(wantTitle))) {
+            continue;
+          }
+          final score = (titleHit ? 2 : 0) + (artistHit ? 1 : 0);
+          if (score > bestScore) {
+            bestScore = score;
+            best = item;
+          }
+        }
+        return best;
+      };
+    }
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         keyValueStoreProvider.overrideWithValue(this.store),
-        kugouClientProvider.overrideWithValue(
-          FakeKugouClient(onSearch: onSearch),
-        ),
-        accountControllerProvider.overrideWith(
-          () => account ?? _TestAccount(loggedIn: loggedIn),
-        ),
-        accountRepositoryProvider.overrideWithValue(
-          _TestRepo(api: this.api, store: this.store, loggedIn: loggedIn),
-        ),
+        ...pluginAccountOverrides(loggedIn: loggedIn, gateway: this.api),
       ],
     );
     addTearDown(container.dispose);
@@ -254,7 +108,7 @@ class _Harness {
 
   final MemoryKeyValueStore store;
   final bool loggedIn;
-  final _FakeCloudApi api;
+  final FakeCloudGateway api;
   late final ProviderContainer container;
 
   LibraryController get controller =>
@@ -490,8 +344,7 @@ void main() {
     });
 
     test('资料刷新只换 session 对象时，已加载的云端歌单与喜欢不会被清空', () async {
-      final account = _MutableAccount();
-      final h = _Harness(loggedIn: true, account: account);
+      final h = _Harness(loggedIn: true);
       h.api.tracksByList['like1'] = <Track>[_kugou('H1', '晴天', '周杰伦')];
       await h.bootCloud();
       await _waitFor(
@@ -501,7 +354,10 @@ void main() {
         reason: '等待歌单与喜欢加载完成',
       );
 
-      account.updateNickname('新昵称');
+      final accounts = h.container.read(
+        pluginAccountManagerProvider.notifier,
+      ) as FakePluginAccountsNotifier;
+      accounts.updateNickname('新昵称');
       await Future<void>.delayed(const Duration(milliseconds: 30));
       expect(h.cloudState.playlists, isNotEmpty);
       expect(h.cloudState.likedTracks, isNotEmpty);
@@ -538,7 +394,7 @@ void main() {
           h.cloudState.playlists.firstWhere((p) => p.listid == 'pl2');
       expect(commute().cover, 'https://img/new.jpg');
 
-      final stored = await h.store.getString('mo.cloud.lists.v1');
+      final stored = await h.store.getString('kesong.cloud.lists.v1');
       expect(stored, contains('https://img/new.jpg'));
 
       final tracks = await h.cloud.fetchPlaylistTracks(commute());
@@ -627,8 +483,7 @@ void main() {
     test('跨源找不到同款时报中文错误且不写云端', () async {
       final h = _Harness(
         loggedIn: true,
-        onSearch: (keyword) async =>
-            const SearchResult(tracks: <Track>[], total: 0),
+        onSearch: (keyword) async => SearchResult(tracks: <Track>[], total: 0),
       );
       await h.bootCloud();
       final q = _qq('q2', '搜不到的歌', '某人');
@@ -680,7 +535,7 @@ void main() {
         ),
       );
 
-      final api2 = _FakeCloudApi(MemoryKeyValueStore())
+      final api2 = FakeCloudGateway()
         ..failFetchPlaylists = true
         ..failFetchTracks = true;
       final reopened = _Harness(store: store, api: api2, loggedIn: true);
@@ -697,7 +552,7 @@ void main() {
       final a = _kugou('H1', '晴天', '周杰伦');
       await h.cloud.toggleLike(a);
 
-      final api2 = _FakeCloudApi(MemoryKeyValueStore())..failFetchTracks = true;
+      final api2 = FakeCloudGateway()..failFetchTracks = true;
       final reopened = _Harness(store: store, api: api2, loggedIn: true);
       await reopened.bootCloud();
       expect(reopened.cloudState.likedTracks.single.ref, 'H1');

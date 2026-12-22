@@ -54,7 +54,7 @@ class _PlayerProgressState extends State<PlayerProgress> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
 
     return AnimatedBuilder(
@@ -156,7 +156,7 @@ class _ProgressPainter extends CustomPainter {
 
   final double fraction;
   final bool dragging;
-  final MoeColors colors;
+  final KesongColors colors;
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -3,16 +3,12 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kesong/features/account/account_controller.dart';
-import 'package:kesong/features/account/data/account_repository.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/data/account_http.dart';
-import 'package:kesong/features/account/data/kugou_account_api.dart';
-import 'package:kesong/features/account/data/secure_session_store.dart';
 import 'package:kesong/features/account/models/account_models.dart';
-import 'package:kesong/features/player/data/device_identity.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
+import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/models/disliked_track.dart';
@@ -20,69 +16,7 @@ import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
 
 import 'support/fakes.dart';
-
-class _Call {
-  _Call(this.url, this.method, this.headers, this.body);
-  final String url;
-  final String method;
-  final Map<String, String> headers;
-  final String body;
-}
-
-class _FakeHttp extends AccountHttp {
-  _FakeHttp(this.handler);
-  FutureOr<AccountHttpResponse> Function(_Call call) handler;
-  final List<_Call> calls = <_Call>[];
-
-  @override
-  Future<AccountHttpResponse> send(
-    String url, {
-    String method = 'GET',
-    Map<String, String> headers = const <String, String>{},
-    List<int>? body,
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
-    final call = _Call(
-      url,
-      method,
-      headers,
-      body == null ? '' : utf8.decode(body),
-    );
-    calls.add(call);
-    return handler(call);
-  }
-}
-
-AccountHttpResponse _json(Object data, {int status = 200}) {
-  final text = data is String ? data : jsonEncode(data);
-  return AccountHttpResponse(
-    status: status,
-    text: text,
-    bytes: utf8.encode(text),
-    headers: const <String, String>{},
-  );
-}
-
-/// 永远不该被真正调用的 HTTP：控制器测试都覆写了会用到的接口。
-class _NullHttp extends AccountHttp {
-  @override
-  Future<AccountHttpResponse> send(
-    String url, {
-    String method = 'GET',
-    Map<String, String> headers = const <String, String>{},
-    List<int>? body,
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
-    return _json(<String, Object?>{'status': 1, 'data': <String, Object?>{}});
-  }
-}
-
-class _Bridge implements AccountNativeBridge {
-  @override
-  Future<Map<String, String>?> riskVerify(String txAppId) async => null;
-  @override
-  Future<LoginResult?> loginWeb() async => null;
-}
+import 'support/plugin_account_fakes.dart';
 
 Track _withFile(Track track, String fileid) {
   return Track(
@@ -102,159 +36,37 @@ Track _withFile(Track track, String fileid) {
   );
 }
 
-class _StubApi extends KugouAccountApi {
-  _StubApi()
-    : super(
-        http: _NullHttp(),
-        store: MemoryKeyValueStore(),
-        now: () => DateTime(2026, 12, 17, 12),
-      );
-
-  final List<
-    ({bool add, List<({String hash, String name, String mixsongid})> items})
-  >
-  edits =
-      <
-        ({bool add, List<({String hash, String name, String mixsongid})> items})
-      >[];
-  List<DislikedTrack> remote = <DislikedTrack>[];
-  int fetchCalls = 0;
-  Completer<void>? fetchGate;
-  bool failEdit = false;
-  bool failFetch = false;
-  bool failRemove = false;
-  List<CloudPlaylist> playlists = <CloudPlaylist>[];
-  List<Track> liked = <Track>[];
-  final List<String> removedFileIds = <String>[];
-
-  @override
-  Future<void> editAccountDislikes(
-    String token,
-    String userid, {
-    required bool add,
-    required List<({String hash, String name, String mixsongid})> items,
-    int moduleId = KugouAccountApi.dislikeModuleId,
-  }) async {
-    if (failEdit) throw const AccountHttpException('官方黑名单写入失败');
-    edits.add((add: add, items: List.of(items)));
-  }
-
-  @override
-  Future<List<DislikedTrack>> fetchAccountDislikes(
-    String token,
-    String userid, {
-    int pageSize = 500,
-    int moduleId = KugouAccountApi.dislikeModuleId,
-  }) async {
-    fetchCalls++;
-    final gate = fetchGate;
-    if (gate != null) await gate.future;
-    if (failFetch) throw const AccountHttpException('读取官方不喜欢失败');
-    return List<DislikedTrack>.of(remote);
-  }
-
-  @override
-  Future<RefreshedSession> refreshToken(String token, String userid) async {
-    return RefreshedSession(token: token, userid: userid);
-  }
-
-  @override
-  Future<DeviceIdentity> registerDevice(String token, String userid) async {
-    return const DeviceIdentity(mid: 'mid', dfid: 'dfid-1', registered: true);
-  }
-
-  @override
-  Future<VipInfo> fetchVipInfo(String token, String userid) async {
-    return const VipInfo(vipType: 2, expireAt: 4102444800000, label: '豪华 VIP');
-  }
-
-  @override
-  Future<UserProfile> fetchUserInfo(String token, String userid) async {
-    return const UserProfile(nickname: '小萌', avatar: '');
-  }
-
-  @override
-  Future<List<CloudPlaylist>> fetchCloudPlaylists(
-    String token,
-    String userid,
-  ) async {
-    return List<CloudPlaylist>.of(playlists);
-  }
-
-  @override
-  Future<List<Track>> fetchCloudTracks(
-    String token,
-    String userid,
-    CloudPlaylist list, {
-    int page = 1,
-    int pageSize = 300,
-  }) async {
-    if (list.isLike) return List<Track>.of(liked);
-    return const <Track>[];
-  }
-
-  @override
-  Future<List<Track>> fetchDailyRecommend(String token, String userid) async {
-    return const <Track>[];
-  }
-
-  @override
-  Future<void> removeSongsFromCloudList(
-    String token,
-    String userid,
-    String listid,
-    List<String> fileids,
-  ) async {
-    if (failRemove) throw const AccountHttpException('取消喜欢失败');
-    removedFileIds.addAll(fileids);
-    liked.removeWhere((item) => fileids.contains(item.cloudFileid));
-  }
-}
-
 class _DislikeHarness {
   _DislikeHarness({
     bool loggedIn = false,
     MemoryKeyValueStore? store,
-    MemorySecureSessionStore? secure,
-    _StubApi? api,
+    FakeCloudGateway? api,
     FakeKugouClient? kugou,
   }) : store = store ?? MemoryKeyValueStore(),
-       secure = secure ?? MemorySecureSessionStore(),
-       api = api ?? _StubApi(),
+       api = api ?? FakeCloudGateway(),
        kugou = kugou ?? FakeKugouClient() {
-    if (loggedIn) {
-      this.secure.session = const AccountSession(
-        token: 'tok',
-        userid: 'u1',
-        nickname: '小萌',
-      );
-      this.store.setString(
-        AccountRepository.loginIdentityKey,
-        AccountRepository.loginIdentityConcept,
-      );
-    }
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         keyValueStoreProvider.overrideWithValue(this.store),
-        secureSessionStoreProvider.overrideWithValue(this.secure),
-        accountNativeBridgeProvider.overrideWithValue(_Bridge()),
-        kugouAccountApiProvider.overrideWithValue(this.api),
         playerEngineProvider.overrideWithValue(FakePlayerEngine()),
-        kugouClientProvider.overrideWithValue(this.kugou),
         musicCatalogProvider.overrideWithValue(
           buildTestCatalog(kugou: this.kugou),
+        ),
+        sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
+        sourceClientsProvider.overrideWithValue(
+          <MusicSource, MusicSourceClient>{MusicSource.kugou: this.kugou},
         ),
         playbackClockProvider.overrideWithValue(
           PlaybackClock(nowMicros: () => 0),
         ),
+        ...pluginAccountOverrides(loggedIn: loggedIn, gateway: this.api),
       ],
     );
   }
 
   final MemoryKeyValueStore store;
-  final MemorySecureSessionStore secure;
-  final _StubApi api;
+  final FakeCloudGateway api;
   final FakeKugouClient kugou;
   late final ProviderContainer container;
 
@@ -267,7 +79,6 @@ class _DislikeHarness {
 
   /// 启动账号与不喜欢控制器：已登录时 build 会自动拉一次官方列表。
   Future<void> boot() async {
-    container.listen(accountControllerProvider, (_, _) {});
     container.listen(dislikeControllerProvider, (_, _) {});
     await settle();
   }
@@ -358,7 +169,7 @@ void main() {
 
     test('匹配：酷狗同源按 hash 不分大小写，跨源按歌名 + 歌手', () {
       final entry = _entry(ref: 'hasha', synced: true);
-      const upper = Track(
+      final upper = Track(
         id: 'kugou:HASHA',
         source: MusicSource.kugou,
         title: '完全不同的显示名',
@@ -370,7 +181,7 @@ void main() {
       expect(entry.matches(kQqTrackA), isTrue, reason: 'QQ 的稻香同歌名同歌手');
       expect(
         entry.matches(
-          const Track(
+          Track(
             id: 'kuwo:live',
             source: MusicSource.kuwo,
             title: '稻香 (Live)',
@@ -384,7 +195,7 @@ void main() {
       expect(entry.matches(kTrackB), isFalse);
       expect(
         entry.matches(
-          const Track(
+          Track(
             id: 'qq:other',
             source: MusicSource.qq,
             title: '稻香',
@@ -399,7 +210,7 @@ void main() {
       final localOnly = _entry(ref: '', title: '专属歌曲', artist: '某歌手');
       expect(
         localOnly.matches(
-          const Track(
+          Track(
             id: 'qq:z',
             source: MusicSource.qq,
             title: '专属歌曲',
@@ -417,231 +228,6 @@ void main() {
         entry.sameEntry(_entry(ref: 'hasha', title: '别的', artist: '')),
         isTrue,
       );
-    });
-  });
-
-  group('官方内容黑名单接口', () {
-    test('editAccountDislikes：请求地址、头部、items 与裸 RSA 证明', () async {
-      final http = _FakeHttp(
-        (_) =>
-            _json(<String, Object?>{'status': 1, 'data': <String, Object?>{}}),
-      );
-      final api = KugouAccountApi(
-        http: http,
-        store: MemoryKeyValueStore(),
-        now: () => DateTime.utc(2026, 12, 17),
-      );
-      await api.editAccountDislikes(
-        'tok123',
-        '42',
-        add: true,
-        items: <({String hash, String name, String mixsongid})>[
-          (hash: 'ABCDEF', name: '周杰伦 - 稻香', mixsongid: '1001'),
-        ],
-      );
-      final call = http.calls.single;
-      expect(
-        call.url,
-        contains('https://relationuser.kugou.com/v1/edit_list_items'),
-      );
-      expect(call.method, 'POST');
-      expect(call.headers['Cookie'], 'token=tok123; userid=42');
-      expect(call.headers['KG-TID'], '473');
-      // 官方写接口要求 token/userid 同时出现在查询参数里（否则返回成功但不落库）。
-      final editQuery = Uri.parse(call.url).queryParameters;
-      expect(editQuery['token'], 'tok123');
-      expect(editQuery['userid'], '42');
-      final body = jsonDecode(call.body) as Map<String, dynamic>;
-      expect(body['userid'], 42);
-      expect(body['source'], 3);
-      expect(body['label'], 'song');
-      expect(body['action'], 'add');
-      expect(RegExp(r'^[0-9a-f]{256}$').hasMatch('${body['p']}'), isTrue);
-      final items = body['items'] as List<dynamic>;
-      expect(items, hasLength(1));
-      final item = items.single as Map<String, dynamic>;
-      expect(item['k'], 'abcdef');
-      final value = jsonDecode(item['v'] as String) as Map<String, dynamic>;
-      expect(value['n'], '周杰伦 - 稻香');
-      expect(value['m'], '1001');
-      expect(value['t'], isA<String>());
-
-      await api.editAccountDislikes(
-        'tok123',
-        '42',
-        add: false,
-        items: <({String hash, String name, String mixsongid})>[
-          (hash: 'abcdef', name: '周杰伦 - 稻香', mixsongid: '1001'),
-        ],
-      );
-      final second = jsonDecode(http.calls.last.body) as Map<String, dynamic>;
-      expect(second['action'], 'delete');
-    });
-
-    test('editAccountDislikes：status≠1 抛出官方错误，空 hash 直接拒绝', () async {
-      final http = _FakeHttp(
-        (_) => _json(<String, Object?>{
-          'status': 0,
-          'error_code': 30001,
-          'error_message': '登录信息已失效',
-        }),
-      );
-      final api = KugouAccountApi(http: http, store: MemoryKeyValueStore());
-      Object? error;
-      try {
-        await api.editAccountDislikes(
-          'tok',
-          '42',
-          add: true,
-          items: <({String hash, String name, String mixsongid})>[
-            (hash: 'abc', name: '周杰伦 - 稻香', mixsongid: ''),
-          ],
-        );
-      } catch (e) {
-        error = e;
-      }
-      expect(error, isA<AccountHttpException>());
-      expect('$error', contains('加入不喜欢失败'));
-      expect('$error', contains('登录信息已失效'));
-
-      final before = http.calls.length;
-      await expectLater(
-        api.editAccountDislikes(
-          'tok',
-          '42',
-          add: true,
-          items: <({String hash, String name, String mixsongid})>[
-            (hash: '  ', name: '周杰伦 - 稻香', mixsongid: ''),
-          ],
-        ),
-        throwsA(isA<AccountHttpException>()),
-      );
-      expect(http.calls.length, before);
-    });
-
-    test('fetchAccountDislikes：分页拉全、兼容多种响应形状并去重', () async {
-      final http = _FakeHttp((call) {
-        final body = jsonDecode(call.body) as Map<String, dynamic>;
-        final page = body['page'];
-        if (page == 1) {
-          return _json(<String, Object?>{
-            'status': 1,
-            'data': <String, Object?>{
-              'total': 3,
-              'info': <Object?>[
-                <String, Object?>{
-                  'song_k': 'AAA',
-                  'song_v': jsonEncode(<String, Object?>{
-                    'n': '周杰伦 - 稻香',
-                    'm': '1001',
-                    't': '1700000000',
-                  }),
-                },
-                <String, Object?>{
-                  'k': 'bbb',
-                  'v': <String, Object?>{
-                    'n': '周杰伦 - 晴天',
-                    'm': 1002,
-                    't': 1700000100,
-                  },
-                },
-              ],
-            },
-          });
-        }
-        return _json(<String, Object?>{
-          'status': 1,
-          'data': <String, Object?>{
-            'total': 3,
-            'info': <Object?>[
-              <String, Object?>{
-                'song_k': 'bbb',
-                'song_v': <String, Object?>{'n': '晴 天 - 周杰伦', 't': '1'},
-              },
-              <String, Object?>{'song_k': 'ccc', 'song_v': '只有歌名'},
-            ],
-          },
-        });
-      });
-      final api = KugouAccountApi(
-        http: http,
-        store: MemoryKeyValueStore(),
-        now: () => DateTime.utc(2026, 12, 17),
-      );
-      final rows = await api.fetchAccountDislikes('tok', '42', pageSize: 2);
-      expect(http.calls, hasLength(2), reason: '首页满页继续翻下一页');
-      for (final call in http.calls) {
-        expect(
-          call.url,
-          contains('https://relationuser.kugou.com/v2/get_list_items'),
-        );
-        expect(call.headers['Cookie'], 'token=tok; userid=42');
-        expect(call.headers['KG-TID'], '473');
-        final listQuery = Uri.parse(call.url).queryParameters;
-        expect(listQuery['token'], 'tok');
-        expect(listQuery['userid'], '42');
-      }
-      final firstBody =
-          jsonDecode(http.calls.first.body) as Map<String, dynamic>;
-      expect(firstBody['page'], 1);
-      expect(firstBody['pagesize'], 2);
-      expect(firstBody['source'], 3);
-      expect(firstBody['label'], 'song');
-      expect(RegExp(r'^[0-9a-f]{256}$').hasMatch('${firstBody['p']}'), isTrue);
-      expect(
-        (jsonDecode(http.calls.last.body) as Map<String, dynamic>)['page'],
-        2,
-      );
-
-      expect(rows.map((item) => item.ref).toList(), <String>[
-        'aaa',
-        'bbb',
-        'ccc',
-      ]);
-      expect(rows[0].title, '稻香');
-      expect(rows[0].artist, '周杰伦');
-      expect(rows[0].mixsongid, '1001');
-      expect(rows[0].at, 1700000000000);
-      expect(rows[0].synced, isTrue);
-      expect(rows[1].title, '晴天');
-      expect(rows[1].mixsongid, '1002');
-      expect(rows[2].title, '只有歌名');
-      expect(rows[2].artist, '');
-      expect(rows[2].at, 0);
-
-      // 另一种形状：data 直接是列表，一页就结束。
-      final listHttp = _FakeHttp(
-        (_) => _json(<String, Object?>{
-          'status': 1,
-          'data': <Object?>[
-            <String, Object?>{
-              'hash': 'DDD',
-              'value': <String, Object?>{'n': '周杰伦 - 夜曲', 'm': '1004'},
-            },
-          ],
-        }),
-      );
-      final listApi = KugouAccountApi(http: listHttp);
-      final listRows = await listApi.fetchAccountDislikes('tok', '42');
-      expect(listHttp.calls, hasLength(1));
-      expect(listRows.single.ref, 'ddd');
-      expect(listRows.single.title, '夜曲');
-      expect(listRows.single.artist, '周杰伦');
-    });
-
-    test('fetchAccountDislikes：status≠1 抛错', () async {
-      final http = _FakeHttp(
-        (_) => _json(<String, Object?>{'status': 0, 'error': '签名错误'}),
-      );
-      final api = KugouAccountApi(http: http);
-      Object? error;
-      try {
-        await api.fetchAccountDislikes('tok', '42');
-      } catch (e) {
-        error = e;
-      }
-      expect(error, isA<AccountHttpException>());
-      expect('$error', contains('读取不喜欢列表失败'));
     });
   });
 
@@ -674,7 +260,7 @@ void main() {
 
       // 重复标同一首不会产生两条。
       await h.controller.dislike(
-        const Track(
+        Track(
           id: 'qq:dup',
           source: MusicSource.qq,
           title: '稻香',
@@ -823,10 +409,8 @@ void main() {
     test('跨源曲目：搜到酷狗同款就用酷狗 hash 写黑名单', () async {
       final h = _DislikeHarness(loggedIn: true);
       addTearDown(h.dispose);
-      h.kugou.onSearch = (keyword) async => const SearchResult(
-        tracks: <Track>[kTrackB, kTrackC, kTrackA],
-        total: 3,
-      );
+      h.kugou.onSearch = (keyword) async =>
+          SearchResult(tracks: <Track>[kTrackB, kTrackC, kTrackA], total: 3);
       await h.boot();
 
       final outcome = await h.controller.dislike(kQqTrackA);
@@ -847,10 +431,10 @@ void main() {
       final h = _DislikeHarness(loggedIn: true);
       addTearDown(h.dispose);
       h.kugou.onSearch = (_) async =>
-          const SearchResult(tracks: <Track>[kTrackA, kTrackB], total: 2);
+          SearchResult(tracks: <Track>[kTrackA, kTrackB], total: 2);
       await h.boot();
 
-      const foreign = Track(
+      final foreign = Track(
         id: 'qq:foreign',
         source: MusicSource.qq,
         title: '没有这首歌',
@@ -870,7 +454,7 @@ void main() {
     });
 
     test('已喜欢的歌点不喜欢：先取消喜欢再写黑名单；取消失败就不继续', () async {
-      final api = _StubApi()
+      final api = FakeCloudGateway()
         ..playlists = <CloudPlaylist>[
           const CloudPlaylist(
             listid: '1',
@@ -955,7 +539,7 @@ void main() {
       await h.boot();
       expect(
         h.state.isDisliked(
-          const Track(
+          Track(
             id: 'qq:local-only',
             source: MusicSource.qq,
             title: '只在本地',
@@ -976,7 +560,7 @@ void main() {
       await _seedLocal(store, <DislikedTrack>[
         _entry(ref: '', title: '只在本地', artist: '某人', at: 1),
       ]);
-      final api = _StubApi()
+      final api = FakeCloudGateway()
         ..remote = <DislikedTrack>[
           _entry(
             ref: 'hasha',
@@ -1030,7 +614,7 @@ void main() {
         // 官方已有同款 → 用官方条目，不重复补传。
         _entry(ref: 'hashb', title: '晴天（本地旧名）', artist: '周杰伦', at: 8),
       ]);
-      final api = _StubApi()
+      final api = FakeCloudGateway()
         ..remote = <DislikedTrack>[
           _entry(
             ref: 'hashb',

@@ -1,0 +1,1229 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show File, Platform;
+
+import 'package:crypto/crypto.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme/tokens.dart';
+import '../../../core/app_info.dart';
+import '../../player/data/community_resolvers.dart';
+import '../../player/data/source_models.dart';
+import '../../player/data/source_registry.dart';
+import '../../player/models/source_descriptor.dart';
+import '../../player/models/track.dart';
+import '../../player/player_controller.dart';
+import '../auth/plugin_account_manager.dart';
+import '../auth/plugin_account_store.dart';
+import '../auth/plugin_risk_verify.dart';
+import '../auth/plugin_web_session.dart';
+import '../capabilities/host_bridge.dart';
+import '../capabilities/plugin_cookies.dart';
+import '../capabilities/plugin_http_transport.dart';
+import '../capabilities/plugin_secrets.dart';
+import '../capabilities/plugin_source_adapter.dart';
+import '../models/plugin_error.dart';
+import '../models/plugin_manifest.dart';
+import '../models/plugin_record.dart';
+import '../models/plugin_signature.dart';
+import '../runtime/plugin_runtime.dart';
+import '../runtime/quickjs_plugin_runtime.dart';
+import 'plugin_package.dart';
+import 'plugin_repository.dart';
+import 'plugin_storage_fs.dart';
+
+/// 设备信息快照（注入 host.device）。
+@immutable
+class PluginDeviceInfo {
+  const PluginDeviceInfo({
+    required this.platform,
+    required this.osVersion,
+    required this.language,
+    required this.appVersion,
+  });
+
+  final String platform;
+  final String osVersion;
+  final String language;
+  final String appVersion;
+}
+
+PluginDeviceInfo _defaultDeviceInfo() {
+  final platform = defaultTargetPlatform == TargetPlatform.iOS
+      ? 'ios'
+      : 'android';
+  String osVersion = '';
+  try {
+    osVersion = Platform.operatingSystemVersion;
+  } catch (_) {
+    osVersion = '';
+  }
+  return PluginDeviceInfo(
+    platform: platform,
+    osVersion: osVersion,
+    language: 'zh-Hans',
+    appVersion: kAppVersion,
+  );
+}
+
+final pluginDeviceInfoProvider = Provider<PluginDeviceInfo>((ref) {
+  return _defaultDeviceInfo();
+});
+
+final pluginHostProvider = Provider<KesongPluginHost>((ref) {
+  return KesongPluginHost();
+});
+
+final pluginStorageFsProvider = Provider<PluginStorageFs>((ref) {
+  return IoPluginStorageFs(host: ref.watch(pluginHostProvider));
+});
+
+final pluginHttpTransportProvider = Provider<PluginHttpTransport>((ref) {
+  return IoPluginHttpTransport();
+});
+
+/// 读取待安装的插件包文件（测试可覆盖，避免触发真实磁盘 IO）。
+typedef PluginFileReader = Future<Uint8List> Function(String path);
+
+Future<Uint8List> _readPluginPackageFile(String path) async {
+  final file = File(path);
+  final size = await file.length();
+  if (size > PluginPackageLimits.maxPackageBytes) {
+    throw const PluginException('too-large', '插件包超过 32 MB 上限，无法安装');
+  }
+  return file.readAsBytes();
+}
+
+final pluginFileReaderProvider = Provider<PluginFileReader>((ref) {
+  return _readPluginPackageFile;
+});
+
+/// 内置官方插件签名公钥（测试可覆盖为临时密钥对）。
+final pluginOfficialKeyProvider = Provider<PluginOfficialKey>((ref) {
+  return kOfficialPluginKey;
+});
+
+final pluginRepositoryProvider = Provider<PluginRepository>((ref) {
+  return PluginRepository(
+    store: ref.watch(keyValueStoreProvider),
+    fs: ref.watch(pluginStorageFsProvider),
+    appVersion: ref.watch(pluginDeviceInfoProvider).appVersion,
+    officialKey: ref.watch(pluginOfficialKeyProvider),
+  );
+});
+
+/// 运行时工厂：生产用 Plan B 原生 QuickJS；测试覆盖为 FakePluginRuntime。
+final pluginRuntimeFactoryProvider = Provider<PluginRuntime Function()>((ref) {
+  return QuickJsPluginRuntime.new;
+});
+
+/// `host.ui.toast` 的出口；默认不做事，App 层可覆盖为 SnackBar。
+final pluginToastSinkProvider =
+    Provider<void Function(String pluginName, String text)>((ref) {
+      return (_, _) {};
+    });
+
+enum PluginStatus { disabled, starting, running, error }
+
+@immutable
+class PluginEntryState {
+  const PluginEntryState({
+    required this.record,
+    required this.manifest,
+    required this.status,
+    this.error,
+    this.digestMismatch = false,
+  });
+
+  final InstalledPluginRecord record;
+  final PluginManifest? manifest;
+  final PluginStatus status;
+
+  /// 当前错误提示（error 状态或详情页展示）。
+  final String? error;
+  final bool digestMismatch;
+
+  String get id => record.id;
+  String get name => manifest?.name ?? record.id;
+}
+
+@immutable
+class PluginManagerState {
+  const PluginManagerState({
+    this.bootstrapped = false,
+    this.entries = const <PluginEntryState>[],
+  });
+
+  final bool bootstrapped;
+  final List<PluginEntryState> entries;
+
+  PluginEntryState? entry(String id) {
+    for (final entry in entries) {
+      if (entry.id == id) return entry;
+    }
+    return null;
+  }
+
+  int get runningCount =>
+      entries.where((entry) => entry.status == PluginStatus.running).length;
+}
+
+final pluginManagerProvider =
+    NotifierProvider<PluginManagerNotifier, PluginManagerState>(
+      PluginManagerNotifier.new,
+    );
+
+/// 插件生命周期管理器：启动/停用/重载/安装/卸载，并把运行中的源写入宿主的。
+class PluginManagerNotifier extends Notifier<PluginManagerState> {
+  final Map<String, PluginEntryState> _entries = <String, PluginEntryState>{};
+  final Map<String, _RunningPlugin> _running = <String, _RunningPlugin>{};
+  bool _bootstrapped = false;
+
+  PluginRepository get _repo => ref.read(pluginRepositoryProvider);
+
+  /// 当前全部插件条目（供能力网关等只读查询）。
+  List<PluginEntryState> get entries => state.entries;
+
+  @override
+  PluginManagerState build() {
+    ref.onDispose(() {
+      for (final plugin in _running.values.toList()) {
+        plugin.disposeDetached();
+      }
+      _running.clear();
+    });
+    return const PluginManagerState();
+  }
+
+  void _emit({bool? bootstrapped}) {
+    final list = _entries.values.toList()
+      ..sort((a, b) => a.record.installedAt.compareTo(b.record.installedAt));
+    state = PluginManagerState(
+      bootstrapped: bootstrapped ?? state.bootstrapped,
+      entries: List<PluginEntryState>.unmodifiable(list),
+    );
+  }
+
+  List<InstalledPluginRecord> _records() =>
+      _entries.values.map((entry) => entry.record).toList(growable: false);
+
+  Future<void> _saveRecord(InstalledPluginRecord record) async {
+    final list = _records().where((r) => r.id != record.id).toList()
+      ..add(record);
+    list.sort((a, b) => a.installedAt.compareTo(b.installedAt));
+    await _repo.saveRecords(list);
+  }
+
+  // ---------- 启动 ----------
+
+  /// App 首帧之后调用：加载记录、校对摘要、按启用顺序串行启动。不阻塞启动流程。
+  Future<void> bootstrap() async {
+    if (_bootstrapped) return;
+    _bootstrapped = true;
+    try {
+      final repo = _repo;
+      await repo.cleanStaging();
+      final records = await repo.loadRecords();
+      var mutated = false;
+      final nextRecords = <InstalledPluginRecord>[];
+      final toStart = <String>[];
+      for (final record in records) {
+        final dir = await repo.pluginDir(record.id);
+        final manifest = await repo.tryReadManifest(dir);
+        if (manifest == null) {
+          final updated = record.copyWith(
+            enabled: false,
+            starting: false,
+            lastError: '插件文件不完整或已损坏',
+          );
+          _entries[record.id] = PluginEntryState(
+            record: updated,
+            manifest: null,
+            status: PluginStatus.error,
+            error: '插件文件不完整或已损坏',
+            digestMismatch: true,
+          );
+          nextRecords.add(updated);
+          mutated = true;
+          continue;
+        }
+        var digest = record.digest;
+        try {
+          digest = await repo.computeDirDigest(dir);
+        } catch (_) {
+          digest = record.digest;
+        }
+        final mismatch = digest != record.approvedDigest;
+        if (record.starting) {
+          final updated = record.copyWith(
+            starting: false,
+            digest: digest,
+            lastError: '上次启动失败，已暂停',
+          );
+          _entries[record.id] = PluginEntryState(
+            record: updated,
+            manifest: manifest,
+            status: PluginStatus.error,
+            error: '上次启动失败，已暂停',
+            digestMismatch: mismatch,
+          );
+          nextRecords.add(updated);
+          mutated = true;
+          continue;
+        }
+        if (mismatch) {
+          final updated = record.copyWith(
+            enabled: false,
+            starting: false,
+            digest: digest,
+            lastError: '文件已变化，需重新确认',
+          );
+          _entries[record.id] = PluginEntryState(
+            record: updated,
+            manifest: manifest,
+            status: PluginStatus.error,
+            error: '文件已变化，需重新确认',
+            digestMismatch: true,
+          );
+          nextRecords.add(updated);
+          mutated = true;
+          continue;
+        }
+        try {
+          await repo.verifyInstalledSignature(
+            dir: dir,
+            manifest: manifest,
+            digest: digest,
+            record: record,
+          );
+        } on PluginException catch (error) {
+          final message = '签名校验失败：${error.message}';
+          final updated = record.copyWith(
+            enabled: false,
+            starting: false,
+            digest: digest,
+            lastError: message,
+          );
+          _entries[record.id] = PluginEntryState(
+            record: updated,
+            manifest: manifest,
+            status: PluginStatus.error,
+            error: message,
+          );
+          nextRecords.add(updated);
+          mutated = true;
+          continue;
+        }
+        var updated = record;
+        if (record.digest != digest) {
+          updated = record.copyWith(digest: digest);
+          mutated = true;
+        }
+        _entries[record.id] = PluginEntryState(
+          record: updated,
+          manifest: manifest,
+          status: PluginStatus.disabled,
+        );
+        nextRecords.add(updated);
+        if (updated.enabled) toStart.add(updated.id);
+      }
+      if (mutated) {
+        await repo.saveRecords(nextRecords);
+      }
+      _emit(bootstrapped: true);
+      for (final id in toStart) {
+        final entry = _entries[id];
+        if (entry == null || entry.manifest == null) continue;
+        await _start(entry.record, entry.manifest!);
+      }
+    } catch (_) {
+      _emit(bootstrapped: true);
+    }
+  }
+
+  final Set<String> _loginFlows = <String>{};
+
+  /// 打开一次登录流程门禁（允许该插件在此期间调用 `host.ui.openWebSession`）。
+  void beginLoginFlow(String pluginId) {
+    _loginFlows.add(pluginId);
+  }
+
+  void endLoginFlow(String pluginId) {
+    _loginFlows.remove(pluginId);
+  }
+
+  bool isLoginFlowActive(String pluginId) => _loginFlows.contains(pluginId);
+
+  /// 查询某来源注册的能力（未运行的插件或未注册的来源返回 null）。
+  RegisteredCapability? sourceCapability(
+    String pluginId,
+    String sourceId,
+    String capability,
+  ) {
+    final running = _running[pluginId];
+    if (running == null) return null;
+    return running.registrations[sourceId]?.capability(capability);
+  }
+
+  /// 调用某来源的某个能力方法（先校验来源/能力/方法都已注册）。
+  Future<Object?> invokeSourceCapability({
+    required String pluginId,
+    required String sourceId,
+    required String capability,
+    required String method,
+    List<Object?> args = const <Object?>[],
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final running = _running[pluginId];
+    if (running == null) {
+      throw const PluginException(PluginErrorCodes.pluginStopped, '插件未运行');
+    }
+    final registration = running.registrations[sourceId];
+    if (registration == null) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        '来源未注册或不存在',
+      );
+    }
+    final cap = registration.capabilities[capability];
+    if (cap == null || !cap.hasMethod(method)) {
+      throw PluginException(
+        PluginErrorCodes.unsupported,
+        '来源未实现 $capability.$method',
+      );
+    }
+    return running.runtime.invoke(
+      sourceId: sourceId,
+      capability: capability,
+      method: method,
+      args: args,
+      timeout: timeout,
+    );
+  }
+
+  Future<void> _start(
+    InstalledPluginRecord record,
+    PluginManifest manifest,
+  ) async {
+    final id = record.id;
+    final repo = _repo;
+    final existing = _running.remove(id);
+    if (existing != null) {
+      await existing.dispose();
+      _syncRegistries();
+    }
+    var current = record;
+    try {
+      final dir = await repo.pluginDir(id);
+      final digest = await repo.computeDirDigest(dir);
+      if (digest != current.approvedDigest) {
+        final updated = current.copyWith(
+          enabled: false,
+          starting: false,
+          digest: digest,
+          lastError: '文件已变化，需重新确认',
+        );
+        _entries[id] = PluginEntryState(
+          record: updated,
+          manifest: manifest,
+          status: PluginStatus.error,
+          error: '文件已变化，需重新确认',
+          digestMismatch: true,
+        );
+        await _saveRecord(updated);
+        _emit();
+        return;
+      }
+      current = current.copyWith(
+        digest: digest,
+        starting: true,
+        lastError: null,
+      );
+      _entries[id] = PluginEntryState(
+        record: current,
+        manifest: manifest,
+        status: PluginStatus.starting,
+        error: null,
+      );
+      await _saveRecord(current);
+      _emit();
+
+      final device = ref.read(pluginDeviceInfoProvider);
+      final jar = PluginCookieJar(
+        initial: PluginCookieJar.decode(
+          await repo.readDataText(id, 'cookies.json'),
+        ),
+      );
+      final storage = await repo.readStorage(id);
+      final deviceId = await repo.deviceId(id);
+      final strings = await _loadLocaleStrings(manifest, dir);
+      final runtime = ref.read(pluginRuntimeFactoryProvider)();
+
+      late final _RunningPlugin running;
+      final bridge = HostBridge(
+        manifest: manifest,
+        appVersion: device.appVersion,
+        platform: device.platform,
+        osVersion: device.osVersion,
+        language: device.language,
+        deviceId: deviceId,
+        transport: ref.read(pluginHttpTransportProvider),
+        cookies: jar,
+        onStorageWrite: (key, value, removed) =>
+            running.onStorageWrite(key, value, removed),
+        onCookiesChanged: (updatedJar) {
+          unawaited(
+            repo
+                .writeDataTextAtomically(
+                  id,
+                  'cookies.json',
+                  updatedJar.encode(),
+                )
+                .catchError((_) {}),
+          );
+        },
+        onLog: (level, message) {
+          unawaited(
+            repo
+                .appendLog(id, level: level, message: message)
+                .catchError((_) {}),
+          );
+        },
+        onToast: (text) {
+          try {
+            ref.read(pluginToastSinkProvider)(manifest.name, text);
+          } catch (_) {}
+        },
+        secrets: ref.read(pluginSecretsStoreProvider),
+        openWebSession: (options) =>
+            ref.read(pluginWebSessionProvider).open(options),
+        riskVerify: (txAppId) => ref.read(pluginRiskVerifyProvider)(txAppId),
+        isLoginFlowActive: () => _loginFlows.contains(id),
+      );
+
+      final guarded = _GuardedRuntime(
+        runtime,
+        onConsecutiveTimeout: () => unawaited(_handleFatalTimeout(id)),
+      );
+      running = _RunningPlugin(
+        id: id,
+        manifest: manifest,
+        runtime: guarded,
+        repo: repo,
+        storageMirror: Map<String, Object?>.of(storage),
+        onDispose: bridge.dispose,
+      );
+
+      try {
+        final code = await repo.readCode(manifest, dir);
+        final environment = PluginRuntimeEnvironment(
+          pluginId: id,
+          pluginVersion: manifest.version,
+          code: code,
+          filename: manifest.main,
+          appVersion: device.appVersion,
+          platform: device.platform,
+          osVersion: device.osVersion,
+          language: device.language,
+          deviceId: deviceId,
+          storage: storage,
+          localeStrings: strings,
+        );
+        final activation = await guarded.activate(
+          environment,
+          onHostRequest: bridge.handle,
+          timeout: const Duration(seconds: 5),
+        );
+        _validateActivation(manifest, activation);
+        _registerSources(running, activation);
+      } catch (error) {
+        await guarded.dispose();
+        bridge.dispose();
+        final message = error is PluginException
+            ? error.message
+            : '插件启动失败：$error';
+        final updated = current.copyWith(starting: false, lastError: message);
+        _entries[id] = PluginEntryState(
+          record: updated,
+          manifest: manifest,
+          status: PluginStatus.error,
+          error: message,
+        );
+        await _saveRecord(updated);
+        _emit();
+        return;
+      }
+
+      _running[id] = running;
+      final done = current.copyWith(starting: false, lastError: null);
+      _entries[id] = PluginEntryState(
+        record: done,
+        manifest: manifest,
+        status: PluginStatus.running,
+      );
+      await _saveRecord(done);
+      _emit();
+      _syncRegistries();
+    } catch (error) {
+      // 目录读取等意外错误
+      final message = error is PluginException
+          ? error.message
+          : '插件启动失败：$error';
+      final updated = current.copyWith(starting: false, lastError: message);
+      _entries[id] = PluginEntryState(
+        record: updated,
+        manifest: manifest,
+        status: PluginStatus.error,
+        error: message,
+      );
+      try {
+        await _saveRecord(updated);
+      } catch (_) {}
+      _emit();
+    }
+  }
+
+  Future<Map<String, String>> _loadLocaleStrings(
+    PluginManifest manifest,
+    String dir,
+  ) async {
+    final localesDir = manifest.locales;
+    if (localesDir == null || localesDir.isEmpty) {
+      return const <String, String>{};
+    }
+    final language = ref.read(pluginDeviceInfoProvider).language;
+    final candidates = <String>{
+      language,
+      language.split('-').first,
+      'zh-Hans',
+      'en',
+    };
+    for (final candidate in candidates) {
+      final bytes = await _repo.readBytes('$dir/$localesDir/$candidate.json');
+      if (bytes == null) continue;
+      try {
+        final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+        if (decoded is Map) {
+          final out = <String, String>{};
+          decoded.forEach((key, value) {
+            if (value is String) out[key.toString()] = value;
+          });
+          if (out.isNotEmpty) return out;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return const <String, String>{};
+  }
+
+  void _validateActivation(
+    PluginManifest manifest,
+    PluginActivation activation,
+  ) {
+    final declared = <String, PluginSourceDecl>{
+      for (final source in manifest.sources) source.id: source,
+    };
+    if (activation.sources.isEmpty) {
+      throw const PluginException(PluginErrorCodes.script, '插件没有向宿主注册任何来源');
+    }
+    final seen = <String>{};
+    for (final registered in activation.sources) {
+      if (!seen.add(registered.id)) {
+        throw PluginException(
+          PluginErrorCodes.script,
+          '来源重复注册：${registered.id}',
+        );
+      }
+      final decl = declared[registered.id];
+      if (decl == null) {
+        throw PluginException(
+          PluginErrorCodes.script,
+          '注册了清单未声明的来源：${registered.id}',
+        );
+      }
+      final registeredKnown = registered.capabilities.keys
+          .where(kKnownHostCapabilities.contains)
+          .toSet();
+      final required = decl.requires.toSet();
+      if (registeredKnown.isEmpty) {
+        throw PluginException(
+          PluginErrorCodes.script,
+          '来源「${decl.name}」没有注册任何可用能力',
+        );
+      }
+      final missing = required.difference(registeredKnown);
+      final extra = registeredKnown.difference(required);
+      if (missing.isNotEmpty || extra.isNotEmpty) {
+        final parts = <String>[
+          if (missing.isNotEmpty) '缺少 ${missing.join('、')}',
+          if (extra.isNotEmpty) '多出 ${extra.join('、')}',
+        ];
+        throw PluginException(
+          PluginErrorCodes.script,
+          '来源「${decl.name}」注册的能力与清单 requires 不一致（${parts.join('；')}）',
+        );
+      }
+    }
+    final missingSources = declared.keys.toSet().difference(seen);
+    if (missingSources.isNotEmpty) {
+      throw PluginException(
+        PluginErrorCodes.script,
+        '清单声明的来源没有注册：${missingSources.join('、')}',
+      );
+    }
+  }
+
+  void _registerSources(_RunningPlugin running, PluginActivation activation) {
+    final manifest = running.manifest;
+    final declared = <String, PluginSourceDecl>{
+      for (final source in manifest.sources) source.id: source,
+    };
+    final usedIds = <String>{
+      ..._running.values.expand((plugin) => plugin.sourceIds),
+    };
+    for (final registered in activation.sources) {
+      final decl = declared[registered.id]!;
+      if (usedIds.contains(decl.id)) {
+        throw PluginException(
+          PluginErrorCodes.script,
+          '来源 id「${decl.id}」已被其他插件占用',
+        );
+      }
+      void onReject(String reason) {
+        try {
+          ref.read(pluginLogSinkProvider)(running.id, 'warn', reason);
+        } catch (_) {}
+      }
+
+      final playback = registered.capability('playback.audio@1');
+      final isForeign =
+          playback != null &&
+          playback.hasMethod('getAudioSource') &&
+          playback.boolConstant('foreignSongs') == true;
+      running.registeredSourceIds.add(decl.id);
+      running.registrations[decl.id] = registered;
+      if (isForeign) {
+        running.resolvers.add(
+          PluginCommunityResolver(
+            pluginId: running.id,
+            pluginName: manifest.name,
+            manifest: manifest,
+            declaration: decl,
+            registration: registered,
+            runtime: running.runtime,
+          ),
+        );
+      } else {
+        final hasSearch =
+            registered.capability('search@1')?.hasMethod('searchSongs') == true;
+        final hasPlay =
+            playback != null && playback.hasMethod('getAudioSource');
+        final hasAuth =
+            registered.capability('auth@1')?.methods.isNotEmpty == true;
+        if (!hasSearch && !hasPlay && !hasAuth) {
+          throw PluginException(
+            PluginErrorCodes.script,
+            '来源「${decl.name}」既不能搜索、播放，也没有提供登录能力，无法接入',
+          );
+        }
+        if (!hasSearch && !hasPlay) {
+          // 纯账号来源（只有 auth@1）：只登记身份与能力，不接入搜索/播放源。
+          continue;
+        }
+        final client = PluginSourceClient(
+          pluginId: running.id,
+          pluginName: manifest.name,
+          manifest: manifest,
+          declaration: decl,
+          registration: registered,
+          runtime: running.runtime,
+          onReject: onReject,
+          onWarn: (message) {
+            try {
+              ref.read(pluginLogSinkProvider)(running.id, 'warn', message);
+            } catch (_) {}
+          },
+        );
+        running.clients[client.source] = client;
+        running.descriptors.add(
+          SourceDescriptor(
+            id: decl.id,
+            name: decl.name,
+            shortName: decl.shortName,
+            color: decl.colorRgb != null
+                ? Color(0xFF000000 | decl.colorRgb!)
+                : KesongSourceColors.of(decl.id),
+            capabilities: decl.requires.toSet(),
+            origin: SourceOrigin.plugin(running.id),
+            order: kReservedSourceOrder[decl.id] ?? 100,
+            icon: Icons.extension_rounded,
+          ),
+        );
+      }
+    }
+  }
+
+  void _syncRegistries() {
+    final descriptors = <SourceDescriptor>[];
+    final clients = <MusicSource, MusicSourceClient>{};
+    final resolvers = <CommunityResolver>[];
+    for (final plugin in _running.values) {
+      descriptors.addAll(plugin.descriptors);
+      clients.addAll(plugin.clients);
+      resolvers.addAll(plugin.resolvers);
+    }
+    ref.read(pluginSourceDescriptorsProvider.notifier).setAll(descriptors);
+    ref.read(pluginSourceClientsProvider.notifier).setAll(clients);
+    ref.read(pluginCommunityResolversProvider.notifier).setAll(resolvers);
+  }
+
+  /// 连续 2 次超时：熔断，停止运行并标错误，不自动重启。
+  Future<void> _handleFatalTimeout(String id) async {
+    final plugin = _running.remove(id);
+    final entry = _entries[id];
+    if (entry == null) return;
+    final message = '多次超时，已暂停';
+    final updated = entry.record.copyWith(starting: false, lastError: message);
+    _entries[id] = PluginEntryState(
+      record: updated,
+      manifest: entry.manifest,
+      status: PluginStatus.error,
+      error: message,
+    );
+    if (plugin != null) await plugin.dispose();
+    await _saveRecord(updated);
+    _emit();
+    _syncRegistries();
+  }
+
+  // ---------- 用户操作 ----------
+
+  Future<void> enablePlugin(String id) async {
+    final entry = _entries[id];
+    if (entry == null) return;
+    final repo = _repo;
+    final dir = await repo.pluginDir(id);
+    final manifest = entry.manifest ?? await repo.tryReadManifest(dir);
+    if (manifest == null) {
+      final updated = entry.record.copyWith(
+        enabled: false,
+        starting: false,
+        lastError: '插件文件不完整或已损坏',
+      );
+      _entries[id] = PluginEntryState(
+        record: updated,
+        manifest: null,
+        status: PluginStatus.error,
+        error: '插件文件不完整或已损坏',
+        digestMismatch: true,
+      );
+      await _saveRecord(updated);
+      _emit();
+      return;
+    }
+    final digest = await repo.computeDirDigest(dir);
+    if (digest != entry.record.approvedDigest) {
+      final updated = entry.record.copyWith(
+        enabled: false,
+        starting: false,
+        digest: digest,
+        lastError: '文件已变化，需重新确认',
+      );
+      _entries[id] = PluginEntryState(
+        record: updated,
+        manifest: manifest,
+        status: PluginStatus.error,
+        error: '文件已变化，需重新确认',
+        digestMismatch: true,
+      );
+      await _saveRecord(updated);
+      _emit();
+      return;
+    }
+    try {
+      await repo.verifyInstalledSignature(
+        dir: dir,
+        manifest: manifest,
+        digest: digest,
+        record: entry.record,
+      );
+    } on PluginException catch (error) {
+      final message = '签名校验失败：${error.message}';
+      final updated = entry.record.copyWith(
+        enabled: false,
+        starting: false,
+        digest: digest,
+        lastError: message,
+      );
+      _entries[id] = PluginEntryState(
+        record: updated,
+        manifest: manifest,
+        status: PluginStatus.error,
+        error: message,
+      );
+      await _saveRecord(updated);
+      _emit();
+      return;
+    }
+    final record = entry.record.copyWith(
+      enabled: true,
+      digest: digest,
+      lastError: null,
+    );
+    _entries[id] = PluginEntryState(
+      record: record,
+      manifest: manifest,
+      status: PluginStatus.disabled,
+    );
+    await _saveRecord(record);
+    _emit();
+    await _start(record, manifest);
+  }
+
+  Future<void> disablePlugin(String id) async {
+    final entry = _entries[id];
+    if (entry == null) return;
+    final plugin = _running.remove(id);
+    if (plugin != null) {
+      await plugin.dispose();
+    }
+    final updated = entry.record.copyWith(
+      enabled: false,
+      starting: false,
+      lastError: null,
+    );
+    _entries[id] = PluginEntryState(
+      record: updated,
+      manifest: entry.manifest,
+      status: PluginStatus.disabled,
+    );
+    await _saveRecord(updated);
+    _emit();
+    _syncRegistries();
+  }
+
+  /// 详情页「重新加载」：对停止中的错误态也重新执行摘要校对与启动。
+  Future<void> reloadPlugin(String id) async {
+    final entry = _entries[id];
+    if (entry == null) return;
+    await enablePlugin(id);
+  }
+
+  /// 文件变化后「重新确认」：把当前目录内容重新绑定为已批准版本（不自动启用）。
+  Future<void> reapprovePlugin(String id) async {
+    final entry = _entries[id];
+    if (entry == null) return;
+    final repo = _repo;
+    final dir = await repo.pluginDir(id);
+    final manifest = await repo.tryReadManifest(dir);
+    if (manifest == null) return;
+    final digest = await repo.computeDirDigest(dir);
+    PluginSignerInfo? signer;
+    try {
+      signer = await repo.verifyInstalledSignature(
+        dir: dir,
+        manifest: manifest,
+        digest: digest,
+        record: entry.record,
+      );
+    } on PluginException catch (error) {
+      final message = '签名校验失败：${error.message}';
+      final updated = entry.record.copyWith(
+        enabled: false,
+        starting: false,
+        digest: digest,
+        lastError: message,
+      );
+      _entries[id] = PluginEntryState(
+        record: updated,
+        manifest: manifest,
+        status: PluginStatus.error,
+        error: message,
+      );
+      await _saveRecord(updated);
+      _emit();
+      return;
+    }
+    final plugin = _running.remove(id);
+    if (plugin != null) await plugin.dispose();
+    final updated = entry.record.copyWith(
+      enabled: false,
+      starting: false,
+      digest: digest,
+      approvedDigest: digest,
+      approved: PluginApprovalSnapshot.fromManifest(manifest),
+      approvedAt: DateTime.now().millisecondsSinceEpoch,
+      lastError: null,
+      signer: signer,
+    );
+    _entries[id] = PluginEntryState(
+      record: updated,
+      manifest: manifest,
+      status: PluginStatus.disabled,
+    );
+    await _saveRecord(updated);
+    _emit();
+    _syncRegistries();
+  }
+
+  Future<void> uninstallPlugin(String id) async {
+    final entry = _entries[id];
+    if (entry == null) return;
+    final plugin = _running.remove(id);
+    if (plugin != null) await plugin.dispose();
+    await _clearPluginSecrets(entry);
+    await _repo.uninstall(entry.record, _records());
+    _entries.remove(id);
+    _emit();
+    _syncRegistries();
+  }
+
+  Future<void> clearPluginData(String id) async {
+    final entry = _entries[id];
+    if (entry == null) return;
+    final wasEnabled = entry.record.enabled;
+    final plugin = _running.remove(id);
+    if (plugin != null) await plugin.dispose();
+    _syncRegistries();
+    await _clearPluginSecrets(entry);
+    await _repo.clearData(id);
+    if (wasEnabled) {
+      final current = _entries[id];
+      if (current != null && current.manifest != null) {
+        await _start(current.record, current.manifest!);
+      }
+    }
+  }
+
+  Future<void> _clearPluginSecrets(PluginEntryState entry) async {
+    final store = ref.read(pluginSecretsStoreProvider);
+    final sourceIds = entry.manifest?.allSourceIds.toSet() ?? <String>{};
+    var accountsChanged = false;
+    try {
+      await store.clearNamespace('plugin.${entry.id}');
+      for (final sourceId in sourceIds) {
+        await store.clearNamespace('account.$sourceId');
+      }
+    } catch (_) {
+      // 原生通道不可用时尽力而为；不阻塞卸载/清数据。
+    }
+    try {
+      final accountStore = PluginAccountStore(ref.read(keyValueStoreProvider));
+      await accountStore.removeSources(sourceIds);
+      accountsChanged = sourceIds.isNotEmpty;
+    } catch (_) {
+      // KV 清理失败不影响卸载/清数据主流程。
+    }
+    if (accountsChanged) {
+      try {
+        ref.invalidate(pluginAccountManagerProvider);
+      } catch (_) {}
+    }
+  }
+
+  // ---------- 安装 ----------
+
+  Future<StagedPlugin> stageFromBytes(Uint8List bytes) async {
+    final repo = _repo;
+    final records = _records();
+    final otherIds = await repo.sourceIdsOfOthers(records);
+    return repo.stagePackage(bytes, records: records, otherSourceIds: otherIds);
+  }
+
+  Future<StagedPlugin> stageFromFile(
+    String path, {
+    String? expectedPackageSha256,
+  }) async {
+    final bytes = await ref.read(pluginFileReaderProvider)(path);
+    if (expectedPackageSha256 != null &&
+        expectedPackageSha256.trim().isNotEmpty) {
+      final actual = sha256.convert(bytes).toString();
+      if (actual != expectedPackageSha256.trim().toLowerCase()) {
+        throw const PluginException(
+          PluginErrorCodes.digestMismatch,
+          '插件包校验失败：SHA-256 与来源不一致',
+        );
+      }
+    }
+    return stageFromBytes(bytes);
+  }
+
+  Future<void> discardStaged(StagedPlugin staged) =>
+      _repo.discardStaged(staged);
+
+  Future<InstalledPluginRecord> installStaged(
+    StagedPlugin staged, {
+    PluginOrigin origin = const PluginOrigin.file(),
+  }) async {
+    final repo = _repo;
+    final record = await repo.commitInstall(
+      staged,
+      _records(),
+      approved: PluginApprovalSnapshot.fromManifest(staged.manifest),
+      origin: origin,
+    );
+    final dir = await repo.pluginDir(record.id);
+    final manifest = await repo.tryReadManifest(dir) ?? staged.manifest;
+    _entries[record.id] = PluginEntryState(
+      record: record,
+      manifest: manifest,
+      status: PluginStatus.disabled,
+    );
+    _emit();
+    return record;
+  }
+
+  Future<List<Map<String, Object?>>> logsFor(String id) => _repo.readLogs(id);
+
+  Future<void> clearPluginLogs(String id) => _repo.clearLogs(id);
+}
+
+/// 给 `_registerSources` 用的日志出口（默认写插件 logs.json；测试可覆盖）。
+final pluginLogSinkProvider =
+    Provider<void Function(String pluginId, String level, String message)>((
+      ref,
+    ) {
+      return (pluginId, level, message) {
+        final repo = ref.read(pluginRepositoryProvider);
+        unawaited(repo.appendLog(pluginId, level: level, message: message));
+      };
+    });
+
+/// 一次调用超时计数与熔断（连续 2 次超时触发 [onConsecutiveTimeout]）。
+class _GuardedRuntime implements PluginRuntime {
+  _GuardedRuntime(this._inner, {required this.onConsecutiveTimeout});
+
+  final PluginRuntime _inner;
+  final void Function() onConsecutiveTimeout;
+  int _consecutiveTimeouts = 0;
+  bool _stopped = false;
+
+  @override
+  Future<PluginActivation> activate(
+    PluginRuntimeEnvironment environment, {
+    required PluginHostRequestHandler onHostRequest,
+    Duration timeout = const Duration(seconds: 5),
+  }) {
+    if (_stopped) {
+      throw const PluginException(PluginErrorCodes.pluginStopped, '插件已停止');
+    }
+    return _inner.activate(
+      environment,
+      onHostRequest: onHostRequest,
+      timeout: timeout,
+    );
+  }
+
+  @override
+  Future<Object?> invoke({
+    required String sourceId,
+    required String capability,
+    required String method,
+    required List<Object?> args,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (_stopped) {
+      throw const PluginException(PluginErrorCodes.pluginStopped, '插件已停止');
+    }
+    try {
+      final result = await _inner.invoke(
+        sourceId: sourceId,
+        capability: capability,
+        method: method,
+        args: args,
+        timeout: timeout,
+      );
+      _consecutiveTimeouts = 0;
+      return result;
+    } on PluginException catch (error) {
+      if (error.code == PluginErrorCodes.timeout) {
+        _consecutiveTimeouts++;
+        if (_consecutiveTimeouts >= 2) {
+          onConsecutiveTimeout();
+        }
+      } else {
+        _consecutiveTimeouts = 0;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> dispose({Duration timeout = const Duration(seconds: 3)}) async {
+    if (_stopped) return;
+    _stopped = true;
+    await _inner.dispose(timeout: timeout);
+  }
+}
+
+/// 一个正在运行的插件：runtime、适配器与存储防抖。
+class _RunningPlugin {
+  _RunningPlugin({
+    required this.id,
+    required this.manifest,
+    required this.runtime,
+    required this.repo,
+    required this.storageMirror,
+    this.onDispose,
+  });
+
+  final String id;
+  final PluginManifest manifest;
+  final _GuardedRuntime runtime;
+  final PluginRepository repo;
+  final void Function()? onDispose;
+  final Set<String> registeredSourceIds = <String>{};
+  final Map<String, RegisteredSource> registrations =
+      <String, RegisteredSource>{};
+  final List<SourceDescriptor> descriptors = <SourceDescriptor>[];
+  final Map<MusicSource, MusicSourceClient> clients =
+      <MusicSource, MusicSourceClient>{};
+  final List<CommunityResolver> resolvers = <CommunityResolver>[];
+  late final Map<String, Object?> storageMirror;
+
+  Timer? _storageTimer;
+  bool _storageDirty = false;
+
+  Set<String> get sourceIds => registeredSourceIds;
+
+  void onStorageWrite(String key, Object? value, bool removed) {
+    if (removed) {
+      storageMirror.remove(key);
+    } else {
+      storageMirror[key] = value;
+    }
+    _storageDirty = true;
+    _storageTimer?.cancel();
+    _storageTimer = Timer(const Duration(milliseconds: 500), () {
+      unawaited(_flushStorage());
+    });
+  }
+
+  Future<void> _flushStorage() async {
+    if (!_storageDirty) return;
+    _storageDirty = false;
+    try {
+      await repo.writeStorage(id, storageMirror);
+    } catch (_) {
+      // 落盘失败下次再试
+    }
+  }
+
+  Future<void> dispose() async {
+    _storageTimer?.cancel();
+    onDispose?.call();
+    await _flushStorage();
+    await runtime.dispose();
+  }
+
+  /// 容器销毁时的同步清理路径（尽力而为）。
+  void disposeDetached() {
+    _storageTimer?.cancel();
+    onDispose?.call();
+    unawaited(runtime.dispose());
+  }
+}

@@ -1,6 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPage;
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, TargetPlatform, ValueNotifier;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,20 +15,31 @@ import '../features/library/cache_page.dart';
 import '../features/library/library_page.dart';
 import '../features/library/recents_page.dart';
 import '../features/player/player_page.dart';
+import '../features/plugins/ui/plugin_detail_page.dart';
+import '../features/plugins/ui/plugins_page.dart';
 import '../features/search/search_page.dart';
 import '../features/settings/disliked_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/shell/app_shell.dart';
 
-GoRouter createMoeRouter() {
+/// 全局 Navigator key：应用级弹层（如分享/打开插件时的安装确认）使用。
+final GlobalKey<NavigatorState> kesongNavigatorKey =
+    GlobalKey<NavigatorState>();
+
+GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
+  final popupCount = shellPopupCount ?? ValueNotifier<int>(0);
   return GoRouter(
+    navigatorKey: kesongNavigatorKey,
     initialLocation: '/search',
     routes: <RouteBase>[
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => AppShell(
+          navigationShell: navigationShell,
+          shellPopupCount: popupCount,
+        ),
         branches: <StatefulShellBranch>[
           StatefulShellBranch(
+            observers: <NavigatorObserver>[_ShellPopupObserver(popupCount)],
             routes: <RouteBase>[
               GoRoute(
                 path: '/search',
@@ -38,6 +49,7 @@ GoRouter createMoeRouter() {
             ],
           ),
           StatefulShellBranch(
+            observers: <NavigatorObserver>[_ShellPopupObserver(popupCount)],
             routes: <RouteBase>[
               GoRoute(
                 path: '/library',
@@ -64,15 +76,15 @@ GoRouter createMoeRouter() {
           return CustomTransitionPage<void>(
             key: state.pageKey,
             fullscreenDialog: true,
-            transitionDuration: MoeMotion.slow,
-            reverseTransitionDuration: MoeMotion.normal,
+            transitionDuration: KesongMotion.slow,
+            reverseTransitionDuration: KesongMotion.normal,
             child: const PlayerPage(),
             transitionsBuilder:
                 (context, animation, secondaryAnimation, child) {
                   final curved = CurvedAnimation(
                     parent: animation,
-                    curve: MoeMotion.emphasized,
-                    reverseCurve: MoeMotion.exit,
+                    curve: KesongMotion.emphasized,
+                    reverseCurve: KesongMotion.exit,
                   );
                   return FadeTransition(
                     opacity: curved,
@@ -125,6 +137,20 @@ GoRouter createMoeRouter() {
         builder: (context, state) => const SettingsPage(),
       ),
       GoRoute(
+        path: '/plugins',
+        name: 'plugins',
+        pageBuilder: (context, state) =>
+            _secondaryPage(state, const PluginsPage()),
+      ),
+      GoRoute(
+        path: '/plugins/:id',
+        name: 'pluginDetail',
+        pageBuilder: (context, state) => _secondaryPage(
+          state,
+          PluginDetailPage(pluginId: state.pathParameters['id'] ?? ''),
+        ),
+      ),
+      GoRoute(
         path: '/dislikes',
         name: 'dislikes',
         builder: (context, state) => const DislikedPage(),
@@ -138,6 +164,63 @@ GoRouter createMoeRouter() {
     errorBuilder: (context, state) =>
         _RouteErrorPage(message: state.error?.toString() ?? '页面不存在'),
   );
+}
+
+/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute）。
+class _ShellPopupObserver extends NavigatorObserver {
+  _ShellPopupObserver(this.popupCount);
+
+  final ValueNotifier<int> popupCount;
+  final Set<Route<dynamic>> _activePopups = <Route<dynamic>>{};
+
+  void _add(Route<dynamic>? route) {
+    if (route is PopupRoute && _activePopups.add(route)) {
+      popupCount.value = popupCount.value + 1;
+    }
+  }
+
+  void _remove(Route<dynamic>? route) {
+    if (route != null && _activePopups.remove(route)) {
+      popupCount.value = popupCount.value > 0 ? popupCount.value - 1 : 0;
+    }
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _add(route);
+    super.didPush(route, previousRoute);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _remove(route);
+    super.didPop(route, previousRoute);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _remove(route);
+    super.didRemove(route, previousRoute);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    _remove(oldRoute);
+    _add(newRoute);
+    super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
+  }
+}
+
+/// 二级页面转场：iOS 用原生推入（支持左缘右滑返回），其它平台沿用默认转场。
+Page<void> _secondaryPage(GoRouterState state, Widget child) {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    return CupertinoPage<void>(
+      key: state.pageKey,
+      name: state.name,
+      child: child,
+    );
+  }
+  return MaterialPage<void>(key: state.pageKey, name: state.name, child: child);
 }
 
 class _RouteErrorPage extends StatelessWidget {

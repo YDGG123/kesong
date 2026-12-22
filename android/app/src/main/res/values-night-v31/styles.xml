@@ -3,10 +3,10 @@
     <!-- Android 12+ 深色系统启动屏：深色底色 + 自适应图标。 -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
-        <item name="android:windowSplashScreenBackground">@color/moe_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/kesong_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">@color/moe_bg</item>
+        <item name="android:windowBackground">@color/kesong_bg</item>
     </style>
 </resources>

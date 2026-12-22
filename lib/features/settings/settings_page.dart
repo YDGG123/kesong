@@ -8,12 +8,13 @@ import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/app_info.dart';
 import '../../core/haptics.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_pressable.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_pressable.dart';
 import '../player/dislike_controller.dart';
+import '../plugins/manager/plugin_manager.dart';
 import '../player/models/quality_preference.dart';
 import '../update/update_config.dart';
 import '../update/update_controller.dart';
@@ -36,11 +37,17 @@ class SettingsPage extends ConsumerWidget {
     final updateNoticeVersion = ref.watch(
       updateControllerProvider.select((state) => state.noticeVersion),
     );
-    final colors = MoeColors.of(context);
+    final pluginState = ref.watch(pluginManagerProvider);
+    final pluginSubtitle = pluginState.runningCount > 0
+        ? '已启用 ${pluginState.runningCount} 个'
+        : pluginState.entries.isEmpty
+        ? '未安装插件'
+        : '已安装 ${pluginState.entries.length} 个，均未启用';
+    final colors = KesongColors.of(context);
 
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           child: Column(
             children: <Widget>[
@@ -48,49 +55,49 @@ class SettingsPage extends ConsumerWidget {
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
-                    MoeGutter.page,
-                    MoeSpace.lg,
-                    MoeGutter.page,
-                    MoeSpace.xxl,
+                    KesongGutter.page,
+                    KesongSpace.lg,
+                    KesongGutter.page,
+                    KesongSpace.xxl,
                   ),
                   children: <Widget>[
                     const _SectionLabel('外观'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
+                    KesongCard(
+                      padding: const EdgeInsets.all(KesongSpace.md),
                       child: Column(
                         children: <Widget>[
                           _ThemeStylePicker(
                             value: settings.themeStyle,
                             onChanged: (style) {
-                              MoeHaptics.selection();
+                              KesongHaptics.selection();
                               notifier.setThemeStyle(style);
                             },
                           ),
-                          const SizedBox(height: MoeSpace.md),
+                          const SizedBox(height: KesongSpace.md),
                           Divider(height: 1, color: colors.lineSoft),
-                          const SizedBox(height: MoeSpace.md),
+                          const SizedBox(height: KesongSpace.md),
                           _ThemePicker(
                             value: settings.themeMode,
                             onChanged: (mode) {
-                              MoeHaptics.selection();
+                              KesongHaptics.selection();
                               notifier.setThemeMode(mode);
                             },
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.xl),
+                    const SizedBox(height: KesongSpace.xl),
                     const _SectionLabel('播放'),
-                    MoeCard(
+                    KesongCard(
                       padding: EdgeInsets.zero,
                       child: Column(
                         children: <Widget>[
                           Padding(
-                            padding: const EdgeInsets.all(MoeSpace.md),
+                            padding: const EdgeInsets.all(KesongSpace.md),
                             child: _LyricSizePicker(
                               value: settings.lyricTextSize,
                               onChanged: (size) {
-                                MoeHaptics.selection();
+                                KesongHaptics.selection();
                                 notifier.setLyricTextSize(size);
                               },
                             ),
@@ -101,11 +108,11 @@ class SettingsPage extends ConsumerWidget {
                             color: colors.lineSoft,
                           ),
                           Padding(
-                            padding: const EdgeInsets.all(MoeSpace.md),
+                            padding: const EdgeInsets.all(KesongSpace.md),
                             child: _QualityPicker(
                               value: settings.qualityPreference,
                               onChanged: (preference) {
-                                MoeHaptics.selection();
+                                KesongHaptics.selection();
                                 notifier.setQualityPreference(preference);
                               },
                             ),
@@ -127,9 +134,9 @@ class SettingsPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.xl),
+                    const SizedBox(height: KesongSpace.xl),
                     const _SectionLabel('体验'),
-                    MoeCard(
+                    KesongCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(
                         children: <Widget>[
@@ -140,7 +147,7 @@ class SettingsPage extends ConsumerWidget {
                             value: settings.hapticsEnabled,
                             onChanged: (value) {
                               notifier.setHapticsEnabled(value);
-                              if (value) MoeHaptics.selection();
+                              if (value) KesongHaptics.selection();
                             },
                           ),
                           Divider(
@@ -158,9 +165,9 @@ class SettingsPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.xl),
+                    const SizedBox(height: KesongSpace.xl),
                     const _SectionLabel('关于'),
-                    MoeCard(
+                    KesongCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(
                         children: <Widget>[
@@ -168,6 +175,18 @@ class SettingsPage extends ConsumerWidget {
                             icon: Icons.music_note_rounded,
                             title: '可颂音乐',
                             subtitle: 'Kesong Music',
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          _SettingRow(
+                            key: const ValueKey<String>('settings-plugins-row'),
+                            icon: Icons.extension_rounded,
+                            title: '插件',
+                            subtitle: pluginSubtitle,
+                            onTap: () => context.push('/plugins'),
                           ),
                           Divider(
                             height: 1,
@@ -198,12 +217,12 @@ class SettingsPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.xl),
+                    const SizedBox(height: KesongSpace.xl),
                     Center(
                       child: Column(
                         children: <Widget>[
-                          const MoeMascotTip(
-                            pose: MoeMascotPose.heart,
+                          const KesongMascotTip(
+                            pose: KesongMascotPose.heart,
                             text: '先别急，歌单我来翻；你只管点播放。',
                             mascotSize: 46,
                           ),
@@ -218,11 +237,11 @@ class SettingsPage extends ConsumerWidget {
                             style: TextButton.styleFrom(
                               foregroundColor: colors.muted,
                               minimumSize: const Size(
-                                MoeTouch.minTarget,
-                                MoeTouch.minTarget,
+                                KesongTouch.minTarget,
+                                KesongTouch.minTarget,
                               ),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: MoeSpace.xs,
+                                horizontal: KesongSpace.xs,
                                 vertical: 6,
                               ),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -254,7 +273,7 @@ class _SettingsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return ClipRect(
       key: const ValueKey<String>('settings-sticky-header'),
       child: BackdropFilter(
@@ -266,10 +285,10 @@ class _SettingsHeader extends StatelessWidget {
           ),
           child: const Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: MoeGutter.page,
-              vertical: MoeSpace.xs,
+              horizontal: KesongGutter.page,
+              vertical: KesongSpace.xs,
             ),
-            child: MoePageHeader(title: '设置与外观', subtitle: '把可颂调成你最舒服的样子'),
+            child: KesongPageHeader(title: '设置与外观', subtitle: '把可颂调成你最舒服的样子'),
           ),
         ),
       ),
@@ -284,9 +303,12 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: MoeSpace.xs, bottom: MoeSpace.xs),
+      padding: const EdgeInsets.only(
+        left: KesongSpace.xs,
+        bottom: KesongSpace.xs,
+      ),
       child: Text(
         text,
         style: Theme.of(context).textTheme.labelMedium
@@ -351,29 +373,29 @@ class _SegmentOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Semantics(
       button: true,
       selected: selected,
       label: semanticsLabel,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: MoePressable(
+        child: KesongPressable(
           onTap: onTap,
           haptic: false,
           scale: 0.96,
           child: AnimatedContainer(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
-            constraints: const BoxConstraints(minHeight: MoeTouch.minTarget),
+            duration: KesongMotion.normal,
+            curve: KesongMotion.emphasized,
+            constraints: const BoxConstraints(minHeight: KesongTouch.minTarget),
             padding: const EdgeInsets.symmetric(
-              horizontal: MoeSpace.xs,
+              horizontal: KesongSpace.xs,
               vertical: 10,
             ),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? colors.accentSoft : colors.surfaceSoft,
-              borderRadius: BorderRadius.circular(MoeRadius.md),
+              borderRadius: BorderRadius.circular(KesongRadius.md),
               border: Border.all(
                 color: selected ? colors.accent : colors.lineSoft,
                 width: selected ? 1.5 : 1,
@@ -417,8 +439,8 @@ class _SegmentOption extends StatelessWidget {
 class _ThemeStylePicker extends StatelessWidget {
   const _ThemeStylePicker({required this.value, required this.onChanged});
 
-  final MoeThemeStyle value;
-  final ValueChanged<MoeThemeStyle> onChanged;
+  final KesongThemeStyle value;
+  final ValueChanged<KesongThemeStyle> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -430,13 +452,13 @@ class _ThemeStylePicker extends StatelessWidget {
           title: '主题风格',
           subtitle: '两套风格，点选立即生效',
         ),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            for (final style in MoeThemeStyle.values) ...<Widget>[
-              if (style != MoeThemeStyle.values.first)
-                const SizedBox(width: MoeSpace.sm),
+            for (final style in KesongThemeStyle.values) ...<Widget>[
+              if (style != KesongThemeStyle.values.first)
+                const SizedBox(width: KesongSpace.sm),
               Expanded(
                 child: _ThemeStyleOption(
                   style: style,
@@ -459,14 +481,14 @@ class _ThemeStyleOption extends StatelessWidget {
     required this.onTap,
   });
 
-  final MoeThemeStyle style;
+  final KesongThemeStyle style;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
 
     return Semantics(
       button: true,
@@ -474,7 +496,7 @@ class _ThemeStyleOption extends StatelessWidget {
       label: '主题风格：${style.label}',
       onTap: onTap,
       child: ExcludeSemantics(
-        child: MoePressable(
+        child: KesongPressable(
           onTap: onTap,
           haptic: false,
           scale: 0.97,
@@ -482,11 +504,11 @@ class _ThemeStyleOption extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               AnimatedContainer(
-                duration: MoeMotion.normal,
-                curve: MoeMotion.emphasized,
+                duration: KesongMotion.normal,
+                curve: KesongMotion.emphasized,
                 height: 88,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(MoeRadius.md),
+                  borderRadius: BorderRadius.circular(KesongRadius.md),
                   border: Border.all(
                     color: selected ? colors.accent : colors.line,
                     width: selected ? 2 : 1,
@@ -502,7 +524,7 @@ class _ThemeStyleOption extends StatelessWidget {
                       : null,
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(MoeRadius.md - 2),
+                  borderRadius: BorderRadius.circular(KesongRadius.md - 2),
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
@@ -535,7 +557,7 @@ class _ThemeStyleOption extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               AnimatedDefaultTextStyle(
-                duration: MoeMotion.normal,
+                duration: KesongMotion.normal,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelMedium!.copyWith(
                   color: selected ? colors.accentInk : colors.inkSoft,
@@ -577,11 +599,11 @@ class _ThemePicker extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         const _ControlHeader(icon: Icons.contrast_rounded, title: '明暗模式'),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Row(
           children: <Widget>[
             for (var i = 0; i < options.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: MoeSpace.xs),
+              if (i > 0) const SizedBox(width: KesongSpace.xs),
               Expanded(
                 child: _SegmentOption(
                   title: options[i].$2,
@@ -607,7 +629,7 @@ class _LyricSizePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -616,11 +638,11 @@ class _LyricSizePicker extends StatelessWidget {
           title: '歌词字号',
           subtitle: '只调整播放页歌词，系统字体缩放仍会叠加',
         ),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Row(
           children: <Widget>[
             for (var i = 0; i < LyricTextSize.values.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(width: MoeSpace.xs),
+              if (i > 0) const SizedBox(width: KesongSpace.xs),
               Expanded(
                 child: _SegmentOption(
                   title: LyricTextSize.values[i].label,
@@ -632,18 +654,18 @@ class _LyricSizePicker extends StatelessWidget {
             ],
           ],
         ),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: colors.surfaceSoft,
-            borderRadius: BorderRadius.circular(MoeRadius.md),
+            borderRadius: BorderRadius.circular(KesongRadius.md),
             border: Border.all(color: colors.lineSoft),
           ),
           child: AnimatedDefaultTextStyle(
-            duration: MoeMotion.normal,
-            curve: MoeMotion.emphasized,
+            duration: KesongMotion.normal,
+            curve: KesongMotion.emphasized,
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium!.copyWith(
               fontSize: 17 * value.scale,
@@ -681,7 +703,7 @@ class _QualityPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -690,11 +712,11 @@ class _QualityPicker extends StatelessWidget {
           title: '音质偏好',
           subtitle: '取流按偏好选档位，降级在播放页如实提示',
         ),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Row(
           children: <Widget>[
             for (var i = 0; i < AudioQualityPreference.values.length; i++) ...[
-              if (i > 0) const SizedBox(width: MoeSpace.xs),
+              if (i > 0) const SizedBox(width: KesongSpace.xs),
               Expanded(
                 child: _SegmentOption(
                   title: AudioQualityPreference.values[i].label,
@@ -718,7 +740,7 @@ class _QualityPicker extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: colors.surfaceSoft,
-            borderRadius: BorderRadius.circular(MoeRadius.md),
+            borderRadius: BorderRadius.circular(KesongRadius.md),
             border: Border.all(color: colors.lineSoft),
           ),
           child: Row(
@@ -748,12 +770,12 @@ class _QualityPicker extends StatelessWidget {
 class _ThemeStyleScene extends StatelessWidget {
   const _ThemeStyleScene({required this.style});
 
-  final MoeThemeStyle style;
+  final KesongThemeStyle style;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.forTheme(style, Brightness.light);
-    final jelly = style == MoeThemeStyle.jelly;
+    final colors = KesongColors.forTheme(style, Brightness.light);
+    final jelly = style == KesongThemeStyle.jelly;
     return Container(
       key: ValueKey<String>('theme-style-scene-${style.name}'),
       decoration: BoxDecoration(
@@ -830,8 +852,8 @@ Widget _sceneBar(Color color, double width, double height) {
   );
 }
 
-Widget _sceneMascot(MoeThemeStyle style, String pose, double size) {
-  final dir = style == MoeThemeStyle.jelly ? 'jelly' : 'cream';
+Widget _sceneMascot(KesongThemeStyle style, String pose, double size) {
+  final dir = style == KesongThemeStyle.jelly ? 'jelly' : 'cream';
   return Image.asset(
     'assets/mascot/$dir/$pose.png',
     width: size,
@@ -843,12 +865,12 @@ Widget _sceneMascot(MoeThemeStyle style, String pose, double size) {
 class _ThemeSceneHeader extends StatelessWidget {
   const _ThemeSceneHeader({required this.style, required this.colors});
 
-  final MoeThemeStyle style;
-  final MoeColors colors;
+  final KesongThemeStyle style;
+  final KesongColors colors;
 
   @override
   Widget build(BuildContext context) {
-    final jelly = style == MoeThemeStyle.jelly;
+    final jelly = style == KesongThemeStyle.jelly;
     return Row(
       children: <Widget>[
         Container(
@@ -900,7 +922,7 @@ class _ThemeSceneHeader extends StatelessWidget {
 class _CreamSceneBody extends StatelessWidget {
   const _CreamSceneBody({required this.colors});
 
-  final MoeColors colors;
+  final KesongColors colors;
 
   @override
   Widget build(BuildContext context) {
@@ -942,7 +964,7 @@ class _BakedCard extends StatelessWidget {
     required this.iconColor,
   });
 
-  final MoeColors colors;
+  final KesongColors colors;
   final Color start;
   final Color end;
   final String pose;
@@ -989,7 +1011,7 @@ class _BakedCard extends StatelessWidget {
             right: -2,
             bottom: -3,
             child: IgnorePointer(
-              child: _sceneMascot(MoeThemeStyle.cream, pose, 28),
+              child: _sceneMascot(KesongThemeStyle.cream, pose, 28),
             ),
           ),
           Positioned(
@@ -1013,7 +1035,7 @@ class _BakedCard extends StatelessWidget {
 class _JellySceneBody extends StatelessWidget {
   const _JellySceneBody({required this.colors});
 
-  final MoeColors colors;
+  final KesongColors colors;
 
   @override
   Widget build(BuildContext context) {
@@ -1037,7 +1059,7 @@ class _JellySceneBody extends StatelessWidget {
               ],
             ),
             padding: const EdgeInsets.all(4),
-            child: _sceneMascot(MoeThemeStyle.jelly, 'radio', 38),
+            child: _sceneMascot(KesongThemeStyle.jelly, 'radio', 38),
           ),
         ),
         Positioned(
@@ -1166,10 +1188,10 @@ class _SettingSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: MoeSpace.md,
+        horizontal: KesongSpace.md,
         vertical: 10,
       ),
       child: Row(
@@ -1202,6 +1224,7 @@ class _SettingSwitchRow extends StatelessWidget {
 
 class _SettingRow extends StatelessWidget {
   const _SettingRow({
+    super.key,
     required this.icon,
     required this.title,
     this.subtitle,
@@ -1220,11 +1243,11 @@ class _SettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
 
     final content = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: MoeSpace.md,
+        horizontal: KesongSpace.md,
         vertical: 13,
       ),
       child: Row(
@@ -1260,7 +1283,7 @@ class _SettingRow extends StatelessWidget {
     );
 
     if (onTap == null) return content;
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       haptic: false,
       scale: 0.99,
@@ -1276,13 +1299,13 @@ class _IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Container(
       width: 34,
       height: 34,
       decoration: BoxDecoration(
         color: colors.surfaceSoft,
-        borderRadius: BorderRadius.circular(MoeRadius.sm),
+        borderRadius: BorderRadius.circular(KesongRadius.sm),
       ),
       child: Icon(icon, size: 18, color: colors.accentInk),
     );

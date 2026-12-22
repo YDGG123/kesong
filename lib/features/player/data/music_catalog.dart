@@ -3,7 +3,7 @@ import '../models/track.dart';
 import 'aggregate_search.dart';
 import 'community_resolvers.dart';
 import 'lyric_fallback.dart';
-import 'moe_http.dart';
+import 'kesong_http.dart';
 import 'source_models.dart';
 
 /// 取流成功的结果：实际用的是哪个源/解析器，以及一路试过的步骤。
@@ -13,12 +13,16 @@ class ResolvedPlay {
     required this.via,
     required this.trace,
     this.resolverName,
+    this.actualQuality,
   });
 
   final PlayUrl url;
   final Track via;
   final String? resolverName;
   final List<String> trace;
+
+  /// 插件/客户端如实回报的实际音质档位（如偏好无损但只拿到高品）。
+  final String? actualQuality;
 }
 
 /// 三源统一目录：搜索聚合 + 取流换源 + 歌词兜底。
@@ -48,7 +52,7 @@ class MusicCatalog {
     );
   }
 
-  /// 顺着「主源 → alts → 现场搜索其他源」依次试：。
+  /// 顺着「主源 → alts → 现场搜索其他源」依次试。
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
@@ -119,7 +123,7 @@ class MusicCatalog {
     }
 
     // 跨源找歌词：复用换源时同一套歌名/时长/歌手匹配规则。
-    for (final source in kSourceOrder) {
+    for (final source in clients.keys) {
       if (triedSources.contains(source)) continue;
       final client = clients[source];
       if (client == null) continue;
@@ -180,6 +184,7 @@ class MusicCatalog {
             url: full.url,
             via: full.via,
             resolverName: full.resolverName,
+            actualQuality: full.actualQuality,
             trace: List<String>.unmodifiable(trace),
           ),
         );
@@ -236,7 +241,10 @@ class MusicCatalog {
     }
 
     for (final resolver in resolvers) {
-      if (!resolver.supports.contains(target.source)) continue;
+      final accepts = resolver is OpenCommunityResolver
+          ? (resolver as OpenCommunityResolver).accepts(target.source)
+          : resolver.supports.contains(target.source);
+      if (!accepts) continue;
       try {
         final url = resolver is QualityAwareResolver
             ? await (resolver as QualityAwareResolver).resolveWithQuality(
@@ -285,7 +293,7 @@ class MusicCatalog {
     Set<MusicSource> tried,
   ) async {
     final result = <Track>[];
-    for (final source in kSourceOrder) {
+    for (final source in clients.keys) {
       if (source == track.source || tried.contains(source)) continue;
       final client = clients[source];
       if (client == null) continue;
@@ -323,7 +331,7 @@ class MusicCatalog {
 
   static String _message(Object error) {
     if (error is SourceException) return error.message;
-    if (error is MoeHttpException) return error.message;
+    if (error is KesongHttpException) return error.message;
     return '$error';
   }
 }

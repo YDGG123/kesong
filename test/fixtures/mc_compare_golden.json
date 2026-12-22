@@ -1,0 +1,4037 @@
+{
+ "capturedAt": "2026-12-20",
+ "note": "内置客户端与官方插件同关键词真实网络返回的脱敏结构快照；仅用于离线契约回归，不包含账号凭证。",
+ "searchCases": [
+  {
+   "source": "kugou",
+   "keyword": "Taylor",
+   "total": 480,
+   "count": 20,
+   "items": [
+    {
+     "plugin": {
+      "id": "193B72D4456A4CC02A3DE7C673FC4E23",
+      "title": "Love Story",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125336783,
+       "kugouHqHash": "ac251544423473c2888b191f832144e7",
+       "kugouSqHash": "43b6f8f944f9644dbcbd6173301ba088"
+      },
+      "album": {
+       "name": "Fearless (Big Machine Radio Release Special)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20241203/20241203160146786738.jpg",
+      "durationMs": 236000
+     },
+     "builtin": {
+      "ref": "193B72D4456A4CC02A3DE7C673FC4E23",
+      "title": "Love Story",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Big Machine Radio Release Special)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20241203/20241203160146786738.jpg",
+      "durationSec": 236,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125336783,
+       "kugouHqHash": "ac251544423473c2888b191f832144e7",
+       "kugouSqHash": "43b6f8f944f9644dbcbd6173301ba088"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "FB564140548415A114E329D20C44E157",
+      "title": "Cruel Summer",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 191403745,
+       "kugouHqHash": "46bfb4643d7fe177cc6a8ccc19fd5905",
+       "kugouSqHash": "37e8cb08443721a713798e6ad77acd52"
+      },
+      "album": {
+       "name": "Lover"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20210824/20210824083057186786.jpg",
+      "durationMs": 178000
+     },
+     "builtin": {
+      "ref": "FB564140548415A114E329D20C44E157",
+      "title": "Cruel Summer",
+      "artist": "Taylor Swift",
+      "album": "Lover",
+      "cover": "https://imge.kugou.com/stdmusic/480/20210824/20210824083057186786.jpg",
+      "durationSec": 178,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 191403745,
+       "kugouHqHash": "46bfb4643d7fe177cc6a8ccc19fd5905",
+       "kugouSqHash": "37e8cb08443721a713798e6ad77acd52"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "7B57634093932091210FC2284CE25690",
+      "title": "Welcome To New York",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 27756435,
+       "kugouHqHash": "6280c174aea13a98e8d932bda712df1a",
+       "kugouSqHash": "6cbc0ef50cc861c9dc3d36bf7c3d869a"
+      },
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20241118/20241118163032596685.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "7B57634093932091210FC2284CE25690",
+      "title": "Welcome To New York",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20241118/20241118163032596685.jpg",
+      "durationSec": 212,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 27756435,
+       "kugouHqHash": "6280c174aea13a98e8d932bda712df1a",
+       "kugouSqHash": "6cbc0ef50cc861c9dc3d36bf7c3d869a"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "48A73328ACE085DFC6B03BDDBFCF07BD",
+      "title": "exile",
+      "artists": [
+       {
+        "name": "Taylor Swift、Bon Iver"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 268482387,
+       "kugouHqHash": "0f1e5375bba619523d8d8af57c6768ed",
+       "kugouSqHash": "24450963d14509f1ca1a685c2cdbf717"
+      },
+      "album": {
+       "name": "folklore (deluxe version)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20200723/20200723211705159279.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "48A73328ACE085DFC6B03BDDBFCF07BD",
+      "title": "exile",
+      "artist": "Taylor Swift、Bon Iver",
+      "album": "folklore (deluxe version)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20200723/20200723211705159279.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 268482387,
+       "kugouHqHash": "0f1e5375bba619523d8d8af57c6768ed",
+       "kugouSqHash": "24450963d14509f1ca1a685c2cdbf717"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "73AF0005C278B97845FA91CC56BC52D3",
+      "title": "Blank Space",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 27756436,
+       "kugouHqHash": "3a981ef5f4a613b8a76c4cd13df3d2ce",
+       "kugouSqHash": "8d714942ea2aef4809a363290e8fd69e"
+      },
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20241118/20241118163032596685.jpg",
+      "durationMs": 231000
+     },
+     "builtin": {
+      "ref": "73AF0005C278B97845FA91CC56BC52D3",
+      "title": "Blank Space",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20241118/20241118163032596685.jpg",
+      "durationSec": 231,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 27756436,
+       "kugouHqHash": "3a981ef5f4a613b8a76c4cd13df3d2ce",
+       "kugouSqHash": "8d714942ea2aef4809a363290e8fd69e"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "5A23CC7CB477E0EC04FF9A4C924991D5",
+      "title": "Style",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 27756437,
+       "kugouHqHash": "e9a7370a50d60df6df3c5a78879ab1b4",
+       "kugouSqHash": "0f70b5c82d8f60a39b3c882b80b3bc36"
+      },
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20241118/20241118163032596685.jpg",
+      "durationMs": 231000
+     },
+     "builtin": {
+      "ref": "5A23CC7CB477E0EC04FF9A4C924991D5",
+      "title": "Style",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20241118/20241118163032596685.jpg",
+      "durationSec": 231,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 27756437,
+       "kugouHqHash": "e9a7370a50d60df6df3c5a78879ab1b4",
+       "kugouSqHash": "0f70b5c82d8f60a39b3c882b80b3bc36"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "F6E81535F3BC38B4EED0F6BAF8623CC6",
+      "title": "The Fate of Ophelia",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 798483785,
+       "kugouHqHash": "4224fb3b81564270365a0ccd1b1e2763",
+       "kugouSqHash": "a35e6b81bc04ae696f2338c572a67a52"
+      },
+      "album": {
+       "name": "The Life of a Showgirl (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20251003/20251003103331182410.jpg",
+      "durationMs": 226000
+     },
+     "builtin": {
+      "ref": "F6E81535F3BC38B4EED0F6BAF8623CC6",
+      "title": "The Fate of Ophelia",
+      "artist": "Taylor Swift",
+      "album": "The Life of a Showgirl (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20251003/20251003103331182410.jpg",
+      "durationSec": 226,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 798483785,
+       "kugouHqHash": "4224fb3b81564270365a0ccd1b1e2763",
+       "kugouSqHash": "a35e6b81bc04ae696f2338c572a67a52"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "7C3A211E0E28C18CE603F120081C0F48",
+      "title": "I Knew You Were Trouble",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 39678118,
+       "kugouHqHash": "49816078a0e52947919d3ca79ff85718",
+       "kugouSqHash": "141cb2eb223b97dec6cb5fabd1d97d8e"
+      },
+      "album": {
+       "name": "I Knew You Were Trouble."
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250207/20250207161116635807.jpg",
+      "durationMs": 219000
+     },
+     "builtin": {
+      "ref": "7C3A211E0E28C18CE603F120081C0F48",
+      "title": "I Knew You Were Trouble",
+      "artist": "Taylor Swift",
+      "album": "I Knew You Were Trouble.",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250207/20250207161116635807.jpg",
+      "durationSec": 219,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 39678118,
+       "kugouHqHash": "49816078a0e52947919d3ca79ff85718",
+       "kugouSqHash": "141cb2eb223b97dec6cb5fabd1d97d8e"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "6DFDAB5C9CD587AF8D015279B5872FF8",
+      "title": "Lover",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 187343064,
+       "kugouHqHash": "fc5fe107b06461744431da499eeb6d20",
+       "kugouSqHash": "016df495ecca0228f58a4de9fc2d7b6e"
+      },
+      "album": {
+       "name": "Lover"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20210824/20210824083057186786.jpg",
+      "durationMs": 221000
+     },
+     "builtin": {
+      "ref": "6DFDAB5C9CD587AF8D015279B5872FF8",
+      "title": "Lover",
+      "artist": "Taylor Swift",
+      "album": "Lover",
+      "cover": "https://imge.kugou.com/stdmusic/480/20210824/20210824083057186786.jpg",
+      "durationSec": 221,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 187343064,
+       "kugouHqHash": "fc5fe107b06461744431da499eeb6d20",
+       "kugouSqHash": "016df495ecca0228f58a4de9fc2d7b6e"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "F583EF6DC3662DD5830B5709A5F2D283",
+      "title": "Last Christmas",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 334935033,
+       "kugouHqHash": "c3830f6d57d5283833d9af39fe599526",
+       "kugouSqHash": "714c824a6e6f5fba78f6204010ecb65e"
+      },
+      "album": {
+       "name": "The Taylor Swift Holiday Collection"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250311/20250311105007838417.jpg",
+      "durationMs": 209000
+     },
+     "builtin": {
+      "ref": "F583EF6DC3662DD5830B5709A5F2D283",
+      "title": "Last Christmas",
+      "artist": "Taylor Swift",
+      "album": "The Taylor Swift Holiday Collection",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250311/20250311105007838417.jpg",
+      "durationSec": 209,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 334935033,
+       "kugouHqHash": "c3830f6d57d5283833d9af39fe599526",
+       "kugouSqHash": "714c824a6e6f5fba78f6204010ecb65e"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "99708F28E6F6223E9205AC8E75F5A409",
+      "title": "You Belong With Me",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125336774,
+       "kugouHqHash": "c719ba43b7572b96b496336f0eaa4357",
+       "kugouSqHash": "6d83dede6c637fcab2baeaa97d0db56b"
+      },
+      "album": {
+       "name": "Fearless (Big Machine Radio Release Special)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20241203/20241203160146786738.jpg",
+      "durationMs": 232000
+     },
+     "builtin": {
+      "ref": "99708F28E6F6223E9205AC8E75F5A409",
+      "title": "You Belong With Me",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Big Machine Radio Release Special)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20241203/20241203160146786738.jpg",
+      "durationSec": 232,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125336774,
+       "kugouHqHash": "c719ba43b7572b96b496336f0eaa4357",
+       "kugouSqHash": "6d83dede6c637fcab2baeaa97d0db56b"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "336045B9A65B8B20793A3960E178A680",
+      "title": "Shake It Off",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 38707741,
+       "kugouHqHash": "4fb95e3526cf3a043675207a621c93db",
+       "kugouSqHash": "9076eec714591d4bf6bc9b9c84f6fcaf"
+      },
+      "album": {
+       "name": "Shake It Off"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250207/20250207161300222446.jpg",
+      "durationMs": 219000
+     },
+     "builtin": {
+      "ref": "336045B9A65B8B20793A3960E178A680",
+      "title": "Shake It Off",
+      "artist": "Taylor Swift",
+      "album": "Shake It Off",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250207/20250207161300222446.jpg",
+      "durationSec": 219,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 38707741,
+       "kugouHqHash": "4fb95e3526cf3a043675207a621c93db",
+       "kugouSqHash": "9076eec714591d4bf6bc9b9c84f6fcaf"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "B0BB4EB6A7A5A121DCE67B6B3069734E",
+      "title": "Look What You Made Me Do",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 96462581,
+       "kugouHqHash": "5554f5639222a2add9ff23fd4d3bd5f3",
+       "kugouSqHash": "bae342b2ccd0b1ec5b719c01c6f67431"
+      },
+      "album": {
+       "name": "reputation"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20240510/20240510110428670256.jpg",
+      "durationMs": 211000
+     },
+     "builtin": {
+      "ref": "B0BB4EB6A7A5A121DCE67B6B3069734E",
+      "title": "Look What You Made Me Do",
+      "artist": "Taylor Swift",
+      "album": "reputation",
+      "cover": "https://imge.kugou.com/stdmusic/480/20240510/20240510110428670256.jpg",
+      "durationSec": 211,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 96462581,
+       "kugouHqHash": "5554f5639222a2add9ff23fd4d3bd5f3",
+       "kugouSqHash": "bae342b2ccd0b1ec5b719c01c6f67431"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "CE9C4209C1B11A2077DE8BA6D8CBE7A9",
+      "title": "Opalite",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 798483660,
+       "kugouHqHash": "0654dc13c70486d29b02a73c1da28990",
+       "kugouSqHash": "77dff90cc4f177bd47812a91c3cc9168"
+      },
+      "album": {
+       "name": "The Life of a Showgirl (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20251003/20251003103331182410.jpg",
+      "durationMs": 235000
+     },
+     "builtin": {
+      "ref": "CE9C4209C1B11A2077DE8BA6D8CBE7A9",
+      "title": "Opalite",
+      "artist": "Taylor Swift",
+      "album": "The Life of a Showgirl (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20251003/20251003103331182410.jpg",
+      "durationSec": 235,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 798483660,
+       "kugouHqHash": "0654dc13c70486d29b02a73c1da28990",
+       "kugouSqHash": "77dff90cc4f177bd47812a91c3cc9168"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "0A8C5138C822CF59D6CEBD37198E1CEE",
+      "title": "Red",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 67151536,
+       "kugouHqHash": "5f8e666cfb2ee3dd111a56a7924a0123",
+       "kugouSqHash": "3030a6c4caaf6d6b20fac581a87f499f"
+      },
+      "album": {
+       "name": "Red"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250207/20250207161114683617.jpg",
+      "durationMs": 223000
+     },
+     "builtin": {
+      "ref": "0A8C5138C822CF59D6CEBD37198E1CEE",
+      "title": "Red",
+      "artist": "Taylor Swift",
+      "album": "Red",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250207/20250207161114683617.jpg",
+      "durationSec": 223,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 67151536,
+       "kugouHqHash": "5f8e666cfb2ee3dd111a56a7924a0123",
+       "kugouSqHash": "3030a6c4caaf6d6b20fac581a87f499f"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "A5A38FBCBED51DEF208F3334ABF819DB",
+      "title": "Enchanted",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125341827,
+       "kugouHqHash": "ad9e6a0ff392eff7023822a1e05f6ca2",
+       "kugouSqHash": "72bbae3b15c843f0cb004dd037ab0330"
+      },
+      "album": {
+       "name": "Speak Now (Big Machine Radio Release Special)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250101/20250101150647609658.jpg",
+      "durationMs": 353000
+     },
+     "builtin": {
+      "ref": "A5A38FBCBED51DEF208F3334ABF819DB",
+      "title": "Enchanted",
+      "artist": "Taylor Swift",
+      "album": "Speak Now (Big Machine Radio Release Special)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250101/20250101150647609658.jpg",
+      "durationSec": 353,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125341827,
+       "kugouHqHash": "ad9e6a0ff392eff7023822a1e05f6ca2",
+       "kugouSqHash": "72bbae3b15c843f0cb004dd037ab0330"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "364825677A24611150D59CEE98D7E5A9",
+      "title": "Daylight",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 191403762,
+       "kugouHqHash": "33e613f8ea4c06e0397d7d9c56ddce12",
+       "kugouSqHash": "7d95ab0cef45e8c42768ac0d54406b9e"
+      },
+      "album": {
+       "name": "Lover"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20210824/20210824083057186786.jpg",
+      "durationMs": 293000
+     },
+     "builtin": {
+      "ref": "364825677A24611150D59CEE98D7E5A9",
+      "title": "Daylight",
+      "artist": "Taylor Swift",
+      "album": "Lover",
+      "cover": "https://imge.kugou.com/stdmusic/480/20210824/20210824083057186786.jpg",
+      "durationSec": 293,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 191403762,
+       "kugouHqHash": "33e613f8ea4c06e0397d7d9c56ddce12",
+       "kugouSqHash": "7d95ab0cef45e8c42768ac0d54406b9e"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "C34D238C50C644B143F20CFAF1FB2CAA",
+      "title": "We Are Never Ever Getting Back Together",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 62619486,
+       "kugouHqHash": "b76c48500ae96680d51541304a2e566a",
+       "kugouSqHash": "f20d1cdbc46061144235594e1adb3252"
+      },
+      "album": {
+       "name": "We Are Never Ever Getting Back Together"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250207/20250207161153195862.jpg",
+      "durationMs": 192000
+     },
+     "builtin": {
+      "ref": "C34D238C50C644B143F20CFAF1FB2CAA",
+      "title": "We Are Never Ever Getting Back Together",
+      "artist": "Taylor Swift",
+      "album": "We Are Never Ever Getting Back Together",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250207/20250207161153195862.jpg",
+      "durationSec": 192,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 62619486,
+       "kugouHqHash": "b76c48500ae96680d51541304a2e566a",
+       "kugouSqHash": "f20d1cdbc46061144235594e1adb3252"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "4B41EA479E09B5BEDCE52FFA0548814D",
+      "title": "Call It What You Want",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 96462589,
+       "kugouHqHash": "a22aaf37f8d4a29d519a3af91bd3fb3e",
+       "kugouSqHash": "b9345bbaf7f98f9efc967d34870c5b6c"
+      },
+      "album": {
+       "name": "reputation"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20240510/20240510110428670256.jpg",
+      "durationMs": 203000
+     },
+     "builtin": {
+      "ref": "4B41EA479E09B5BEDCE52FFA0548814D",
+      "title": "Call It What You Want",
+      "artist": "Taylor Swift",
+      "album": "reputation",
+      "cover": "https://imge.kugou.com/stdmusic/480/20240510/20240510110428670256.jpg",
+      "durationSec": 203,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 96462589,
+       "kugouHqHash": "a22aaf37f8d4a29d519a3af91bd3fb3e",
+       "kugouSqHash": "b9345bbaf7f98f9efc967d34870c5b6c"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "96145121883AF0B053C8A2EC1A2581F6",
+      "title": "Sparks Fly",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125341803,
+       "kugouHqHash": "91f872375afb561c69a696b00c0b4872",
+       "kugouSqHash": "69be58ba66a33ab80410a674f30f93c2"
+      },
+      "album": {
+       "name": "Speak Now (Big Machine Radio Release Special)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250101/20250101150647609658.jpg",
+      "durationMs": 262000
+     },
+     "builtin": {
+      "ref": "96145121883AF0B053C8A2EC1A2581F6",
+      "title": "Sparks Fly",
+      "artist": "Taylor Swift",
+      "album": "Speak Now (Big Machine Radio Release Special)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250101/20250101150647609658.jpg",
+      "durationSec": 262,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 125341803,
+       "kugouHqHash": "91f872375afb561c69a696b00c0b4872",
+       "kugouSqHash": "69be58ba66a33ab80410a674f30f93c2"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "source": "qq",
+   "keyword": "Taylor",
+   "total": 600,
+   "count": 20,
+   "items": [
+    {
+     "plugin": {
+      "id": "004GK4aP4TGbbG",
+      "title": "Love Story",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Fearless (Platinum Edition)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002Q1XUj3HBAzw.jpg",
+      "durationMs": 236000
+     },
+     "builtin": {
+      "ref": "004GK4aP4TGbbG",
+      "title": "Love Story",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Platinum Edition)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002Q1XUj3HBAzw.jpg",
+      "durationSec": 236,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "0013TCdl37SVzP",
+      "title": "Cruel Summer",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Lover"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002MRY88057AhY.jpg",
+      "durationMs": 178000
+     },
+     "builtin": {
+      "ref": "0013TCdl37SVzP",
+      "title": "Cruel Summer",
+      "artist": "Taylor Swift",
+      "album": "Lover",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002MRY88057AhY.jpg",
+      "durationSec": 178,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000pgxXh38ZKUL",
+      "title": "Last Christmas",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "The Taylor Swift Holiday Collection"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000003HzOs42qqiQm.jpg",
+      "durationMs": 209000
+     },
+     "builtin": {
+      "ref": "000pgxXh38ZKUL",
+      "title": "Last Christmas",
+      "artist": "Taylor Swift",
+      "album": "The Taylor Swift Holiday Collection",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000003HzOs42qqiQm.jpg",
+      "durationSec": 209,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "0031h9zO4WH5Fn",
+      "title": "Fortnight",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       },
+       {
+        "name": "Post Malone"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "THE TORTURED POETS DEPARTMENT (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001YsT7x0M11By.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "0031h9zO4WH5Fn",
+      "title": "Fortnight",
+      "artist": "Taylor Swift、Post Malone",
+      "album": "THE TORTURED POETS DEPARTMENT (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001YsT7x0M11By.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000tvYrm06WW4O",
+      "title": "Style",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002Kz5Jo1uzHjz.jpg",
+      "durationMs": 231000
+     },
+     "builtin": {
+      "ref": "000tvYrm06WW4O",
+      "title": "Style",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002Kz5Jo1uzHjz.jpg",
+      "durationSec": 231,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000PB0Nb0jt06V",
+      "title": "All Too Well (10 Minute Version|Taylor's Version|Explicit)",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "The More Red (Taylor's Version) Chapter [Explicit]"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001AyGiX14GTxQ.jpg",
+      "durationMs": 613000
+     },
+     "builtin": {
+      "ref": "000PB0Nb0jt06V",
+      "title": "All Too Well (10 Minute Version|Taylor's Version|Explicit)",
+      "artist": "Taylor Swift",
+      "album": "The More Red (Taylor's Version) Chapter [Explicit]",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001AyGiX14GTxQ.jpg",
+      "durationSec": 613,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000U8YCy22e6ns",
+      "title": "The Fate of Ophelia",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "The Life of a Showgirl (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001cbh3e0ySVSz.jpg",
+      "durationMs": 226000
+     },
+     "builtin": {
+      "ref": "000U8YCy22e6ns",
+      "title": "The Fate of Ophelia",
+      "artist": "Taylor Swift",
+      "album": "The Life of a Showgirl (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001cbh3e0ySVSz.jpg",
+      "durationSec": 226,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "002QgeLO3QX24s",
+      "title": "Enchanted",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Speak Now (Deluxe Package)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001QmRCD2PGa4o.jpg",
+      "durationMs": 352000
+     },
+     "builtin": {
+      "ref": "002QgeLO3QX24s",
+      "title": "Enchanted",
+      "artist": "Taylor Swift",
+      "album": "Speak Now (Deluxe Package)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001QmRCD2PGa4o.jpg",
+      "durationSec": 352,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "003VHaBb0wCHop",
+      "title": "Blank Space",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002Kz5Jo1uzHjz.jpg",
+      "durationMs": 231000
+     },
+     "builtin": {
+      "ref": "003VHaBb0wCHop",
+      "title": "Blank Space",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002Kz5Jo1uzHjz.jpg",
+      "durationSec": 231,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "002WCV372JMZJw",
+      "title": "Welcome To New York",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002Kz5Jo1uzHjz.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "002WCV372JMZJw",
+      "title": "Welcome To New York",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002Kz5Jo1uzHjz.jpg",
+      "durationSec": 212,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001EKpbx2A8oiU",
+      "title": "Shake It Off",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Shake It Off"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000003GEK3g1jAzq3.jpg",
+      "durationMs": 219000
+     },
+     "builtin": {
+      "ref": "001EKpbx2A8oiU",
+      "title": "Shake It Off",
+      "artist": "Taylor Swift",
+      "album": "Shake It Off",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000003GEK3g1jAzq3.jpg",
+      "durationSec": 219,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001Au6Iw15kRp6",
+      "title": "exile",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       },
+       {
+        "name": "Bon Iver"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "folklore (deluxe version)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000004JYFa61vPS88.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "001Au6Iw15kRp6",
+      "title": "exile",
+      "artist": "Taylor Swift、Bon Iver",
+      "album": "folklore (deluxe version)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000004JYFa61vPS88.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004Mmeka0Btc13",
+      "title": "champagne problems (Explicit)",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "evermore (deluxe version)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002Hn8hj0sYB7z.jpg",
+      "durationMs": 244000
+     },
+     "builtin": {
+      "ref": "004Mmeka0Btc13",
+      "title": "champagne problems (Explicit)",
+      "artist": "Taylor Swift",
+      "album": "evermore (deluxe version)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002Hn8hj0sYB7z.jpg",
+      "durationSec": 244,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "002o5y5J31pxEg",
+      "title": "Back To December",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Speak Now (Deluxe Package)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001QmRCD2PGa4o.jpg",
+      "durationMs": 293000
+     },
+     "builtin": {
+      "ref": "002o5y5J31pxEg",
+      "title": "Back To December",
+      "artist": "Taylor Swift",
+      "album": "Speak Now (Deluxe Package)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001QmRCD2PGa4o.jpg",
+      "durationSec": 293,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000J6Ny427D3ST",
+      "title": "You Belong With Me",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Fearless (Platinum Edition)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002Q1XUj3HBAzw.jpg",
+      "durationMs": 232000
+     },
+     "builtin": {
+      "ref": "000J6Ny427D3ST",
+      "title": "You Belong With Me",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Platinum Edition)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002Q1XUj3HBAzw.jpg",
+      "durationSec": 232,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004DHn5044x7Oy",
+      "title": "Lover",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Lover"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002MRY88057AhY.jpg",
+      "durationMs": 221000
+     },
+     "builtin": {
+      "ref": "004DHn5044x7Oy",
+      "title": "Lover",
+      "artist": "Taylor Swift",
+      "album": "Lover",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002MRY88057AhY.jpg",
+      "durationSec": 221,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "003hvIkL1QiILk",
+      "title": "Look What You Made Me Do",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "reputation"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000003OK4yP2MBOip.jpg",
+      "durationMs": 211000
+     },
+     "builtin": {
+      "ref": "003hvIkL1QiILk",
+      "title": "Look What You Made Me Do",
+      "artist": "Taylor Swift",
+      "album": "reputation",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000003OK4yP2MBOip.jpg",
+      "durationSec": 211,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001GAvgQ2Qk1di",
+      "title": "22",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Red"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000003oGg2f2h93pO.jpg",
+      "durationMs": 232000
+     },
+     "builtin": {
+      "ref": "001GAvgQ2Qk1di",
+      "title": "22",
+      "artist": "Taylor Swift",
+      "album": "Red",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000003oGg2f2h93pO.jpg",
+      "durationSec": 232,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004VcLEa1u2n3n",
+      "title": "Red",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Red"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001xFefa3znD3Q.jpg",
+      "durationMs": 223000
+     },
+     "builtin": {
+      "ref": "004VcLEa1u2n3n",
+      "title": "Red",
+      "artist": "Taylor Swift",
+      "album": "Red",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001xFefa3znD3Q.jpg",
+      "durationSec": 223,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001lrZVq2j0WBm",
+      "title": "Opalite",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "The Life of a Showgirl (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001cbh3e0ySVSz.jpg",
+      "durationMs": 235000
+     },
+     "builtin": {
+      "ref": "001lrZVq2j0WBm",
+      "title": "Opalite",
+      "artist": "Taylor Swift",
+      "album": "The Life of a Showgirl (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001cbh3e0ySVSz.jpg",
+      "durationSec": 235,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    }
+   ]
+  },
+  {
+   "source": "kuwo",
+   "keyword": "Taylor",
+   "total": 3590,
+   "count": 20,
+   "items": [
+    {
+     "plugin": {
+      "id": "3493737",
+      "title": "Love Story",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Fearless (Platinum Edition)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s42/70/1639192522.jpg",
+      "durationMs": 236000
+     },
+     "builtin": {
+      "ref": "3493737",
+      "title": "Love Story",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Platinum Edition)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s42/70/1639192522.jpg",
+      "durationSec": 236,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "5834386",
+      "title": "Welcome To New York-《唐人街探案2》电影插曲|《爱宠大机密》电影片头曲",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s48/43/2021382481.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "5834386",
+      "title": "Welcome To New York-《唐人街探案2》电影插曲|《爱宠大机密》电影片头曲",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s48/43/2021382481.jpg",
+      "durationSec": 212,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "176591063",
+      "title": "Taylor",
+      "artists": [
+       {
+        "name": "Ashe"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Ashlyn (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/77/52/1270769403.jpg",
+      "durationMs": 167000
+     },
+     "builtin": {
+      "ref": "176591063",
+      "title": "Taylor",
+      "artist": "Ashe",
+      "album": "Ashlyn (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/77/52/1270769403.jpg",
+      "durationSec": 167,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "482691808",
+      "title": "TAYLOR",
+      "artists": [
+       {
+        "name": "CORNELIUS"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Fantasma Bonus Tracks"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s31/43/853568149.jpg",
+      "durationMs": 171000
+     },
+     "builtin": {
+      "ref": "482691808",
+      "title": "TAYLOR",
+      "artist": "CORNELIUS",
+      "album": "Fantasma Bonus Tracks",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s31/43/853568149.jpg",
+      "durationSec": 171,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "168013236",
+      "title": "Taylor",
+      "artists": [
+       {
+        "name": "Dominik Scherrer"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Primeval (Original Television Soundtrack)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/22/58/3333592255.jpg",
+      "durationMs": 122000
+     },
+     "builtin": {
+      "ref": "168013236",
+      "title": "Taylor",
+      "artist": "Dominik Scherrer",
+      "album": "Primeval (Original Television Soundtrack)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/22/58/3333592255.jpg",
+      "durationSec": 122,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683825356",
+      "title": "no_time_madman_interlude (Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 112000
+     },
+     "builtin": {
+      "ref": "683825356",
+      "title": "no_time_madman_interlude (Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 112,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683826134",
+      "title": "45 times (Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 143000
+     },
+     "builtin": {
+      "ref": "683826134",
+      "title": "45 times (Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 143,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683825190",
+      "title": "RAQS (Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "320k",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 159000
+     },
+     "builtin": {
+      "ref": "683825190",
+      "title": "RAQS (Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 159,
+      "quality": "320k",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683825466",
+      "title": "im on the way home (Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 150000
+     },
+     "builtin": {
+      "ref": "683825466",
+      "title": "im on the way home (Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 150,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683825310",
+      "title": "sunnnnnnn (instrumental|Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 177000
+     },
+     "builtin": {
+      "ref": "683825310",
+      "title": "sunnnnnnn (instrumental|Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 177,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683825212",
+      "title": "spark (Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 132000
+     },
+     "builtin": {
+      "ref": "683825212",
+      "title": "spark (Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 132,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683826115",
+      "title": "fucking techno genius freestyle (Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 146000
+     },
+     "builtin": {
+      "ref": "683826115",
+      "title": "fucking techno genius freestyle (Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 146,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "683826150",
+      "title": "all night all day (instrumental|Explicit)",
+      "artists": [
+       {
+        "name": "taylor"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "the old works (a mixtape) [Explicit]"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationMs": 85000
+     },
+     "builtin": {
+      "ref": "683826150",
+      "title": "all night all day (instrumental|Explicit)",
+      "artist": "taylor",
+      "album": "the old works (a mixtape) [Explicit]",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s87/21/3683378015.jpg",
+      "durationSec": 85,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "166391234",
+      "title": "Love Story (Taylor's Version)",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Fearless (Taylor's Version)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s45/4/1662631127.jpg",
+      "durationMs": 235000
+     },
+     "builtin": {
+      "ref": "166391234",
+      "title": "Love Story (Taylor's Version)",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Taylor's Version)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s45/4/1662631127.jpg",
+      "durationSec": 235,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "73491400",
+      "title": "Cruel Summer",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Lover"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/4/57/315619434.jpg",
+      "durationMs": 178000
+     },
+     "builtin": {
+      "ref": "73491400",
+      "title": "Cruel Summer",
+      "artist": "Taylor Swift",
+      "album": "Lover",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/4/57/315619434.jpg",
+      "durationSec": 178,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "190431615",
+      "title": "Last Christmas",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "The Taylor Swift Holiday Collection"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s98/25/1188600316.jpg",
+      "durationMs": 209000
+     },
+     "builtin": {
+      "ref": "190431615",
+      "title": "Last Christmas",
+      "artist": "Taylor Swift",
+      "album": "The Taylor Swift Holiday Collection",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s98/25/1188600316.jpg",
+      "durationSec": 209,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "10621896",
+      "title": "Style",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "1989 (Deluxe)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s48/43/2021382481.jpg",
+      "durationMs": 231000
+     },
+     "builtin": {
+      "ref": "10621896",
+      "title": "Style",
+      "artist": "Taylor Swift",
+      "album": "1989 (Deluxe)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s48/43/2021382481.jpg",
+      "durationSec": 231,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "30382874",
+      "title": "Look What You Made Me Do",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "reputation"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s81/50/1536228067.jpg",
+      "durationMs": 211000
+     },
+     "builtin": {
+      "ref": "30382874",
+      "title": "Look What You Made Me Do",
+      "artist": "Taylor Swift",
+      "album": "reputation",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s81/50/1536228067.jpg",
+      "durationSec": 211,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "3493724",
+      "title": "You Belong With Me",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Fearless (Platinum Edition)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s42/70/1639192522.jpg",
+      "durationMs": 232000
+     },
+     "builtin": {
+      "ref": "3493724",
+      "title": "You Belong With Me",
+      "artist": "Taylor Swift",
+      "album": "Fearless (Platinum Edition)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s42/70/1639192522.jpg",
+      "durationSec": 232,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "309502858",
+      "title": "Cruel Summer",
+      "artists": [
+       {
+        "name": "Taylor Swift"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Cruel Summer"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s82/43/60892558.jpg",
+      "durationMs": 178000
+     },
+     "builtin": {
+      "ref": "309502858",
+      "title": "Cruel Summer",
+      "artist": "Taylor Swift",
+      "album": "Cruel Summer",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s82/43/60892558.jpg",
+      "durationSec": 178,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    }
+   ]
+  },
+  {
+   "source": "kugou",
+   "keyword": "Adele",
+   "total": 480,
+   "count": 20,
+   "items": [
+    {
+     "plugin": {
+      "id": "453CBDD4347CCBF2F6203F37C9D9597C",
+      "title": "Rolling in the Deep (Explicit)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 106627351,
+       "kugouHqHash": "3ee1a8bceeee2b69f10c2b09fbd2da7d",
+       "kugouSqHash": "6fb7bf3433a20930f77a997af0a31d3b"
+      },
+      "album": {
+       "name": "Rolling in the Deep (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20200914/20200914180510640680.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "453CBDD4347CCBF2F6203F37C9D9597C",
+      "title": "Rolling in the Deep (Explicit)",
+      "artist": "Adele",
+      "album": "Rolling in the Deep (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20200914/20200914180510640680.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 106627351,
+       "kugouHqHash": "3ee1a8bceeee2b69f10c2b09fbd2da7d",
+       "kugouSqHash": "6fb7bf3433a20930f77a997af0a31d3b"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "9045957C709BDA0334642A4B3D0998E8",
+      "title": "Love In The Dark",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613924,
+       "kugouHqHash": "f8a88015dd54af5fa56e24f1825e2127",
+       "kugouSqHash": "3d366d3520365d861f2f0c5bfdba2691"
+      },
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "9045957C709BDA0334642A4B3D0998E8",
+      "title": "Love In The Dark",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613924,
+       "kugouHqHash": "f8a88015dd54af5fa56e24f1825e2127",
+       "kugouSqHash": "3d366d3520365d861f2f0c5bfdba2691"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "4AB0779FFD1A44C8F8D76635245F285F",
+      "title": "Someone Like You",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068699,
+       "kugouHqHash": "5876a6e77f1817aad4aee8c0c86b4ad1",
+       "kugouSqHash": "ec88e2fc66ebdfa48b6556d6fdb5f664"
+      },
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "4AB0779FFD1A44C8F8D76635245F285F",
+      "title": "Someone Like You",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068699,
+       "kugouHqHash": "5876a6e77f1817aad4aee8c0c86b4ad1",
+       "kugouSqHash": "ec88e2fc66ebdfa48b6556d6fdb5f664"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "1F62C7D9B83059CC879DA895E0AD64CF",
+      "title": "Hello",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28823537,
+       "kugouHqHash": "4c10657f0c276d844608cbd73e3d44ad",
+       "kugouSqHash": "519dd204d685600e6d19e98617aa7ac5"
+      },
+      "album": {
+       "name": "Hello"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20230813/20230813062804471743.jpg",
+      "durationMs": 295000
+     },
+     "builtin": {
+      "ref": "1F62C7D9B83059CC879DA895E0AD64CF",
+      "title": "Hello",
+      "artist": "Adele",
+      "album": "Hello",
+      "cover": "https://imge.kugou.com/stdmusic/480/20230813/20230813062804471743.jpg",
+      "durationSec": 295,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28823537,
+       "kugouHqHash": "4c10657f0c276d844608cbd73e3d44ad",
+       "kugouSqHash": "519dd204d685600e6d19e98617aa7ac5"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "4F39DC7D5EC0B4163D6F7824AC5E32A9",
+      "title": "Set Fire to the Rain",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068693,
+       "kugouHqHash": "e717221e12cdfadc57a82b8805be4935",
+       "kugouSqHash": "d11c24cbb837360d57a278edf35ac089"
+      },
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationMs": 242000
+     },
+     "builtin": {
+      "ref": "4F39DC7D5EC0B4163D6F7824AC5E32A9",
+      "title": "Set Fire to the Rain",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationSec": 242,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068693,
+       "kugouHqHash": "e717221e12cdfadc57a82b8805be4935",
+       "kugouSqHash": "d11c24cbb837360d57a278edf35ac089"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "9F82E92E451DCE3294941C3685467193",
+      "title": "Rolling In The Deep",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 60285175,
+       "kugouHqHash": "32f6315e99d557fd8d6e2142ad4fa4a4",
+       "kugouSqHash": "a57a1cff61ebf0efc44770e57f68abe8"
+      },
+      "album": {
+       "name": "Pay Close Attention : XL Recordings"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250101/20250101095204766812.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "9F82E92E451DCE3294941C3685467193",
+      "title": "Rolling In The Deep",
+      "artist": "Adele",
+      "album": "Pay Close Attention : XL Recordings",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250101/20250101095204766812.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 60285175,
+       "kugouHqHash": "32f6315e99d557fd8d6e2142ad4fa4a4",
+       "kugouSqHash": "a57a1cff61ebf0efc44770e57f68abe8"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "93B6757CA6A0E974A05821FF270AB487",
+      "title": "Easy On Me",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349989021,
+       "kugouHqHash": "8e219fe4e2974d92f6214d92b53b4891",
+       "kugouSqHash": "d8d65d97bc34a375eac5370244d75c67"
+      },
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationMs": 224000
+     },
+     "builtin": {
+      "ref": "93B6757CA6A0E974A05821FF270AB487",
+      "title": "Easy On Me",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationSec": 224,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349989021,
+       "kugouHqHash": "8e219fe4e2974d92f6214d92b53b4891",
+       "kugouSqHash": "d8d65d97bc34a375eac5370244d75c67"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "262EB2EE3C611194DB769E83BA1364C6",
+      "title": "Million Years Ago",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613925,
+       "kugouHqHash": "24d7abc3120063cbb50a1eeb3f5e4669",
+       "kugouSqHash": "1dab76061243d28c6e8e6a3a546e62c0"
+      },
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationMs": 227000
+     },
+     "builtin": {
+      "ref": "262EB2EE3C611194DB769E83BA1364C6",
+      "title": "Million Years Ago",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationSec": 227,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613925,
+       "kugouHqHash": "24d7abc3120063cbb50a1eeb3f5e4669",
+       "kugouSqHash": "1dab76061243d28c6e8e6a3a546e62c0"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "6FC240B323D62143BEC5788D41BF37D1",
+      "title": "Skyfall",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 88955344,
+       "kugouHqHash": "70864f8c0dec8e33a95ab1c72c6329fa",
+       "kugouSqHash": "fe1a52bcb93dade9c30ccb5ea5dbfa4d"
+      },
+      "album": {
+       "name": "Skyfall"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20160907/20160907210839532490.jpg",
+      "durationMs": 286000
+     },
+     "builtin": {
+      "ref": "6FC240B323D62143BEC5788D41BF37D1",
+      "title": "Skyfall",
+      "artist": "Adele",
+      "album": "Skyfall",
+      "cover": "https://imge.kugou.com/stdmusic/480/20160907/20160907210839532490.jpg",
+      "durationSec": 286,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 88955344,
+       "kugouHqHash": "70864f8c0dec8e33a95ab1c72c6329fa",
+       "kugouSqHash": "fe1a52bcb93dade9c30ccb5ea5dbfa4d"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "A8AD6E60FDD8AA3EC5495116C44D905D",
+      "title": "Don't You Remember",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068692,
+       "kugouHqHash": "d520508ac81fe85034f1e3470ddef6a0",
+       "kugouSqHash": "a9c28a767feb9f305eef95a8045cd6de"
+      },
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationMs": 243000
+     },
+     "builtin": {
+      "ref": "A8AD6E60FDD8AA3EC5495116C44D905D",
+      "title": "Don't You Remember",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationSec": 243,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068692,
+       "kugouHqHash": "d520508ac81fe85034f1e3470ddef6a0",
+       "kugouSqHash": "a9c28a767feb9f305eef95a8045cd6de"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "8778CEE1915573E6312328B80B1ED6FA",
+      "title": "Send My Love (To Your New Lover)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613918,
+       "kugouHqHash": "9c789d4c2a9af02278b0105b11b0be70",
+       "kugouSqHash": "bf5d44fb72091c73e7f9d60908c920bf"
+      },
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationMs": 223000
+     },
+     "builtin": {
+      "ref": "8778CEE1915573E6312328B80B1ED6FA",
+      "title": "Send My Love (To Your New Lover)",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationSec": 223,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613918,
+       "kugouHqHash": "9c789d4c2a9af02278b0105b11b0be70",
+       "kugouSqHash": "bf5d44fb72091c73e7f9d60908c920bf"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "F97C3147319120FD0A5D5BB040ACB2EE",
+      "title": "I Drink Wine",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349990693,
+       "kugouHqHash": "41e692c53b4baba9396ba521e165aecf",
+       "kugouSqHash": "407f5284d28871cdb97f59a37d640067"
+      },
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationMs": 376000
+     },
+     "builtin": {
+      "ref": "F97C3147319120FD0A5D5BB040ACB2EE",
+      "title": "I Drink Wine",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationSec": 376,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349990693,
+       "kugouHqHash": "41e692c53b4baba9396ba521e165aecf",
+       "kugouSqHash": "407f5284d28871cdb97f59a37d640067"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "9BA06CB1415447117CC1C5AC09D0407C",
+      "title": "Oh My God",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349990374,
+       "kugouHqHash": "11a91353f3cb3217dec069af346da2a2",
+       "kugouSqHash": "6cbd2413685c3459544374734edb6d53"
+      },
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationMs": 225000
+     },
+     "builtin": {
+      "ref": "9BA06CB1415447117CC1C5AC09D0407C",
+      "title": "Oh My God",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationSec": 225,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349990374,
+       "kugouHqHash": "11a91353f3cb3217dec069af346da2a2",
+       "kugouSqHash": "6cbd2413685c3459544374734edb6d53"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "82DA5A1ECAD28B1CBA040BD5B7A372E7",
+      "title": "Chasing Pavements",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 61766039,
+       "kugouHqHash": "3861b20f1bb2a2dcc9d7e150a102b026",
+       "kugouSqHash": "2ba1c04b9dfedd6f021455dbdc29e4b6"
+      },
+      "album": {
+       "name": "Chasing Pavements"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20220904/20220904084105216935.jpg",
+      "durationMs": 210000
+     },
+     "builtin": {
+      "ref": "82DA5A1ECAD28B1CBA040BD5B7A372E7",
+      "title": "Chasing Pavements",
+      "artist": "Adele",
+      "album": "Chasing Pavements",
+      "cover": "https://imge.kugou.com/stdmusic/480/20220904/20220904084105216935.jpg",
+      "durationSec": 210,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 61766039,
+       "kugouHqHash": "3861b20f1bb2a2dcc9d7e150a102b026",
+       "kugouSqHash": "2ba1c04b9dfedd6f021455dbdc29e4b6"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "A23240C6DE6CC1ADF8A77E36CC43D454",
+      "title": "When We Were Young",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613920,
+       "kugouHqHash": "e8c3faa2850c4dbc91e0a64f52facf5e",
+       "kugouSqHash": "631eab848469e67d1c9837e9765f64b9"
+      },
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationMs": 290000
+     },
+     "builtin": {
+      "ref": "A23240C6DE6CC1ADF8A77E36CC43D454",
+      "title": "When We Were Young",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationSec": 290,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613920,
+       "kugouHqHash": "e8c3faa2850c4dbc91e0a64f52facf5e",
+       "kugouSqHash": "631eab848469e67d1c9837e9765f64b9"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "5CA4EDBE342BF25DBB477294F13411CD",
+      "title": "All I Ask",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613926,
+       "kugouHqHash": "9fb32516bdb4943a9c59250105fcc06d",
+       "kugouSqHash": "ac41e5203465805536d00c3fd472da27"
+      },
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationMs": 271000
+     },
+     "builtin": {
+      "ref": "5CA4EDBE342BF25DBB477294F13411CD",
+      "title": "All I Ask",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationSec": 271,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613926,
+       "kugouHqHash": "9fb32516bdb4943a9c59250105fcc06d",
+       "kugouSqHash": "ac41e5203465805536d00c3fd472da27"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "1D879223414FE678650CF635841AFB29",
+      "title": "Make You Feel My Love",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 106448827,
+       "kugouHqHash": "16e41e5cfae73a8dda6d7f1bca4487fe",
+       "kugouSqHash": "3fccbc7d5551893832836f7d19d46dd3"
+      },
+      "album": {
+       "name": "19 (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20220904/20220904084109556404.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "1D879223414FE678650CF635841AFB29",
+      "title": "Make You Feel My Love",
+      "artist": "Adele",
+      "album": "19 (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20220904/20220904084109556404.jpg",
+      "durationSec": 212,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 106448827,
+       "kugouHqHash": "16e41e5cfae73a8dda6d7f1bca4487fe",
+       "kugouSqHash": "3fccbc7d5551893832836f7d19d46dd3"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "9FE7EFFBDEFAEAA7BAF61B0874FCF94B",
+      "title": "One And Only",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068697,
+       "kugouHqHash": "46a5082383852b269096338659938048",
+       "kugouSqHash": "b19c255305b906deb8a9b0eab60df067"
+      },
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationMs": 348000
+     },
+     "builtin": {
+      "ref": "9FE7EFFBDEFAEAA7BAF61B0874FCF94B",
+      "title": "One And Only",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://imge.kugou.com/stdmusic/480/20201111/20201111190810488053.jpg",
+      "durationSec": 348,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 32068697,
+       "kugouHqHash": "46a5082383852b269096338659938048",
+       "kugouSqHash": "b19c255305b906deb8a9b0eab60df067"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "8498A2771553846F42E667DC64AA625E",
+      "title": "Can I Get It",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349990519,
+       "kugouHqHash": "2779423e82ca899bc080edba96fd1460",
+       "kugouSqHash": "a22420dc0bd9b1d010c64ecd7a2651d7"
+      },
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationMs": 210000
+     },
+     "builtin": {
+      "ref": "8498A2771553846F42E667DC64AA625E",
+      "title": "Can I Get It",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://imge.kugou.com/stdmusic/480/20250311/20250311104903872659.jpg",
+      "durationSec": 210,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 349990519,
+       "kugouHqHash": "2779423e82ca899bc080edba96fd1460",
+       "kugouSqHash": "a22420dc0bd9b1d010c64ecd7a2651d7"
+      }
+     }
+    },
+    {
+     "plugin": {
+      "id": "A4097C51BE4B30CE73C43F43AB0A938A",
+      "title": "Water Under the Bridge",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613922,
+       "kugouHqHash": "6a62f3529781f457f4bbeca0bf23b7e8",
+       "kugouSqHash": "a29022567e462aff9e6d4f6880a8aaca"
+      },
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationMs": 240000
+     },
+     "builtin": {
+      "ref": "A4097C51BE4B30CE73C43F43AB0A938A",
+      "title": "Water Under the Bridge",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://imge.kugou.com/stdmusic/480/20211204/20211204074922973219.jpg",
+      "durationSec": 240,
+      "quality": "flac",
+      "vip": true,
+      "data": {
+       "cloudAudioId": 28613922,
+       "kugouHqHash": "6a62f3529781f457f4bbeca0bf23b7e8",
+       "kugouSqHash": "a29022567e462aff9e6d4f6880a8aaca"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "source": "qq",
+   "keyword": "Adele",
+   "total": 600,
+   "count": 20,
+   "items": [
+    {
+     "plugin": {
+      "id": "0044Ostx3eJu5L",
+      "title": "Rolling in the Deep (Explicit)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Rolling in the Deep (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000000VSeij2cyvtk.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "0044Ostx3eJu5L",
+      "title": "Rolling in the Deep (Explicit)",
+      "artist": "Adele",
+      "album": "Rolling in the Deep (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000000VSeij2cyvtk.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000gtopG1e7HB2",
+      "title": "Someone Like You",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "000gtopG1e7HB2",
+      "title": "Someone Like You",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "002Il7Ya1tZ6UZ",
+      "title": "Hello",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Hello"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001NyJN30PQxbX.jpg",
+      "durationMs": 295000
+     },
+     "builtin": {
+      "ref": "002Il7Ya1tZ6UZ",
+      "title": "Hello",
+      "artist": "Adele",
+      "album": "Hello",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001NyJN30PQxbX.jpg",
+      "durationSec": 295,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "003jmQh20aRW8r",
+      "title": "Love In The Dark",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "003jmQh20aRW8r",
+      "title": "Love In The Dark",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "003Wagd90iIXvO",
+      "title": "Easy On Me",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000004gAmZG1Gg2YD.jpg",
+      "durationMs": 224000
+     },
+     "builtin": {
+      "ref": "003Wagd90iIXvO",
+      "title": "Easy On Me",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000004gAmZG1Gg2YD.jpg",
+      "durationSec": 224,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "0013TdV837sC4t",
+      "title": "Set Fire to the Rain",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationMs": 242000
+     },
+     "builtin": {
+      "ref": "0013TdV837sC4t",
+      "title": "Set Fire to the Rain",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationSec": 242,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000kMFQg424SEP",
+      "title": "Skyfall",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Skyfall"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M0000031v9wd2VVvEz.jpg",
+      "durationMs": 286000
+     },
+     "builtin": {
+      "ref": "000kMFQg424SEP",
+      "title": "Skyfall",
+      "artist": "Adele",
+      "album": "Skyfall",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M0000031v9wd2VVvEz.jpg",
+      "durationSec": 286,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001eDYE44L0Mvn",
+      "title": "I Drink Wine",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000004gAmZG1Gg2YD.jpg",
+      "durationMs": 376000
+     },
+     "builtin": {
+      "ref": "001eDYE44L0Mvn",
+      "title": "I Drink Wine",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000004gAmZG1Gg2YD.jpg",
+      "durationSec": 376,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001lrG0S4VH2dS",
+      "title": "Million Years Ago",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 227000
+     },
+     "builtin": {
+      "ref": "001lrG0S4VH2dS",
+      "title": "Million Years Ago",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 227,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001dSHM93xOlY7",
+      "title": "Send My Love (To Your New Lover)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 223000
+     },
+     "builtin": {
+      "ref": "001dSHM93xOlY7",
+      "title": "Send My Love (To Your New Lover)",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 223,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004OwOWB48039f",
+      "title": "When We Were Young",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 290000
+     },
+     "builtin": {
+      "ref": "004OwOWB48039f",
+      "title": "When We Were Young",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 290,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004TKV421wcM62",
+      "title": "Make You Feel My Love",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "19 (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000001hjVeQ3C1blw.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "004TKV421wcM62",
+      "title": "Make You Feel My Love",
+      "artist": "Adele",
+      "album": "19 (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000001hjVeQ3C1blw.jpg",
+      "durationSec": 212,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "0012O1JW32BMUj",
+      "title": "All I Ask",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 271000
+     },
+     "builtin": {
+      "ref": "0012O1JW32BMUj",
+      "title": "All I Ask",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 271,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "000FzPjE1GU1bP",
+      "title": "Chasing Pavements",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "Chasing Pavements"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000000nIE4f3l2rG5.jpg",
+      "durationMs": 210000
+     },
+     "builtin": {
+      "ref": "000FzPjE1GU1bP",
+      "title": "Chasing Pavements",
+      "artist": "Adele",
+      "album": "Chasing Pavements",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000000nIE4f3l2rG5.jpg",
+      "durationSec": 210,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004LW59e1Yuvh0",
+      "title": "One And Only",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationMs": 348000
+     },
+     "builtin": {
+      "ref": "004LW59e1Yuvh0",
+      "title": "One And Only",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationSec": 348,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "0048DMwO1e3MXM",
+      "title": "Don't You Remember",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationMs": 243000
+     },
+     "builtin": {
+      "ref": "0048DMwO1e3MXM",
+      "title": "Don't You Remember",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationSec": 243,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001yqPcN0rOx3D",
+      "title": "Oh My God",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000004gAmZG1Gg2YD.jpg",
+      "durationMs": 225000
+     },
+     "builtin": {
+      "ref": "001yqPcN0rOx3D",
+      "title": "Oh My God",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000004gAmZG1Gg2YD.jpg",
+      "durationSec": 225,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "004Em3qy0bbfCT",
+      "title": "Water Under the Bridge",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 240000
+     },
+     "builtin": {
+      "ref": "004Em3qy0bbfCT",
+      "title": "Water Under the Bridge",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 240,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "001SkQPr1K0QNz",
+      "title": "Remedy",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationMs": 245000
+     },
+     "builtin": {
+      "ref": "001SkQPr1K0QNz",
+      "title": "Remedy",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M000002rBshp4WPAut.jpg",
+      "durationSec": 245,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "003E83mG1hBnzz",
+      "title": "Lovesong",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": true,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationMs": 316000
+     },
+     "builtin": {
+      "ref": "003E83mG1hBnzz",
+      "title": "Lovesong",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://y.qq.com/music/photo_new/T002R300x300M0000025pAMM0FugAQ.jpg",
+      "durationSec": 316,
+      "quality": "flac",
+      "vip": true,
+      "data": {}
+     }
+    }
+   ]
+  },
+  {
+   "source": "kuwo",
+   "keyword": "Adele",
+   "total": 3592,
+   "count": 20,
+   "items": [
+    {
+     "plugin": {
+      "id": "992506",
+      "title": "Rolling in the Deep (Explicit)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Rolling in the Deep (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s10/4/517729764.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "992506",
+      "title": "Rolling in the Deep (Explicit)",
+      "artist": "Adele",
+      "album": "Rolling in the Deep (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s10/4/517729764.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "6686351",
+      "title": "Hello",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationMs": 295000
+     },
+     "builtin": {
+      "ref": "6686351",
+      "title": "Hello",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationSec": 295,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "2238175",
+      "title": "Someone Like You",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Someone Like You"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/74/30/4223111689.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "2238175",
+      "title": "Someone Like You",
+      "artist": "Adele",
+      "album": "Someone Like You",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/74/30/4223111689.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "6717080",
+      "title": "Love In The Dark",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "6717080",
+      "title": "Love In The Dark",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "928003",
+      "title": "Someone Like You",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationMs": 285000
+     },
+     "builtin": {
+      "ref": "928003",
+      "title": "Someone Like You",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationSec": 285,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "928002",
+      "title": "Set Fire to the Rain",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationMs": 242000
+     },
+     "builtin": {
+      "ref": "928002",
+      "title": "Set Fire to the Rain",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationSec": 242,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "199508883",
+      "title": "Easy On Me",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "30"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s40/31/790707059.jpg",
+      "durationMs": 224000
+     },
+     "builtin": {
+      "ref": "199508883",
+      "title": "Easy On Me",
+      "artist": "Adele",
+      "album": "30",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s40/31/790707059.jpg",
+      "durationSec": 224,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "5272356",
+      "title": "Rolling In The Deep",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Pay Close Attention : XL Recordings"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s64/48/1899708287.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "5272356",
+      "title": "Rolling In The Deep",
+      "artist": "Adele",
+      "album": "Pay Close Attention : XL Recordings",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s64/48/1899708287.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "56135140",
+      "title": "Skyfall-《007：大破天幕杀机》电影主题曲",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Skyfall"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/28/60/2503233867.jpg",
+      "durationMs": 286000
+     },
+     "builtin": {
+      "ref": "56135140",
+      "title": "Skyfall-《007：大破天幕杀机》电影主题曲",
+      "artist": "Adele",
+      "album": "Skyfall",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/28/60/2503233867.jpg",
+      "durationSec": 286,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "1111482",
+      "title": "Someone Like You (Live)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Live At The Royal Albert Hall"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/30/74/4289816114.jpg",
+      "durationMs": 294000
+     },
+     "builtin": {
+      "ref": "1111482",
+      "title": "Someone Like You (Live)",
+      "artist": "Adele",
+      "album": "Live At The Royal Albert Hall",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/30/74/4289816114.jpg",
+      "durationSec": 294,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "928000",
+      "title": "Rolling in the Deep (Explicit)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationMs": 228000
+     },
+     "builtin": {
+      "ref": "928000",
+      "title": "Rolling in the Deep (Explicit)",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationSec": 228,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "6717081",
+      "title": "Million Years Ago",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationMs": 227000
+     },
+     "builtin": {
+      "ref": "6717081",
+      "title": "Million Years Ago",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationSec": 227,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "356624",
+      "title": "Chasing Pavements",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Chasing Pavements"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/14/51/4213812118.jpg",
+      "durationMs": 210000
+     },
+     "builtin": {
+      "ref": "356624",
+      "title": "Chasing Pavements",
+      "artist": "Adele",
+      "album": "Chasing Pavements",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/14/51/4213812118.jpg",
+      "durationSec": 210,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "992507",
+      "title": "Make You Feel My Love",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "Make You Feel My Love"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/26/90/4217346318.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "992507",
+      "title": "Make You Feel My Love",
+      "artist": "Adele",
+      "album": "Make You Feel My Love",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/26/90/4217346318.jpg",
+      "durationSec": 212,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "927999",
+      "title": "One And Only",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationMs": 348000
+     },
+     "builtin": {
+      "ref": "927999",
+      "title": "One And Only",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationSec": 348,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "6784033",
+      "title": "When We Were Young",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationMs": 290000
+     },
+     "builtin": {
+      "ref": "6784033",
+      "title": "When We Were Young",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationSec": 290,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "682688256",
+      "title": "La musica dietro la finestra",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "La musica dietro la finestra"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s55/16/591976696.jpg",
+      "durationMs": 217000
+     },
+     "builtin": {
+      "ref": "682688256",
+      "title": "La musica dietro la finestra",
+      "artist": "Adele",
+      "album": "La musica dietro la finestra",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s55/16/591976696.jpg",
+      "durationSec": 217,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "6306472",
+      "title": "Set Fire to the Love Song",
+      "artists": [
+       {
+        "name": "Selena Gomez&The Scene&Adele"
+       }
+      ],
+      "quality": "128k",
+      "vip": false,
+      "data": {},
+      "coverUrl": "https://img1.kuwo.cn/star/starheads/500/s4s89/4/3367666661.jpg",
+      "durationMs": 212000
+     },
+     "builtin": {
+      "ref": "6306472",
+      "title": "Set Fire to the Love Song",
+      "artist": "Selena Gomez&The Scene&Adele",
+      "album": null,
+      "cover": "https://img1.kuwo.cn/star/starheads/500/s4s89/4/3367666661.jpg",
+      "durationSec": 212,
+      "quality": "128k",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "927993",
+      "title": "Don't You Remember",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "21 (Explicit)"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationMs": 243000
+     },
+     "builtin": {
+      "ref": "927993",
+      "title": "Don't You Remember",
+      "artist": "Adele",
+      "album": "21 (Explicit)",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/51/63/1849191708.jpg",
+      "durationSec": 243,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    },
+    {
+     "plugin": {
+      "id": "6717074",
+      "title": "Send My Love (To Your New Lover)",
+      "artists": [
+       {
+        "name": "Adele"
+       }
+      ],
+      "quality": "flac",
+      "vip": false,
+      "data": {},
+      "album": {
+       "name": "25"
+      },
+      "coverUrl": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationMs": 223000
+     },
+     "builtin": {
+      "ref": "6717074",
+      "title": "Send My Love (To Your New Lover)",
+      "artist": "Adele",
+      "album": "25",
+      "cover": "https://img1.kuwo.cn/star/albumcover/120/s4s55/55/3847750561.jpg",
+      "durationSec": 223,
+      "quality": "flac",
+      "vip": false,
+      "data": {}
+     }
+    }
+   ]
+  }
+ ],
+ "lyricCases": [
+  {
+   "source": "kugou",
+   "keyword": "Taylor",
+   "title": "Love Story",
+   "format": "krc",
+   "raw": "[ti:Love Story]\n[ar:Taylor Swift]\n[al:Fearless (Platinum Edition)]\n[by:]\n[offset:0]\n[language:eyJjb250ZW50IjogW3sibHlyaWNDb250ZW50IjogW1siIl0sIFsiIl0sIFsiIl0sIFsiIl0sIFsiXHU1ZjUzXHU2MjExXHU3YjJjXHU0ZTAwXHU2YjIxXHU3NzBiXHU4OWMxXHU0ZjYwXHU3Njg0XHU2NWY2XHU1MDE5IFx1NjIxMVx1NGVlY1x1OTBmZFx1OGZkOFx1NWU3NFx1OGY3YiJdLCBbIlx1NjIxMVx1OTVlZFx1NGUwYVx1NzczY1x1Nzc1YiBcdTRlMDBcdTVlNTVcdTVlNTVcdTVmODBcdTRlOGJcdTUzYzhcdTU3MjhcdTgxMTFcdTZkNzdcdTRlMmRcdTkxY2RcdTczYjAiXSwgWyJcdTYyMTFcdTdhZDlcdTU3MjhcdTk2MzNcdTUzZjBcdTRlMGEgXHU3YTdhXHU2YzE0XHU5MWNjXHU2ZDUzXHU2ZDUzXHU3Njg0XHU2NjJmXHU1OTBmXHU1OTI5XHU3Njg0XHU1NDczXHU5MDUzIl0sIFsiXHU3NzBiXHU4OWMxXHU3MDZmXHU3MDZiIFx1NzcwYlx1ODljMVx1NzBlZFx1OTVmOVx1NzY4NFx1ODIxZVx1NGYxYSBcdTUzNGVcdTRlM2RcdTc2ODRcdTc2ZGJcdTg4YzUiXSwgWyJcdTc3MGJcdTg5YzFcdTRmNjBcdThkMzlcdTUyYjJcdTU3MzBcdTRlY2VcdTRlYmFcdTdmYTRcdTRlMmRcdTYzMjRcdTUxZmFcdTY3NjUiXSwgWyJcdTViZjlcdTYyMTFcdTYyNTNcdTYyZGJcdTU0N2MiXSwgWyJcdTgxZjNcdTVjMTFcdThiYTlcdTYyMTFcdTc3ZTVcdTkwNTNcdTRlODYiXSwgWyJcdTRmNjBcdTc2ODRcdTU0MGRcdTViNTdcdTUzZWJcdTdmNTdcdTViYzZcdTZiMjcgXHU0ZjYwXHU1YmY5XHU3NzQwXHU2MjExXHU1YmI2XHU3Njg0XHU3YTk3XHU2MjM3XHU2MjU0XHU1YzBmXHU3N2YzXHU1YjUwXHU1MTNmIl0sIFsiXHU2MjExXHU3MjM4XHU3MjM4XHU2YzE0XHU2MDI1XHU4ZDI1XHU1NzRmXHU1NzMwIl0sIFsiXHU1M2ViXHU0ZjYwXHU3OWJiXHU2MjExXHU4ZmRjXHU0ZTAwXHU3MGI5Il0sIFsiXHU2MjExXHU1Mzc0XHU4NzM3XHU1NzUwXHU1NzI4XHU2OTdjXHU2OGFmXHU5NWY0XHU5MWNjXHU1MDc3XHU1MDc3XHU1NzMwXHU2MmI5XHU3NzNjXHU2Y2VhIl0sIFsiXHU1NzI4XHU1ZmMzXHU1ZTk1XHU5MWNjXHU3OTQ4XHU2YzQyXHU0ZjYwXHU0ZTBkXHU4OTgxXHU3OWJiXHU1ZjAwIl0sIFsiXHU2MjExXHU4YmY0Il0sIFsiXHU3ZjU3XHU1YmM2XHU2YjI3IFx1NWUyNlx1NjIxMVx1OGQ3MCBcdTRlMDBcdThkNzdcdTUzYmJcdTUyMzBcdTRlMDBcdTRlMmFcdTYyMTFcdTRlZWNcdTUzZWZcdTRlZTVcdTc2ZjhcdTRmOWRcdTc2ZjhcdTUwNGVcdTc2ODRcdTU3MzBcdTY1YjkiXSwgWyJcdTYyMTFcdTRlMDBcdTc2ZjRcdTU3MjhcdTdiNDlcdTVmODUgXHU1M2VhXHU2NzA5XHU5MDAzXHU3OWJiXHU2MjRkXHU4MGZkXHU4YmE5XHU2MjExXHU0ZWVjXHU2NDQ2XHU4MTMxXHU2NzVmXHU3ZjFhIl0sIFsiXHU2MjExXHU0ZWVjXHU1YzMxXHU1M2VmXHU0ZWU1XHU1MGNmXHU3MzhiXHU1YjUwXHU1NDhjXHU1MTZjXHU0ZTNiXHU0ZTAwXHU2ODM3Il0sIFsiXHU4ZmQ5XHU2NjJmXHU1OTFhXHU0ZTQ4XHU3ZjhlXHU1OTdkXHU3Njg0XHU3MjMxXHU2MGM1XHU2NTQ1XHU0ZThiXHU1NDQwIFx1NGViMlx1NzIzMVx1NzY4NCBcdTdiNTRcdTVlOTRcdTYyMTFcdTU0MjciXSwgWyJcdTRlOGVcdTY2MmYgXHU2MjExXHU1MDc3XHU1MDc3XHU2NDc4XHU2NDc4XHU1NzMwXHU2ZTljXHU1MjMwXHU1YzBmXHU4MmIxXHU1NmVkXHU1M2JiXHU4OWMxXHU0ZjYwIl0sIFsiXHU2MjExXHU0ZWVjXHU1MzhiXHU2MjkxXHU3NzQwXHU1OGYwXHU2MDZmIFx1ODhhYlx1NGVkNlx1NGVlY1x1NTNkMVx1NzNiMFx1NjIxMVx1NGVlY1x1NWMzMVx1NWI4Y1x1ODZjYlx1NGU4NiJdLCBbIlx1OTBhM1x1NGU0OFx1OTVlZFx1NGUwYVx1NGY2MFx1NzY4NFx1NTNjY1x1NzczYyBcdTkwMDNcdTkwN2ZcdThmZDlcdTRlMmFcdTU1YTdcdTU2YTNcdTc2ODRcdTVjMThcdTRlMTYgXHU1MzczXHU0ZjdmXHU1M2VhXHU2NzA5XHU1OTgyXHU2YjY0XHU3N2VkXHU2NjgyXHU3Njg0XHU0ZTAwXHU1MjNiIl0sIFsiXHU2YjYzXHU1NmUwXHU0ZTNhXHU0ZjYwXHU3Njg0XHU1MWZhXHU3M2IwIFx1NjIxMVx1NzY4NFx1NzUxZlx1NTQ3ZFx1NjI0ZFx1NjcwOVx1NGU4Nlx1NTk4Mlx1NmI2NFx1OWM5Y1x1ODI3M1x1NzY4NFx1NTE0OVx1NWY2OSJdLCBbIlx1NjIxMVx1NzIzOFx1NzIzOFx1NmMxNFx1NjAyNVx1OGQyNVx1NTc0Zlx1NTczMCJdLCBbIlx1NTNlYlx1NGY2MFx1NzliYlx1NjIxMVx1OGZkY1x1NGUwMFx1NzBiOSJdLCBbIlx1NGY0Nlx1NjIxMVx1NTNjOFx1NjAwZVx1NGU0OFx1ODBmZFx1NTkxZlx1NjI3Zlx1NTNkN1x1NmNhMVx1NjcwOVx1NGY2MFx1NzY4NFx1NzVkYlx1ODJlNiJdLCBbIlx1NTcyOFx1NWZjM1x1NWU5NVx1OTFjY1x1Nzk0OFx1NmM0Mlx1NGY2MFx1NGUwZFx1ODk4MVx1NzliYlx1NWYwMCJdLCBbIlx1NjIxMVx1OGJmNCBcdTdmNTdcdTViYzZcdTZiMjcgXHU1ZTI2XHU2MjExXHU4ZDcwIFx1NGUwMFx1OGQ3N1x1NTNiYlx1NTIzMFx1NGUwMFx1NGUyYVx1NjIxMVx1NGVlY1x1NTNlZlx1NGVlNVx1NzZmOFx1NGY5ZFx1NzZmOFx1NTA0ZVx1NzY4NFx1NTczMFx1NjViOSJdLCBbIlx1NjIxMVx1NGUwMFx1NzZmNFx1NTcyOFx1N2I0OVx1NWY4NSBcdTUzZWFcdTY3MDlcdTkwMDNcdTc5YmJcdTYyNGRcdTgwZmRcdThiYTlcdTYyMTFcdTRlZWNcdTY0NDZcdTgxMzFcdTY3NWZcdTdmMWEiXSwgWyJcdTYyMTFcdTRlZWNcdTVjMzFcdTUzZWZcdTRlZTVcdTUwY2ZcdTczOGJcdTViNTBcdTU0OGNcdTUxNmNcdTRlM2JcdTRlMDBcdTY4MzciXSwgWyJcdThmZDlcdTY2MmZcdTU5MWFcdTRlNDhcdTdmOGVcdTU5N2RcdTc2ODRcdTcyMzFcdTYwYzVcdTY1NDVcdTRlOGJcdTU0NDAgXHU0ZWIyXHU3MjMxXHU3Njg0IFx1N2I1NFx1NWU5NFx1NjIxMVx1NTQyNyJdLCBbIlx1N2Y1N1x1NWJjNlx1NmIyNyBcdTYyZWZcdTY1NTFcdTYyMTFcdTc1ZGJcdTgyZTZcdTc2ODRcdTcwNzVcdTliNDJcdTU0MjcgXHU0ZWQ2XHU0ZWVjXHU2MDNiXHU1NzI4XHU4YmQ1XHU1NmZlXHU1ZGU2XHU1M2YzXHU2MjExXHU3Njg0XHU2MDFkXHU2MGYzIl0sIFsiXHU2MjExXHU0ZWVjXHU3Njg0XHU3MjMxXHU2MGM1XHU5NzYyXHU1YmY5XHU3NzQwXHU5MWNkXHU5MWNkXHU3Njg0XHU1NmYwXHU5NmJlIFx1NTM3NFx1NjVlMFx1NmJkNFx1NzY4NFx1NWZlMFx1OGJkYVx1NTc1YVx1OGQxZSJdLCBbIlx1NGUwZFx1ODk4MVx1NWJiM1x1NjAxNSBcdTYyMTFcdTRlZWNcdTdlYzhcdTdhNzZcdTRmMWFcdTUxYjJcdTc4MzRcdTU2ZjBcdTU4ODMiXSwgWyJcdThmZDlcdTY2MmZcdTU5MWFcdTRlNDhcdTdmOGVcdTU5N2RcdTc2ODRcdTcyMzFcdTYwYzVcdTY1NDVcdTRlOGJcdTU0NDAgXHU0ZWIyXHU3MjMxXHU3Njg0IFx1N2I1NFx1NWU5NFx1NjIxMVx1NTQyNyJdLCBbIiJdLCBbIlx1NjIxMVx1NTM4Y1x1NTAyNlx1NGU4Nlx1NGYzY1x1NGU0ZVx1NjVlMFx1N2E3N1x1NjVlMFx1NWMzZFx1NzY4NFx1N2I0OVx1NWY4NSJdLCBbIlx1NmUxMFx1NmUxMFx1NWYwMFx1NTljYlx1NjAwMFx1NzU5MVx1NGY2MFx1NjYyZlx1NTQyNlx1NGYxYVx1NTk4Mlx1NjcxZlx1NTFmYVx1NzNiMFx1NTcyOFx1NjIxMVx1OTc2Mlx1NTI0ZCJdLCBbIlx1NjZmZVx1N2VjZlx1NTc1YVx1NWI5YVx1NzY4NFx1NGZlMVx1NWZmNSBcdTRlNWZcdTZlMTBcdTZlMTBcdTVmMDBcdTU5Y2JcdTUyYThcdTY0NDciXSwgWyJcdTVmNTNcdTYyMTFcdTUxOGRcdTRlMDBcdTZiMjFcdTU3MjhcdTVjMGZcdTk1NDdcdTc2ODRcdTkwY2FcdTU5MTZcdTRlMGVcdTRmNjBcdTc2ZjhcdTRmMWEiXSwgWyJcdTYyMTFcdThiZjQiXSwgWyJcdTdmNTdcdTViYzZcdTZiMjcgXHU2NTUxXHU2NTUxXHU2MjExIFx1NjIxMVx1NTE4ZFx1NGU1Zlx1NjVlMFx1NmNkNVx1NjI3Zlx1NTNkN1x1OGZkOVx1NWI2NFx1NzJlY1x1NzY4NFx1NzE0ZVx1NzFhYyJdLCBbIlx1NjIxMVx1NGUwMFx1NzZmNFx1NTcyOFx1N2I0OVx1Nzc0MFx1NGY2MCBcdTgwMGNcdTRmNjBcdTUzNzRcdTZjOTNcdTcxMzZcdTY1ZTBcdThlMmEiXSwgWyJcdTYyMTFcdTgxMTFcdTViNTBcdTkxY2NcdTRlNzFcdTdjZGZcdTdjZGZcdTc2ODQgXHU0ZTAwXHU3MjQ3XHU3YTdhXHU3NjdkIFx1NTNjOFx1NTBjZlx1NjYyZlx1NGUwMFx1NTZlMlx1NmQ0Nlx1N2NjYSJdLCBbIlx1NjhhNlx1NGUyZFx1NzY4NFx1NGVkNlx1NmI2NFx1NjVmNlx1NmI2M1x1ODY1NFx1OGJkYVx1NTczMFx1OGRlYVx1NTcyOFx1NjIxMVx1NzY4NFx1OTc2Mlx1NTI0ZCBcdTU0NDhcdTUxZmFcdTYyNGJcdTRlMmRcdTc2ODRcdTYyMTJcdTYzMDciXSwgWyJcdThiZjRcdTVhYzFcdTdlZDlcdTYyMTFcdTU0MjcgXHU4MzMxXHU0ZTNkXHU1M2Y2IFx1NGY2MFx1NTE4ZFx1NGU1Zlx1NGUwZFx1NGYxYVx1NjExZlx1NTNkN1x1NTIzMFx1NWI2NFx1NzJlYyJdLCBbIlx1NjIxMVx1NTNlYVx1NzdlNVx1OTA1MyBcdTYyMTFcdTcyMzFcdTRmNjAiXSwgWyJcdTYyMTFcdTU0OGNcdTRmNjBcdTc2ODRcdTcyMzZcdTRlYjJcdTRlYTRcdThjMDhcdThmYzdcdTRlODYgXHU1M2JiXHU2MzExXHU5MDA5XHU0ZTAwXHU0ZWY2XHU1YWMxXHU4ODYzXHU1NDI3Il0sIFsiXHU4ZmQ5XHU2NjJmXHU1OTFhXHU0ZTQ4XHU3ZjhlXHU1OTdkXHU3Njg0XHU3MjMxXHU2MGM1XHU2NTQ1XHU0ZThiXHU1NDQwIFx1NGViMlx1NzIzMVx1NzY4NCBcdTdiNTRcdTVlOTRcdTYyMTFcdTU0MjciXSwgWyIiXSwgWyIiXSwgWyJcdTYyMTFcdTdiMmNcdTRlMDBcdTZiMjFcdTc3MGJcdTg5YzFcdTRmNjBcdTc2ODRcdTY1ZjZcdTUwMTkgXHU5MGEzXHU2NWY2XHU2MjExXHU0ZWVjXHU4ZmQ4XHU1ZTc0XHU4ZjdiIl1dLCAidHlwZSI6IDEsICJsYW5ndWFnZSI6IDB9XSwgImNvbnRlbnRWMiI6IFtdLCAidmVyc2lvbiI6IDF9]\n[0,4170]<0,219,0>Love<219,219,0> <438,219,0>Story<657,219,0> <876,219,0>-<1095,219,0> <1314,219,0>Taylor<1533,219,0> <1752,219,0>Swift<1971,219,0> <2190,219,0>(<2409,219,0>泰<2628,219,0>勒<2847,219,0>·<3066,219,0>斯<3285,219,0>威<3504,219,0>夫<3723,219,0>特<3942,219,0>)\n[4170,4180]<0,597,0>Lyrics<597,597,0> <1194,597,0>by<1791,597,0>：<2388,597,0>Taylor<2985,597,0> <3582,597,0>Swift\n[8350,4170]<0,595,0>Composed<595,595,0> <1190,595,0>by<1785,595,0>：<2380,595,0>Taylor<2975,595,0> <3570,595,0>Swift\n[12520,4180]<0,380,0>Produced<380,380,0> <760,380,0>by<1140,380,0>：<1520,380,0>Nathan<1900,380,0> <2280,380,0>Chapman<2660,380,0>/<3040,380,0>Taylor<3420,380,0> <3800,380,0>Swift\n[16706,3733]<0,240,0>We <240,304,0>were <544,488,0>both <1032,795,0>young <1827,267,0>when <2094,244,0>I <2338,457,0>first <2795,535,0>saw <3330,384,0>you\n[20439,3586]<0,312,0>I <312,307,0>close <619,561,0>my <1180,650,0>eyes <1830,244,0>and <2074,288,0>the <2362,745,0>flashback <3107,479,0>starts\n[24025,8837]<0,279,0>I'm <279,488,0>standing <767,1044,0>there <3268,248,0>on <3516,295,0>a <3811,523,0>balcony <4334,229,0>in <4563,785,0>summer <5348,1064,0>air\n[32862,4018]<0,367,0>See <367,492,0>the <859,656,0>lights <1515,276,0>see <1791,272,0>the <2063,385,0>party <2448,383,0>the <2831,539,0>ball <3370,364,0>gowns\n[36880,3181]<0,312,0>See <312,497,0>you <809,436,0>make <1245,328,0>your <1573,472,0>way <2045,243,0>through <2288,494,0>the <2782,399,0>crowd\n[40061,3958]<0,325,0>And <325,267,0>say <592,1311,0>hello\n[44019,4744]<0,440,0>Little <440,316,0>did <756,735,0>I <1491,1253,0>know\n[48763,3745]<0,224,0>That <224,216,0>you <440,272,0>were <712,1008,0>Romeo <1720,249,0>you <1969,255,0>were <2224,777,0>throwing <3001,727,0>pebbles\n[52508,1443]<0,240,0>And <240,312,0>my <552,400,0>daddy <952,491,0>said\n[53951,2273]<0,507,0>Stay <507,293,0>away <800,296,0>from <1096,1177,0>Juliet\n[56224,2799]<0,311,0>And <311,240,0>I <551,317,0>was <868,445,0>crying <1313,280,0>on <1593,286,0>the <1879,512,0>staircase\n[59023,4538]<0,531,0>Begging <531,296,0>you <827,477,0>please <1304,521,0>don't <1825,2319,0>go\n[63561,1505]<0,344,0>And <344,488,0>I <832,673,0>said\n[65066,4080]<0,1031,0>Romeo <1031,524,0>take <1555,516,0>me <2071,467,0>somewhere <2538,266,0>we <2804,270,0>can <3074,240,0>be <3314,738,0>alone\n[69146,4074]<0,520,0>I'll <520,538,0>be <1058,985,0>waiting <2043,246,0>all <2289,270,0>that's <2559,240,0>left <2799,265,0>to <3064,255,0>do <3319,280,0>is <3599,475,0>run\n[73220,3953]<0,480,0>You'll <480,257,0>be <737,215,0>the <952,552,0>prince <1504,520,0>and <2024,504,0>I'll <2528,224,0>be <2752,281,0>the <3033,920,0>princess\n[77173,7878]<0,274,0>It's <274,312,0>a <586,454,0>love <1040,1056,0>story <2096,432,0>baby <2528,520,0>just <3048,349,0>say <3637,720,0>yes\n[85051,4291]<0,237,0>So <237,264,0>I <501,521,0>sneak <1022,688,0>out <1710,240,0>to <1950,288,0>the <2238,455,0>garden <2693,392,0>to <3085,505,0>see <3590,701,0>you\n[89342,3269]<0,304,0>We <304,467,0>keep <771,688,0>quiet <1459,259,0>'cause <1718,288,0>we're <2006,120,0>dead <2126,313,0>if <2439,423,0>they <2862,384,0>knew\n[92611,8580]<0,256,0>So <256,264,0>close <520,304,0>your <824,1056,0>eyes <3067,435,0>escape <3502,251,0>this <3753,517,0>town <4270,232,0>for <4502,315,0>a <4817,493,0>little <5310,964,0>while\n[101191,3669]<0,226,0>'Cause <226,256,0>you <482,248,0>were <730,724,0>Romeo <1454,248,0>I <1702,256,0>was <1958,360,0>a <2318,736,0>scarlet <3054,541,0>letter\n[104860,1601]<0,289,0>And <289,280,0>my <569,495,0>daddy <1064,537,0>said\n[106461,2195]<0,360,0>Stay <360,324,0>away <684,342,0>from <1026,871,0>Juliet\n[108656,2319]<0,313,0>But <313,238,0>you <551,321,0>were <872,687,0>everything <1559,296,0>to <1855,464,0>me\n[110975,4978]<0,248,0>I <248,296,0>was <544,496,0>begging <1040,275,0>you <1315,541,0>please <1856,488,0>don't <2344,2344,0>go\n[115953,5648]<0,353,0>And <353,546,0>I <899,689,0>said <1588,1052,0>Romeo <2640,528,0>take <3168,455,0>me <3623,473,0>somewhere <4096,272,0>we <4368,299,0>can <4667,477,0>be <5144,488,0>alone\n[121601,4022]<0,489,0>I'll <489,536,0>be <1025,992,0>waiting <2017,256,0>all <2273,244,0>there's <2517,255,0>left <2772,276,0>to <3048,229,0>do <3277,257,0>is <3534,478,0>run\n[125623,4071]<0,495,0>You'll <495,264,0>be <759,296,0>the <1055,491,0>prince <1546,477,0>and <2023,491,0>I'll <2514,221,0>be <2735,304,0>the <3039,1032,0>princess\n[129694,4055]<0,288,0>It's <288,217,0>a <505,447,0>love <952,1025,0>story <1977,456,0>baby <2433,528,0>just <2961,563,0>say <3524,437,0>yes\n[133749,4237]<0,943,0>Romeo <943,512,0>save <1455,171,0>me <1626,347,0>they're <1973,269,0>trying <2242,281,0>to <2523,207,0>tell <2730,312,0>me <3042,216,0>how <3258,256,0>to <3514,389,0>feel\n[137986,3788]<0,231,0>This <231,224,0>love <455,296,0>is <751,989,0>difficult <2025,259,0>but <2284,469,0>it's <2753,523,0>real\n[141774,3975]<0,470,0>Don't <470,200,0>be <670,811,0>afraid <1481,527,0>we'll <2008,248,0>make <2256,280,0>it <2536,233,0>out <2769,279,0>of <3048,440,0>this <3488,487,0>mess\n[145749,7419]<0,247,0>It's <247,304,0>a <551,485,0>love <1036,1029,0>story <2065,447,0>baby <2512,474,0>just <2986,623,0>say <3609,663,0>yes\n[153168,11697]<0,410,0>Oh <410,1604,0>oh\n[164865,4201]<0,304,0>I <304,248,0>got <552,194,0>tired <746,360,0>of <1106,1808,0>waiting\n[169066,3669]<0,643,0>Wondering <643,240,0>if <883,296,0>you <1179,264,0>were <1443,489,0>ever <1932,443,0>coming <2375,1056,0>around\n[172735,4917]<0,280,0>My <280,223,0>faith <503,307,0>in <810,341,0>you <1151,518,0>was <2077,1912,0>fading\n[177652,3225]<0,208,0>When <208,280,0>I <488,192,0>met <680,280,0>you <960,257,0>on <1217,303,0>the <1520,633,0>outskirts <2153,311,0>of <2464,528,0>town\n[180877,1247]<0,313,0>And <313,295,0>I <608,345,0>said\n[182124,4023]<0,1000,0>Romeo <1000,560,0>save <1560,441,0>me <2001,280,0>I've <2281,256,0>been <2537,480,0>feeling <3017,490,0>so <3507,494,0>alone\n[186147,3706]<0,507,0>I <507,472,0>keep <979,1021,0>waiting <2000,248,0>for <2248,265,0>you <2513,248,0>but <2761,265,0>you <3026,486,0>never <3512,194,0>come\n[189853,3909]<0,312,0>Is <312,527,0>this <839,204,0>in <1043,312,0>my <1355,496,0>head <1851,295,0>I <2146,266,0>don't <2412,450,0>know <2862,237,0>what <3099,272,0>to <3371,448,0>think\n[193762,4460]<0,424,0>He <424,467,0>knelt <891,281,0>to <1172,252,0>the <1424,576,0>ground <2000,488,0>and <2488,528,0>pulled <3016,243,0>out <3259,282,0>a <3541,122,0>ring <3663,313,0>and <3976,484,0>said\n[198222,4040]<0,449,0>Marry <449,547,0>me <996,745,0>Juliet <1741,278,0>you'll <2019,480,0>never <2499,240,0>have <2739,304,0>to <3043,505,0>be <3548,492,0>alone\n[202262,3815]<0,524,0>I <524,464,0>love <988,480,0>you <1468,549,0>and <2017,496,0>that's <2513,247,0>all <2760,272,0>I <3032,503,0>really <3535,280,0>know\n[206077,4233]<0,264,0>I <264,398,0>talked <662,279,0>to <941,297,0>your <1238,487,0>dad <1725,547,0>go <2272,502,0>pick <2774,240,0>out <3014,289,0>a <3303,455,0>white <3758,475,0>dress\n[210310,7424]<0,221,0>It's <221,280,0>a <501,464,0>love <965,1060,0>story <2025,480,0>baby <2505,496,0>just <3001,1364,0>say <4365,1448,0>yes\n[217734,3417]<0,400,0>Oh <400,1730,0>oh\n[221151,5087]<0,1155,0>Oh <1155,2672,0>oh\n[226238,5386]<0,251,0>'Cause <251,261,0>we <512,296,0>were <808,432,0>both <1240,687,0>young <1927,268,0>when <2195,296,0>I <2491,456,0>first <2947,1197,0>saw <4144,999,0>you",
+   "expectedLength": 13817,
+   "expectedFormat": "krc",
+   "expectedSha256": "db7659f900b592a4a4427d58454d821b5dd15ca31d6ad08f0c0420cca43d7582"
+  },
+  {
+   "source": "qq",
+   "keyword": "Taylor",
+   "title": "Love Story",
+   "format": "lrc",
+   "raw": "[ti:Love Story]\n[ar:Taylor Swift]\n[al:Fearless (Platinum Edition)]\n[by:]\n[offset:0]\n[00:00.00]Love Story - Taylor Swift\n[00:04.05]Lyrics by：Taylor Swift\n[00:08.10]Composed by：Taylor Swift\n[00:12.15]Produced by：Nathan Chapman/Taylor Swift\n[00:16.20]We were both young when I first saw you\n[00:19.93]I close my eyes and the flashback starts\n[00:23.52]I'm standing there on a balcony in summer air\n[00:32.36]See the lights see the party the ball gowns\n[00:36.38]See you make your way through the crowd\n[00:39.56]And say hello\n[00:43.51]Little did I know\n[00:48.26]That you were Romeo you were throwing pebbles\n[00:52.00]And my daddy said\n[00:53.45]Stay away from Juliet\n[00:55.72]And I was crying on the staircase\n[00:58.52]Begging you please don't go\n[01:03.06]And I said\n[01:04.56]Romeo take me somewhere we can be alone\n[01:08.64]I'll be waiting all there's left to do is run\n[01:12.72]You'll be the prince and I'll be the princess\n[01:16.67]It's a love story baby just say yes\n[01:24.55]So I sneak out to the garden to see you\n[01:28.84]We keep quiet 'cause we're dead if they knew\n[01:32.11]So close your eyes escape this town for a little while\n[01:40.69]'Cause you were Romeo I was a scarlet letter\n[01:44.36]And my daddy said\n[01:45.96]Stay away from Juliet\n[01:48.15]But you were everything to me\n[01:50.47]I was begging you please don't go\n[01:55.45]And I said Romeo take me somewhere we can be alone\n[02:01.10]I'll be waiting all there's left to do is run\n[02:05.12]You'll be the prince and I'll be the princess\n[02:09.19]It's a love story baby just say yes\n[02:13.24]Romeo save me they're trying to tell me how to feel\n[02:17.48]This love is difficult but it's real\n[02:21.27]Don't be afraid we'll make it out of this mess\n[02:25.24]It's a love story baby just say yes\n[02:32.66]Oh oh\n[02:44.36]I got tired of waiting\n[02:48.56]Wondering if you were ever coming around\n[02:52.23]My faith in you was fading\n[02:57.15]When I met you on the outskirts of town\n[03:00.37]And I said\n[03:01.62]Romeo save me I've been feeling so alone\n[03:05.64]I keep waiting for you but you never come\n[03:09.35]Is this in my head I don't know what to think\n[03:13.26]He knelt to the ground and pulled out a ring and said\n[03:17.72]Marry me Juliet you'll never have to be alone\n[03:21.76]I love you and that's all I really know\n[03:25.57]I talked to your dad go pick out a white dress\n[03:29.81]It's a love story baby just say yes\n[03:37.23]Oh oh\n[03:40.65]Oh oh\n[03:45.73]'Cause we were both young when I first saw you",
+   "expectedLength": 2506,
+   "expectedFormat": "lrc",
+   "expectedSha256": "77f717133e322a6ae82e213b9cc4a115da819b240d736d3c023d758e767e6dd2"
+  },
+  {
+   "source": "kuwo",
+   "keyword": "Taylor",
+   "title": "Love Story",
+   "format": "lrc",
+   "raw": "[00:00.00]Love Story - Taylor Swift\n[00:04.05]Lyrics by：Taylor Swift\n[00:08.10]Composed by：Taylor Swift\n[00:12.15]Produced by：Nathan Chapman/Taylor Swift\n[00:16.20]We were both young when I first saw you\n[00:19.93]当我第一次看见你的时候 我们都还年轻\n[00:19.93]I close my eyes and the flashback starts\n[00:23.52]我闭上眼睛 一幕幕往事又在脑海中重现\n[00:23.52]I'm standing there on a balcony in summer air\n[00:32.36]我站在阳台上 空气里浓浓的是夏天的味道\n[00:32.36]See the lights see the party the ball gowns\n[00:36.38]看见灯火 看见热闹的舞会 华丽的盛装\n[00:36.38]See you make your way through the crowd\n[00:39.56]看见你费劲地从人群中挤出来\n[00:39.56]And say hello\n[00:43.51]对我打招呼\n[00:43.51]Little did I know\n[00:48.26]那时的我全然不知\n[00:48.26]That you were Romeo you were throwing pebbles\n[00:52.00]你就是罗密欧 那个对着我家窗户扔小石子儿的人\n[00:52.00]And my daddy said\n[00:53.45]我爸爸气急败坏地\n[00:53.45]Stay away from Juliet\n[00:55.72]叫你离我远一点\n[00:55.72]And I was crying on the staircase\n[00:58.52]我却蜷坐在楼梯间里偷偷地抹眼泪\n[00:58.52]Begging you please don't go\n[01:03.06]在心底里祈求你不要离开\n[01:03.06]And I said\n[01:04.56]我说\n[01:04.56]Romeo take me somewhere we can be alone\n[01:08.64]罗密欧 带我走 一起去到一个我们可以相依相偎的地方\n[01:08.64]I'll be waiting all there's left to do is run\n[01:12.72]我一直在等待 只有逃离才能让我们摆脱束缚\n[01:12.72]You'll be the prince and I'll be the princess\n[01:16.67]我们就可以像王子和公主一样\n[01:16.67]It's a love story baby just say yes\n[01:24.55]这是多么美好的爱情故事呀 亲爱的 答应我吧\n[01:24.55]So I sneak out to the garden to see you\n[01:28.84]于是 我偷偷摸摸地溜到小花园去见你\n[01:28.84]We keep quiet 'cause we're dead if they knew\n[01:32.11]我们压抑着声息 被他们发现我们就完蛋了\n[01:32.11]So close your eyes escape this town for a little while\n[01:40.69]那么闭上你的双眼 逃避这个喧嚣的尘世 即使只有如此短暂的一刻\n[01:40.69]'Cause you were Romeo I was a scarlet letter\n[01:44.36]因为你是罗密欧 我们便像红字里的主人公 我们的爱情不被人接受\n[01:44.36]And my daddy said\n[01:45.96]我爸爸气急败坏地\n[01:45.96]Stay away from Juliet\n[01:48.15]叫你离我远一点\n[01:48.15]But you were everything to me\n[01:50.47]但我又怎么能够承受没有你的痛苦\n[01:50.47]I was begging you please don't go\n[01:55.45]在心底里祈求你不要离开\n[01:55.45]And I said Romeo take me somewhere we can be alone\n[02:01.10]我说 罗密欧 带我走 一起去到一个我们可以相依相偎的地方\n[02:01.10]I'll be waiting all there's left to do is run\n[02:05.12]我一直在等待 只有逃离才能让我们摆脱束缚\n[02:05.12]You'll be the prince and I'll be the princess\n[02:09.19]我们就可以像王子和公主一样\n[02:09.19]It's a love story baby just say yes\n[02:13.24]这是多么美好的爱情故事呀 亲爱的 答应我吧\n[02:13.24]Romeo save me they're trying to tell me how to feel\n[02:17.48]罗密欧 拯救我痛苦的灵魂吧 他们总在试图左右我的思想\n[02:17.48]This love is difficult but it's real\n[02:21.27]我们的爱情面对着重重的困难 却无比的忠诚坚贞\n[02:21.27]Don't be afraid we'll make it out of this mess\n[02:25.24]不要害怕 我们终究会冲破困境\n[02:25.24]It's a love story baby just say yes\n[02:32.66]这是多么美好的爱情故事呀 亲爱的 答应我吧\n[02:32.66]Oh oh\n[02:44.36]I got tired of waiting\n[02:48.56]我厌倦了似乎无穷无尽的等待\n[02:48.56]Wondering if you were ever coming around\n[02:52.23]渐渐开始怀疑你是否会如期出现在我面前\n[02:52.23]My faith in you was fading\n[02:57.15]曾经坚定的信念 也渐渐开始动摇\n[02:57.15]When I met you on the outskirts of town\n[03:00.37]当我再一次在小镇的郊外与你相会\n[03:00.37]And I said\n[03:01.62]我说\n[03:01.62]Romeo save me I've been feeling so alone\n[03:05.64]罗密欧 救救我 我再也无法承受这孤独的煎熬\n[03:05.64]I keep waiting for you but you never come\n[03:09.35]我一直在等着你 而你却杳然无踪\n[03:09.35]Is this in my head I don't know what to think\n[03:13.26]我脑子里乱糟糟的 一片空白 又像是一团浆糊\n[03:13.26]He knelt to the ground and pulled out a ring and said\n[03:17.72]他此时正虔诚地跪在我的面前 呈出手中的戒指\n[03:17.72]Marry me Juliet you'll never have to be alone\n[03:21.76]说嫁给我吧 茱丽叶 你再也不会感受到孤独\n[03:21.76]I love you and that's all I really know\n[03:25.57]我只知道 我爱你\n[03:25.57]I talked to your dad go pick out a white dress\n[03:29.81]我和你的父亲交谈过了 去挑选一件嫁衣吧\n[03:29.81]It's a love story baby just say yes\n[03:37.23]这是多么美好的爱情故事呀 亲爱的 答应我吧\n[03:37.23]Oh oh\n[03:40.65]Oh oh\n[03:45.73]'Cause we were both young when I first saw you\n[03:50.07]我第一次看见你的时候 那时我们还年轻",
+   "builtinError": "酷我歌词查询失败（301）"
+  },
+  {
+   "source": "kugou",
+   "keyword": "Adele",
+   "title": "Rolling in the Deep (Explicit)",
+   "format": "krc",
+   "raw": "[id:$00000000]\n[ti:Rolling in the Deep (Explicit)]\n[ar:Adele]\n[al:21 (Explicit)]\n[by:]\n[language:eyJjb250ZW50IjogW3sibHlyaWNDb250ZW50IjogW1siIl0sIFsiIl0sIFsiIl0sIFsiXHU0ZTAwXHU1NmUyXHU2MDEyXHU3MDZiXHU2YjYzXHU1NzI4XHU2MjExXHU1ZmMzXHU1ZTk1XHU3MThhXHU3MThhXHU3MWMzXHU4ZDc3Il0sIFsiXHU3MDZiXHU1MmJmXHU2MTA4XHU1M2QxXHU3MGJkXHU3MGM4IFx1NzA3Y1x1NzBlN1x1NWY5N1x1NjIxMVx1NjMyM1x1ODEzMVx1OWVkMVx1NjY5NyJdLCBbIlx1N2VjOFx1NGU4ZSBcdTYyMTFcdTYyOGFcdTRmNjBcdTc2ODRcdTc3MWZcdTk3NjJcdTc2ZWVcdTc3MGJcdTVmOTdcdTRlMDBcdTZlMDVcdTRlOGNcdTY5NWEiXSwgWyJcdTVjM2RcdTdiYTFcdTgwY2NcdTUzZGJcdTYyMTEgXHU2MjExXHU0ZjFhXHU1YzA2XHU0ZjYwXHU3Njg0XHU4NjVhXHU0ZjJhXHU2M2VkXHU5NzMyXHU2NWUwXHU5MDU3Il0sIFsiXHU3NzBiXHU3NzQwXHU1NDI3IFx1NjIxMVx1NGYxYVx1NWUyNlx1OGQ3MFx1NGY2MFx1NzY4NFx1NGUwMFx1NTIwNyBcdTZiYzVcdTcxMzZcdTc5YmJcdTUzYmIiXSwgWyJcdTUyMmJcdTVjMGZcdTg5ZDFcdTYyMTEgXHU2MjExXHU0ZTNhXHU4ZmJlXHU3NmVlXHU3Njg0XHU0ZTBkXHU2MmU5XHU2MjRiXHU2YmI1Il0sIFsiXHU0ZTAwXHU1NmUyXHU2MDEyXHU3MDZiXHU2YjYzXHU1NzI4XHU2MjExXHU1ZmMzXHU1ZTk1XHU3MThhXHU3MThhXHU3MWMzXHU4ZDc3Il0sIFsiXHU3MDZiXHU1MmJmXHU2MTA4XHU1M2QxXHU3MGJkXHU3MGM4IFx1NzA3Y1x1NzBlN1x1NWY5N1x1NjIxMVx1NjMyM1x1ODEzMVx1OWVkMVx1NjY5NyJdLCBbIlx1NGY2MFx1N2VkOVx1NzY4NFx1NzIzMVx1NzU1OVx1NGUwYlx1NzY4NFx1NGYyNFx1NzVkNSBcdTYwM2JcdThiYTlcdTYyMTFcdTYwZjNcdThkNzdcdTY2ZmVcdTdlY2ZcdTc2ODRcdTYyMTFcdTRlZWMiXSwgWyJcdTViODNcdTYwM2JcdThiYTlcdTYyMTFcdTg5YzlcdTVmOTcgXHU2MjExXHU0ZWVjXHU2NzJjXHU1M2VmXHU2MmU1XHU2NzA5XHU0ZTAwXHU1MjA3Il0sIFsiXHU0ZjYwXHU3ZWQ5XHU3Njg0XHU3MjMxXHU3NTU5XHU0ZTBiXHU3Njg0XHU0ZjI0XHU3NWQ1IFx1OGJhOVx1NjIxMVx1NTFlMFx1NmIzMlx1N2E5Mlx1NjA2ZiJdLCBbIlx1NjIxMVx1NjVlMFx1NmNkNVx1NGUwZFx1OGZkOVx1NjgzN1x1ODljOVx1NWY5NyJdLCBbIlx1NjIxMVx1NGVlY1x1NjcyY1x1NTNlZlx1NGVlNVx1NjJlNVx1NjcwOVx1NGUwMFx1NTIwNyJdLCBbIlx1NGY2MFx1NGYxYVx1NjA5NFx1NGUwZFx1NWY1M1x1NTIxZCBcdTRlMGVcdTYyMTFcdTc2ZjhcdTkwNDciXSwgWyJcdTUxODVcdTVmYzNcdTZkZjFcdTU5MDRcdTcyMzFcdTYwNjhcdTRlYTRcdTdlYzciXSwgWyJcdTZjZWFcdTZjMzRcdTRlMGRcdTUwNWNcdTU3NjBcdTg0M2QgXHU1MTg1XHU1ZmMzXHU2ZGYxXHU1OTA0XHU3MjMxXHU2MDY4XHU0ZWE0XHU3ZWM3Il0sIFsiXHU0ZjYwXHU2NmZlXHU1YzA2XHU2MjExXHU3Njg0XHU1ZmMzXHU3ZDI3XHU3ZDI3XHU2NTI1XHU1NzI4XHU2MjRiXHU1ZmMzIl0sIFsiXHU0ZjYwXHU0ZjFhXHU2MDk0XHU0ZTBkXHU1ZjUzXHU1MjFkIFx1NGUwZVx1NjIxMVx1NzZmOFx1OTA0NyJdLCBbIlx1NGY2MFx1NTM3NFx1NWMwNlx1NjIxMVx1NzY4NFx1NzcxZlx1NWZjM1x1ODA4Nlx1NjEwZlx1NzNhOVx1NWYwNCJdLCBbIlx1NmNlYVx1NmMzNFx1NGUwZFx1NTA1Y1x1NTc2MFx1ODQzZCBcdTUxODVcdTVmYzNcdTZkZjFcdTU5MDRcdTcyMzFcdTYwNjhcdTRlYTRcdTdlYzciXSwgWyJcdTRlYjJcdTcyMzFcdTc2ODQgXHU2MjExXHU2Y2ExXHU0ZWMwXHU0ZTQ4XHU2NTQ1XHU0ZThiXHU1M2VmXHU4YmIyIl0sIFsiXHU0ZjQ2XHU2MjExXHU1NDJjXHU5NWZiXHU0ZTg2XHU0ZjYwXHU3Njg0XHU3OWNkXHU3OWNkIFx1NzNiMFx1NTcyOFx1NjIxMVx1ODk4MVx1OGJhOVx1NGY2MFx1NzJmY1x1NzJjOFx1NGUwZFx1NTgyYSJdLCBbIlx1NTcyOFx1NGY2MFx1N2VkZFx1NjcxYlx1NzY4NFx1NmUwYVx1NWU5NVx1NjBlNlx1OGJiMFx1Nzc0MFx1NjIxMVx1NTQyNyJdLCBbIlx1NWMzMVx1NTcyOFx1OTBhM1x1OTFjY1x1N2I1MVx1NWRlMlx1ODAwY1x1NWM0NSBcdTYyMTFcdTc2ODRcdTRlMDBcdTUyMDdcdTRmNjBcdTRmMTFcdTYwZjNcdTUxOGRcdTUyMDZcdTRlMDBcdTY3NmZcdTdmYjkiXSwgWyJcdTRmNjBcdTRmMWFcdTYwOTRcdTRlMGRcdTVmNTNcdTUyMWQgXHU0ZTBlXHU2MjExXHU3NmY4XHU5MDQ3Il0sIFsiXHU0ZjYwXHU3ZWQ5XHU3Njg0XHU3MjMxXHU3NTU5XHU0ZTBiXHU3Njg0XHU0ZjI0XHU3NWQ1IFx1NjAzYlx1OGJhOVx1NjIxMVx1NjBmM1x1OGQ3N1x1NjZmZVx1N2VjZlx1NzY4NFx1NjIxMVx1NGVlYyJdLCBbIlx1NmNlYVx1NmMzNFx1NGUwZFx1NTA1Y1x1NTc2MFx1ODQzZCBcdTUxODVcdTVmYzNcdTZkZjFcdTU5MDRcdTcyMzFcdTYwNjhcdTRlYTRcdTdlYzciXSwgWyJcdTViODNcdTYwM2JcdThiYTlcdTYyMTFcdTg5YzlcdTVmOTcgXHU2MjExXHU0ZWVjXHU2NzJjXHU1M2VmXHU2MmU1XHU2NzA5XHU0ZTAwXHU1MjA3Il0sIFsiXHU0ZjYwXHU0ZjFhXHU2MDk0XHU0ZTBkXHU1ZjUzXHU1MjFkIFx1NGUwZVx1NjIxMVx1NzZmOFx1OTA0NyJdLCBbIlx1NGY2MFx1N2VkOVx1NzY4NFx1NzIzMVx1NzU1OVx1NGUwYlx1NzY4NFx1NGYyNFx1NzVkNSBcdThiYTlcdTYyMTFcdTUxZTBcdTZiMzJcdTdhOTJcdTYwNmYiXSwgWyJcdTZjZWFcdTZjMzRcdTRlMGRcdTUwNWNcdTU3NjBcdTg0M2QgXHU2Yzg5XHU2ZDc4XHU1NzI4XHU2NWUwXHU1YzNkXHU3Njg0XHU0ZjI0XHU3NWRiXHU0ZTJkIl0sIFsiXHU2MjExXHU2NWUwXHU2Y2Q1XHU0ZTBkXHU4ZmQ5XHU2ODM3XHU4OWM5XHU1Zjk3Il0sIFsiXHU2MjExXHU0ZWVjXHU2NzJjXHU1M2VmXHU0ZWU1XHU2MmU1XHU2NzA5XHU0ZTAwXHU1MjA3Il0sIFsiXHU0ZjYwXHU0ZjFhXHU2MDk0XHU0ZTBkXHU1ZjUzXHU1MjFkIFx1NGUwZVx1NjIxMVx1NzZmOFx1OTA0NyJdLCBbIlx1NTE4NVx1NWZjM1x1NmRmMVx1NTkwNFx1NzIzMVx1NjA2OFx1NGVhNFx1N2VjNyJdLCBbIlx1NmNlYVx1NmMzNFx1NGUwZFx1NTA1Y1x1NTc2MFx1ODQzZCBcdTUxODVcdTVmYzNcdTZkZjFcdTU5MDRcdTcyMzFcdTYwNjhcdTRlYTRcdTdlYzciXSwgWyJcdTRmNjBcdTY2ZmVcdTVjMDZcdTYyMTFcdTc2ODRcdTVmYzNcdTdkMjdcdTdkMjdcdTY1MjVcdTU3MjhcdTYyNGJcdTVmYzMiXSwgWyJcdTRmNjBcdTRmMWFcdTYwOTRcdTRlMGRcdTVmNTNcdTUyMWQgXHU0ZTBlXHU2MjExXHU3NmY4XHU5MDQ3Il0sIFsiXHU0ZjYwXHU1Mzc0XHU1YzA2XHU2MjExXHU3Njg0XHU3NzFmXHU1ZmMzXHU4MDg2XHU2MTBmXHU3M2E5XHU1ZjA0Il0sIFsiXHU2Y2VhXHU2YzM0XHU0ZTBkXHU1MDVjXHU1NzYwXHU4NDNkIFx1NTE4NVx1NWZjM1x1NmRmMVx1NTkwNFx1NzIzMVx1NjA2OFx1NGVhNFx1N2VjNyJdLCBbIlx1NjIxMVx1NGVlY1x1NjcyY1x1NTNlZlx1NGVlNVx1NjJlNVx1NjcwOVx1NGUwMFx1NTIwNyJdLCBbIlx1NTE4NVx1NWZjM1x1NmRmMVx1NTkwNFx1NzIzMVx1NjA2OFx1NGVhNFx1N2VjNyJdLCBbIlx1NGY2MFx1NjZmZVx1NWMwNlx1NjIxMVx1NzY4NFx1NWZjM1x1N2QyN1x1N2QyN1x1NjUyNVx1NTcyOFx1NjI0Ylx1NWZjMyJdLCBbIlx1NTM3NFx1NWMwNlx1NWI4M1x1NWYwM1x1NTk4Mlx1NjU1ZFx1NWM2MyBcdTgwODZcdTYxMGZcdThkZjVcdThlMGYiXSwgWyJcdTRmNjBcdTc2ODRcdTcwNzVcdTliNDJcdTVjMDZcdTg4YWJcdTY1M2VcdTkwMTBcdTRlOGVcdTZiY2ZcdTRlMDBcdTU5MDRcdTY1NWVcdTVmMDBcdTc2ODRcdTk1ZThcdTYyNDkiXSwgWyIiXSwgWyJcdTdlYzZcdTY1NzBcdTRmNjBcdTYyNDBcdTYyZTVcdTY3MDlcdTc2ODQgXHU1M2JiXHU1YmZiXHU2MjdlXHU0ZjYwXHU3NzFmXHU2YjYzXHU2MGYzXHU4OTgxXHU3Njg0XHU0ZTFjXHU4OTdmIl0sIFsiIl0sIFsiXHU2MjExXHU4OTgxXHU1YzA2XHU2MjQwXHU2NzA5XHU2MGIyXHU0ZjI0XHU5MGZkXHU1MzE2XHU0ZjVjXHU3M2NkXHU4ZDM1XHU3Njg0XHU4ZDIyXHU1YmNjIl0sIFsiIl0sIFsiXHU0ZjYwXHU0ZjFhXHU1Zjk3XHU1MjMwXHU1ZTk0XHU2NzA5XHU3Njg0XHU2MmE1XHU1ZTk0IFx1ODFlYVx1OThkZlx1NjA3Nlx1Njc5YyJdLCBbIlx1NGY2MFx1NGYxYVx1NjA5NFx1NGUwZFx1NWY1M1x1NTIxZCBcdTRlMGVcdTYyMTFcdTc2ZjhcdTkwNDciXSwgWyJcdTYyMTFcdTRlZWNcdTY3MmNcdTUzZWZcdTRlZTVcdTYyZTVcdTY3MDlcdTRlMDBcdTUyMDciXSwgWyJcdTZjZWFcdTZjMzRcdTRlMGRcdTUwNWNcdTU3NjBcdTg0M2QgXHU1MTg1XHU1ZmMzXHU2ZGYxXHU1OTA0XHU3MjMxXHU2MDY4XHU0ZWE0XHU3ZWM3Il0sIFsiXHU2MjExXHU0ZWVjXHU2NzJjXHU1M2VmXHU0ZWU1XHU2MmU1XHU2NzA5XHU0ZTAwXHU1MjA3Il0sIFsiXHU0ZjYwXHU0ZjFhXHU2MDk0XHU0ZTBkXHU1ZjUzXHU1MjFkIFx1NGUwZVx1NjIxMVx1NzZmOFx1OTA0NyJdLCBbIlx1NjIxMVx1NGVlY1x1NjcyY1x1NTNlZlx1NGVlNVx1NjJlNVx1NjcwOVx1NGUwMFx1NTIwNyJdLCBbIlx1NmNlYVx1NmMzNFx1NGUwZFx1NTA1Y1x1NTc2MFx1ODQzZCBcdTUxODVcdTVmYzNcdTZkZjFcdTU5MDRcdTcyMzFcdTYwNjhcdTRlYTRcdTdlYzciXSwgWyJcdTYyMTFcdTRlZWNcdTY3MmNcdTUzZWZcdTRlZTVcdTYyZTVcdTY3MDlcdTRlMDBcdTUyMDciXSwgWyJcdTRmNjBcdTRmMWFcdTYwOTRcdTRlMGRcdTVmNTNcdTUyMWQgXHU0ZTBlXHU2MjExXHU3NmY4XHU5MDQ3Il0sIFsiXHU1MTg1XHU1ZmMzXHU2ZGYxXHU1OTA0XHU3MjMxXHU2MDY4XHU0ZWE0XHU3ZWM3Il0sIFsiXHU2Y2VhXHU2YzM0XHU0ZTBkXHU1MDVjXHU1NzYwXHU4NDNkIFx1NTE4NVx1NWZjM1x1NmRmMVx1NTkwNFx1NzIzMVx1NjA2OFx1NGVhNFx1N2VjNyJdLCBbIlx1NGY2MFx1NjZmZVx1NWMwNlx1NjIxMVx1NzY4NFx1NWZjM1x1N2QyN1x1N2QyN1x1NjUyNVx1NTcyOFx1NjI0Ylx1NWZjMyJdLCBbIlx1NGY2MFx1NGYxYVx1NjA5NFx1NGUwZFx1NWY1M1x1NTIxZCBcdTRlMGVcdTYyMTFcdTc2ZjhcdTkwNDciXSwgWyJcdTRmNjBcdTUzNzRcdTVjMDZcdTYyMTFcdTc2ODRcdTc3MWZcdTVmYzNcdTgwODZcdTYxMGZcdTczYTlcdTVmMDQiXSwgWyJcdTZjZWFcdTZjMzRcdTRlMGRcdTUwNWNcdTU3NjBcdTg0M2QgXHU1MTg1XHU1ZmMzXHU2ZGYxXHU1OTA0XHU3MjMxXHU2MDY4XHU0ZWE0XHU3ZWM3Il0sIFsiXHU2MjExXHU0ZWVjXHU2NzJjXHU1M2VmXHU0ZWU1XHU2MmU1XHU2NzA5XHU0ZTAwXHU1MjA3Il0sIFsiXHU0ZjYwXHU0ZjFhXHU2MDk0XHU0ZTBkXHU1ZjUzXHU1MjFkIFx1NGUwZVx1NjIxMVx1NzZmOFx1OTA0NyJdLCBbIlx1NTE4NVx1NWZjM1x1NmRmMVx1NTkwNFx1NzIzMVx1NjA2OFx1NGVhNFx1N2VjNyJdLCBbIlx1NmNlYVx1NmMzNFx1NGUwZFx1NTA1Y1x1NTc2MFx1ODQzZCBcdTUxODVcdTVmYzNcdTZkZjFcdTU5MDRcdTcyMzFcdTYwNjhcdTRlYTRcdTdlYzciXSwgWyJcdTRmNjBcdTY2ZmVcdTVjMDZcdTYyMTFcdTc2ODRcdTVmYzNcdTdkMjdcdTdkMjdcdTY1MjVcdTU3MjhcdTYyNGJcdTVmYzMiXSwgWyJcdTRmNjBcdTRmMWFcdTYwOTRcdTRlMGRcdTVmNTNcdTUyMWQgXHU0ZTBlXHU2MjExXHU3NmY4XHU5MDQ3Il0sIFsiXHU0ZjYwXHU1Mzc0XHU4MDg2XHU2MTBmXHU3M2E5XHU1ZjA0IFx1ODA4Nlx1NjEwZlx1NzNhOVx1NWYwNCBcdTgwODZcdTYxMGZcdTczYTlcdTVmMDQiXSwgWyJcdTRmNjBcdTVjMDZcdTYyMTFcdTc2ODRcdTc3MWZcdTVmYzNcdTgwODZcdTYxMGZcdTczYTlcdTVmMDQiXV0sICJ0eXBlIjogMSwgImxhbmd1YWdlIjogMH1dLCAiY29udGVudFYyIjogW10sICJ2ZXJzaW9uIjogMX0=]\n[0,1150]<0,211,0>Rolling<211,31,0> <242,60,0>in<302,30,0> <332,91,0>the<423,30,0> <453,122,0>Deep<575,30,0> <605,30,0>(<635,242,0>Explicit<877,30,0>)<907,31,0> <938,30,0>-<968,30,0> <998,152,0>Adele\n[1159,729]<0,121,0>Lyrics <121,112,0>by：<233,128,0>Adele <361,119,0>Adkins/<480,112,0>Paul <592,137,0>Epworth\n[1888,879]<0,119,0>Composed <119,153,0>by：<272,127,0>Adele <399,200,0>Adkins/<599,128,0>Paul <727,152,0>Epworth\n[5414,4177]<0,488,0>There's <488,640,0>a <1128,1025,0>fire <2153,703,0>starting <2856,289,0>in <3145,560,0>my <3705,472,0>heart\n[10070,3944]<0,744,0>Reaching <744,336,0>a <1080,592,0>fever <1672,280,0>pitch <1952,280,0>and <2232,296,0>it's <2528,240,0>bringing <2768,280,0>me <3048,193,0>out <3241,111,0>the <3352,592,0>dark\n[14375,4312]<0,1728,0>Finally <1728,424,0>I <2152,320,0>can <2472,304,0>see <2776,312,0>you <3088,696,0>crystal <3784,528,0>clear\n[19132,4089]<0,416,0>Go <416,360,0>ahead <776,320,0>and <1096,296,0>sell <1392,337,0>me <1729,287,0>out <2016,280,0>and <2296,248,0>I'll <2544,288,0>lay <2832,280,0>your <3112,304,0>shit <3416,673,0>bare\n[23660,4000]<0,464,0>See <464,696,0>how <1160,457,0>I'll <1617,519,0>leave <2136,184,0>with <2320,448,0>every <2768,337,0>piece <3105,464,0>of <3569,431,0>you\n[28220,4032]<0,504,0>Don't <504,1504,0>underestimate <2008,265,0>the <2273,312,0>things <2585,279,0>that <2864,280,0>I <3144,272,0>will <3416,616,0>do\n[32804,4104]<0,600,0>There's <600,553,0>a <1153,959,0>fire <2112,680,0>starting <2792,376,0>in <3168,449,0>my <3617,487,0>heart\n[37397,4007]<0,816,0>Reaching <816,303,0>a <1119,576,0>fever <1695,280,0>pitch <1975,281,0>and <2256,279,0>it's <2535,184,0>bringing <2719,176,0>me <2895,248,0>out <3143,216,0>the <3359,648,0>dark\n[42771,4672]<0,328,0>The <328,592,0>scars <920,585,0>of <1505,584,0>your <2089,247,0>love <2336,856,0>remind <3192,632,0>me <3824,585,0>of <4409,263,0>us\n[47443,4280]<0,272,0>They <272,544,0>keep <816,624,0>me <1440,480,0>thinkin' <1920,272,0>that <2192,337,0>we <2529,527,0>almost <3056,320,0>had <3376,264,0>it <3640,640,0>all\n[51996,4708]<0,279,0>The <279,537,0>scars <816,599,0>of <1415,570,0>your <1985,230,0>love <2215,321,0>they <2536,552,0>leave <3088,551,0>me <3639,1069,0>breathless\n[56704,2334]<0,168,0>I <168,543,0>can't <711,568,0>help <1279,1055,0>feeling\n[59038,1508]<0,160,0>We <160,521,0>could've <681,200,0>had <881,343,0>it <1224,284,0>all\n[60546,2992]<0,185,0>You're <185,191,0>gonna <376,249,0>wish <625,192,0>you <2056,209,0>never <2265,264,0>had <2529,296,0>met <2825,167,0>me\n[63646,1218]<0,441,0>Rolling <441,160,0>in <601,143,0>the <744,474,0>deep\n[64864,3254]<0,289,0>Tears <289,255,0>are <544,393,0>gonna <937,408,0>fall <2248,520,0>rolling <2768,256,0>in <3024,136,0>the <3160,94,0>deep\n[68118,1098]<0,168,0>You <168,233,0>had <401,208,0>my <609,119,0>heart <728,129,0>inside <857,120,0>of <977,111,0>your <1088,10,0>hand\n[69216,3916]<0,224,0>You're <224,377,0>gonna <601,367,0>wish <968,209,0>you <2504,184,0>never <2688,306,0>had <2994,174,0>met <3168,748,0>me\n[73132,849]<0,112,0>And <112,120,0>you <232,121,0>played <353,119,0>it <472,120,0>to <592,112,0>the <704,145,0>beat\n[73981,3409]<0,281,0>Tears <281,311,0>are <592,392,0>gonna <984,409,0>fall <2321,519,0>rolling <2840,216,0>in <3056,120,0>the <3176,233,0>deep\n[78669,3856]<0,1024,0>Baby <1024,473,0>I <1497,407,0>have <1904,240,0>no <2144,553,0>story <2697,296,0>to <2993,423,0>be <3416,440,0>told\n[82972,4152]<0,216,0>But <216,442,0>I've <658,622,0>heard <1280,264,0>one <1544,328,0>on <1872,344,0>you <2216,288,0>now <2504,248,0>I'm <2752,248,0>gonna <3000,304,0>make <3304,248,0>your <3552,152,0>head <3704,448,0>burn\n[87616,4096]<0,408,0>Think <408,816,0>of <1224,552,0>me <1776,224,0>in <2000,304,0>the <2304,377,0>depths <2681,271,0>of <2952,384,0>your <3336,760,0>despair\n[92280,4096]<0,496,0>Make <496,616,0>a <1112,440,0>home <1552,320,0>down <1872,304,0>there <2176,184,0>as <2360,232,0>mine <2592,256,0>sure <2848,248,0>won't <3096,273,0>be <3369,727,0>shared\n[96729,950]<0,138,0>You're <138,110,0>gonna <248,120,0>wish <368,128,0>you <496,121,0>never <617,119,0>had <736,120,0>met <856,94,0>me\n[97679,3851]<0,216,0>The <216,616,0>scars <832,600,0>of <1432,576,0>your <2008,464,0>love <2472,712,0>remind <3184,241,0>me <3425,135,0>of <3560,291,0>us\n[101530,975]<0,137,0>Tears <137,103,0>are <240,120,0>gonna <360,120,0>fall <480,120,0>rolling <600,112,0>in <712,120,0>the <832,143,0>deep\n[102505,3546]<0,127,0>They <127,472,0>keep <599,616,0>me <1215,528,0>thinkin' <1743,240,0>that <1983,376,0>we <2359,432,0>almost <2791,112,0>had <2903,120,0>it <3023,523,0>all\n[106051,933]<0,68,0>You're <68,129,0>gonna <197,103,0>wish <300,120,0>you <420,122,0>never <542,118,0>had <660,120,0>met <780,153,0>me\n[106984,3509]<0,144,0>The <144,591,0>scars <735,448,0>of <1183,672,0>your <1855,241,0>love <2096,344,0>they <2440,456,0>leave <2896,120,0>me <3016,493,0>breathless\n[110493,996]<0,121,0>Tears <121,112,0>are <233,111,0>gonna <344,115,0>fall <459,109,0>rolling <568,113,0>in <681,120,0>the <801,195,0>deep\n[111489,2272]<0,248,0>I <248,536,0>can't <784,568,0>help <1352,920,0>feeling\n[113761,1685]<0,209,0>We <209,528,0>could've <737,271,0>had <1008,288,0>it <1296,389,0>all\n[115446,3118]<0,184,0>You're <184,192,0>gonna <376,208,0>wish <584,248,0>you <2065,215,0>never <2280,186,0>had <2466,151,0>met <2617,501,0>me\n[118564,1195]<0,587,0>Rolling <587,213,0>in <800,312,0>the <1112,83,0>deep\n[119759,3201]<0,224,0>Tears <224,224,0>are <448,424,0>gonna <872,594,0>fall <2256,490,0>rolling <2746,126,0>in <2872,117,0>the <2989,212,0>deep\n[122960,1383]<0,192,0>You <192,240,0>had <432,272,0>my <704,137,0>heart <841,119,0>inside <960,128,0>of <1088,128,0>your <1216,167,0>hand\n[124343,3686]<0,240,0>You're <240,272,0>gonna <512,311,0>wish <823,217,0>you <2256,256,0>never <2512,168,0>had <2680,112,0>met <2792,894,0>me\n[128029,880]<0,128,0>And <128,113,0>you <241,119,0>played <360,112,0>it <472,121,0>to <593,127,0>the <720,160,0>beat\n[128909,3654]<0,375,0>Tears <375,256,0>are <631,144,0>gonna <775,210,0>fall <2159,576,0>rolling <2735,168,0>in <2903,112,0>the <3015,639,0>deep\n[132563,3832]<0,160,0>Could've <160,160,0>had <320,392,0>it <712,3120,0>all\n[136910,4005]<0,533,0>Rolling <533,224,0>in <757,265,0>the <1022,2983,0>deep\n[141139,4369]<0,201,0>You <201,288,0>had <489,335,0>my <824,329,0>heart <1153,1688,0>inside <2841,280,0>of <3121,279,0>your <3400,969,0>hand\n[146227,3905]<0,288,0>But <288,288,0>you <576,545,0>played <1121,505,0>it <2312,257,0>with <2569,279,0>a <2848,1057,0>beating\n[151755,3875]<0,482,0>Throw <482,655,0>your <1137,544,0>soul <1681,375,0>through <2056,649,0>every <2705,607,0>open <3312,563,0>door\n[155630,854]<0,207,0>Ooh <207,472,0>woah <679,175,0>oh\n[156484,3514]<0,313,0>Count <313,608,0>your <921,752,0>blessings <1673,336,0>to <2009,344,0>find <2353,296,0>what <2649,296,0>you <2945,312,0>look <3257,257,0>for\n[159998,840]<0,840,0>Woah\n[160838,3920]<0,472,0>Turn <472,673,0>my <1145,919,0>sorrow <2064,712,0>into <2776,632,0>treasured <3408,512,0>gold\n[164758,514]<0,184,0>Ooh <184,216,0>woah <400,114,0>oh\n[165272,4764]<0,200,0>You'll <200,456,0>pay <656,647,0>me <1303,272,0>back <1575,296,0>in <1871,298,0>kind <2169,278,0>and <2447,256,0>reap <2703,272,0>just <2975,290,0>what <3265,262,0>you <3527,1237,0>sow\n[170036,3266]<0,216,0>You're <216,256,0>gonna <472,311,0>wish <783,257,0>you <2249,158,0>never <2407,128,0>had <2535,137,0>met <2672,594,0>me\n[173302,1302]<0,160,0>We <160,528,0>could've <688,202,0>had <890,150,0>it <1040,262,0>all\n[174604,3115]<0,210,0>Tears <210,270,0>are <480,344,0>gonna <824,232,0>fall <2280,168,0>rolling <2448,120,0>in <2568,128,0>the <2696,419,0>deep\n[177719,1520]<0,184,0>We <184,594,0>could've <778,206,0>had <984,129,0>it <1113,215,0>all <1328,192,0>yeah\n[179239,3377]<0,176,0>You're <176,216,0>gonna <392,368,0>wish <760,208,0>you <2144,288,0>never <2432,296,0>had <2728,336,0>met <3064,313,0>me\n[183313,728]<0,136,0>It <136,104,0>all <240,120,0>it <360,112,0>all <472,128,0>it <600,128,0>all\n[184041,3044]<0,120,0>Tears <120,128,0>are <248,256,0>gonna <504,192,0>fall <1952,552,0>rolling <2504,241,0>in <2745,167,0>the <2912,132,0>deep\n[187085,1175]<0,153,0>We <153,318,0>could've <471,232,0>had <703,320,0>it <1023,152,0>all\n[188260,3281]<0,152,0>You're <152,184,0>gonna <336,296,0>wish <632,257,0>you <2328,384,0>never <2712,160,0>had <2872,212,0>met <3084,197,0>me\n[191597,1144]<0,617,0>Rolling <617,135,0>in <752,104,0>the <856,288,0>deep\n[192741,3304]<0,216,0>Tears <216,304,0>are <520,400,0>gonna <920,264,0>fall <2328,392,0>rolling <2720,193,0>in <2913,239,0>the <3152,152,0>deep\n[196045,1059]<0,151,0>You <151,120,0>had <271,128,0>my <399,120,0>heart <519,120,0>inside <639,112,0>of <751,120,0>your <871,188,0>hand\n[197104,4019]<0,296,0>You're <296,461,0>gonna <757,323,0>wish <1080,208,0>you <2584,320,0>never <2904,216,0>had <3120,320,0>met <3440,579,0>me\n[201123,947]<0,119,0>And <119,111,0>you <230,128,0>played <358,112,0>it <470,130,0>to <600,119,0>the <719,228,0>beat\n[202070,3328]<0,375,0>Tears <375,272,0>are <647,129,0>gonna <776,225,0>fall <2144,415,0>rolling <2559,266,0>in <2825,167,0>the <2992,336,0>deep\n[205648,673]<0,280,0>Could've <280,168,0>had <448,136,0>it <584,89,0>all\n[206321,3549]<0,247,0>You're <247,242,0>gonna <489,343,0>wish <832,455,0>you <2543,312,0>never <2855,209,0>had <3064,327,0>met <3391,158,0>me\n[209870,1448]<0,656,0>Rolling <656,256,0>in <912,264,0>the <1176,272,0>deep\n[211318,2936]<0,175,0>Tears <175,144,0>are <319,421,0>gonna <740,316,0>fall <2135,288,0>rolling <2423,208,0>in <2631,137,0>the <2768,168,0>deep\n[214254,1367]<0,175,0>You <175,224,0>had <399,248,0>my <647,154,0>heart <801,112,0>inside <913,126,0>of <1039,120,0>your <1159,208,0>hand\n[215621,3609]<0,248,0>You're <248,304,0>gonna <552,424,0>wish <976,273,0>you <2344,280,0>never <2624,320,0>had <2944,272,0>met <3216,393,0>me\n[219230,3904]<0,273,0>But <273,287,0>you <560,290,0>played <850,710,0>it <1560,248,0>you <1808,544,0>played <2352,368,0>it <2720,264,0>you <2984,624,0>played <3608,296,0>it\n[223134,2624]<0,232,0>You <232,608,0>played <840,272,0>it <1112,256,0>to <1368,312,0>the <1680,944,0>beat",
+   "expectedLength": 17929,
+   "expectedFormat": "krc",
+   "expectedSha256": "a66c70ae611afe125aa2185cd5ace0013552d32df171b8c8eced10ca495d1838"
+  },
+  {
+   "source": "qq",
+   "keyword": "Adele",
+   "title": "Rolling in the Deep (Explicit)",
+   "format": "lrc",
+   "raw": "[ti:Rolling in the Deep (Explicit)]\n[ar:Adele]\n[al:21 (Explicit)]\n[by:]\n[offset:0]\n[00:00.00]Rolling in the Deep (Explicit) - Adele\n[00:01.15]Lyrics by：Adele Adkins/Paul Epworth\n[00:01.88]Composed by：Adele Adkins/Paul Epworth\n[00:05.41]There's a fire starting in my heart\n[00:10.07]Reaching a fever pitch and it's bringing me out the dark\n[00:14.37]Finally I can see you crystal clear\n[00:19.13]Go ahead and sell me out and I'll lay your shit bare\n[00:23.66]See how I'll leave with every piece of you\n[00:28.22]Don't underestimate the things that I will do\n[00:32.80]There's a fire starting in my heart\n[00:37.39]Reaching a fever pitch and it's bringing me out the dark\n[00:42.77]The scars of your love remind me of us\n[00:47.44]They keep me thinkin' that we almost had it all\n[00:51.99]The scars of your love they leave me breathless\n[00:56.70]I can't help feeling\n[00:59.03]We could've had it all\n[01:00.54]You're gonna wish you never had met me\n[01:03.64]Rolling in the deep\n[01:04.86]Tears are gonna fall rolling in the deep\n[01:08.11]You had my heart inside of your hand\n[01:09.21]You're gonna wish you never had met me\n[01:13.13]And you played it to the beat\n[01:13.98]Tears are gonna fall rolling in the deep\n[01:18.66]Baby I have no story to be told\n[01:22.97]But I've heard one on you now I'm gonna make your head burn\n[01:27.61]Think of me in the depths of your despair\n[01:32.28]Make a home down there as mine sure won't be shared\n[01:36.72]You're gonna wish you never had met me\n[01:37.67]The scars of your love remind me of us\n[01:41.53]Tears are gonna fall rolling in the deep\n[01:42.50]They keep me thinkin' that we almost had it all\n[01:46.05]You're gonna wish you never had met me\n[01:46.98]The scars of your love they leave me breathless\n[01:50.49]Tears are gonna fall rolling in the deep\n[01:51.48]I can't help feeling\n[01:53.76]We could've had it all\n[01:55.44]You're gonna wish you never had met me\n[01:58.56]Rolling in the deep\n[01:59.75]Tears are gonna fall rolling in the deep\n[02:02.96]You had my heart inside of your hand\n[02:04.34]You're gonna wish you never had met me\n[02:08.02]And you played it to the beat\n[02:08.90]Tears are gonna fall rolling in the deep\n[02:12.56]Could've had it all\n[02:16.91]Rolling in the deep\n[02:21.13]You had my heart inside of your hand\n[02:26.22]But you played it with a beating\n[02:31.75]Throw your soul through every open door\n[02:35.63]Ooh woah oh\n[02:36.48]Count your blessings to find what you look for\n[02:39.99]Woah\n[02:40.83]Turn my sorrow into treasured gold\n[02:44.75]Ooh woah oh\n[02:45.27]You'll pay me back in kind and reap just what you sow\n[02:50.03]You're gonna wish you never had met me\n[02:53.30]We could've had it all\n[02:54.60]Tears are gonna fall rolling in the deep\n[02:57.71]We could've had it all yeah\n[02:59.23]You're gonna wish you never had met me\n[03:03.31]It all it all it all\n[03:04.04]Tears are gonna fall rolling in the deep\n[03:07.08]We could've had it all\n[03:08.26]You're gonna wish you never had met me\n[03:11.59]Rolling in the deep\n[03:12.74]Tears are gonna fall rolling in the deep\n[03:16.04]You had my heart inside of your hand\n[03:17.10]You're gonna wish you never had met me\n[03:21.12]And you played it to the beat\n[03:22.07]Tears are gonna fall rolling in the deep\n[03:25.64]Could've had it all\n[03:26.32]You're gonna wish you never had met me\n[03:29.87]Rolling in the deep\n[03:31.31]Tears are gonna fall rolling in the deep\n[03:34.25]You had my heart inside of your hand\n[03:35.62]You're gonna wish you never had met me\n[03:39.23]But you played it you played it you played it\n[03:43.13]You played it to the beat",
+   "expectedLength": 3612,
+   "expectedFormat": "lrc",
+   "expectedSha256": "80941c1c4e3367c12e4f092c9963bfbca170a1f896a7b9287bc719be50016b15"
+  },
+  {
+   "source": "kuwo",
+   "keyword": "Adele",
+   "title": "Rolling in the Deep (Explicit)",
+   "format": "lrc",
+   "raw": "[00:00.00]Rolling in the Deep (Explicit) - Adele\n[00:01.15]Lyrics by：Adele Adkins/Paul Epworth\n[00:01.88]Composed by：Adele Adkins/Paul Epworth\n[00:05.41]There's a fire starting in my heart\n[00:10.07]一团怒火正在我心底熊熊燃起\n[00:10.07]Reaching a fever pitch and it's bringing me out the dark\n[00:14.37]火势愈发炽烈 灼烧得我挣脱黑暗\n[00:14.37]Finally I can see you crystal clear\n[00:19.13]终于 我把你的真面目看得一清二楚\n[00:19.13]Go ahead and sell me out and I'll lay your shit bare\n[00:23.66]尽管背叛我 我会将你的虚伪揭露无遗\n[00:23.66]See how I'll leave with every piece of you\n[00:28.22]看着吧 我会带走你的一切 毅然离去\n[00:28.22]Don't underestimate the things that I will do\n[00:32.80]别小觑我 我为达目的不择手段\n[00:32.80]There's a fire starting in my heart\n[00:37.39]一团怒火正在我心底熊熊燃起\n[00:37.39]Reaching a fever pitch and it's bringing me out the dark\n[00:42.77]火势愈发炽烈 灼烧得我挣脱黑暗\n[00:42.77]The scars of your love remind me of us\n[00:47.44]你给的爱留下的伤痕 总让我想起曾经的我们\n[00:47.44]They keep me thinkin' that we almost had it all\n[00:51.99]它总让我觉得 我们本可拥有一切\n[00:51.99]The scars of your love they leave me breathless\n[00:56.70]你给的爱留下的伤痕 让我几欲窒息\n[00:56.70]I can't help feeling\n[00:59.03]我无法不这样觉得\n[00:59.03]We could've had it all\n[01:00.54]我们本可以拥有一切\n[01:00.54]You're gonna wish you never had met me\n[01:03.64]你会悔不当初 与我相遇\n[01:03.64]Rolling in the deep\n[01:04.86]内心深处爱恨交织\n[01:04.86]Tears are gonna fall rolling in the deep\n[01:08.11]泪水不停坠落 内心深处爱恨交织\n[01:08.11]You had my heart inside of your hand\n[01:09.21]你曾将我的心紧紧攥在手心\n[01:09.21]You're gonna wish you never had met me\n[01:13.13]你会悔不当初 与我相遇\n[01:13.13]And you played it to the beat\n[01:13.98]你却将我的真心肆意玩弄\n[01:13.98]Tears are gonna fall rolling in the deep\n[01:18.66]泪水不停坠落 内心深处爱恨交织\n[01:18.66]Baby I have no story to be told\n[01:22.97]亲爱的 我没什么故事可讲\n[01:22.97]But I've heard one on you now I'm gonna make your head burn\n[01:27.61]但我听闻了你的种种 现在我要让你狼狈不堪\n[01:27.61]Think of me in the depths of your despair\n[01:32.28]在你绝望的渊底惦记着我吧\n[01:32.28]Make a home down there as mine sure won't be shared\n[01:36.72]就在那里筑巢而居 我的一切你休想再分一杯羹\n[01:36.72]You're gonna wish you never had met me\n[01:37.67]你会悔不当初 与我相遇\n[01:37.67]The scars of your love remind me of us\n[01:41.53]你给的爱留下的伤痕 总让我想起曾经的我们\n[01:41.53]Tears are gonna fall rolling in the deep\n[01:42.50]泪水不停坠落 内心深处爱恨交织\n[01:42.50]They keep me thinkin' that we almost had it all\n[01:46.05]它总让我觉得 我们本可拥有一切\n[01:46.05]You're gonna wish you never had met me\n[01:46.98]你会悔不当初 与我相遇\n[01:46.98]The scars of your love they leave me breathless\n[01:50.49]你给的爱留下的伤痕 让我几欲窒息\n[01:50.49]Tears are gonna fall rolling in the deep\n[01:51.48]泪水不停坠落 沉浸在无尽的伤痛中\n[01:51.48]I can't help feeling\n[01:53.76]我无法不这样觉得\n[01:53.76]We could've had it all\n[01:55.44]我们本可以拥有一切\n[01:55.44]You're gonna wish you never had met me\n[01:58.56]你会悔不当初 与我相遇\n[01:58.56]Rolling in the deep\n[01:59.75]内心深处爱恨交织\n[01:59.75]Tears are gonna fall rolling in the deep\n[02:02.96]泪水不停坠落 内心深处爱恨交织\n[02:02.96]You had my heart inside of your hand\n[02:04.34]你曾将我的心紧紧攥在手心\n[02:04.34]You're gonna wish you never had met me\n[02:08.02]你会悔不当初 与我相遇\n[02:08.02]And you played it to the beat\n[02:08.90]你却将我的真心肆意玩弄\n[02:08.90]Tears are gonna fall rolling in the deep\n[02:12.56]泪水不停坠落 内心深处爱恨交织\n[02:12.56]Could've had it all\n[02:16.91]我们本可以拥有一切\n[02:16.91]Rolling in the deep\n[02:21.13]内心深处爱恨交织\n[02:21.13]You had my heart inside of your hand\n[02:26.22]你曾将我的心紧紧攥在手心\n[02:26.22]But you played it with a beating\n[02:31.75]却将它弃如敝屣 肆意践踏\n[02:31.75]Throw your soul through every open door\n[02:35.63]你的灵魂将被放逐于每一处敞开的门扉\n[02:35.63]Ooh woah oh\n[02:36.48]Count your blessings to find what you look for\n[02:39.99]细数你所拥有的 去寻找你真正想要的东西\n[02:39.99]Woah\n[02:40.83]Turn my sorrow into treasured gold\n[02:44.75]我要将所有悲伤都化作珍贵的财富\n[02:44.75]Ooh woah oh\n[02:45.27]You'll pay me back in kind and reap just what you sow\n[02:50.03]你会得到应有的报应 自食恶果\n[02:50.03]You're gonna wish you never had met me\n[02:53.30]你会悔不当初 与我相遇\n[02:53.30]We could've had it all\n[02:54.60]我们本可以拥有一切\n[02:54.60]Tears are gonna fall rolling in the deep\n[02:57.71]泪水不停坠落 内心深处爱恨交织\n[02:57.71]We could've had it all yeah\n[02:59.23]我们本可以拥有一切\n[02:59.23]You're gonna wish you never had met me\n[03:03.31]你会悔不当初 与我相遇\n[03:03.31]It all it all it all\n[03:04.04]我们本可以拥有一切\n[03:04.04]Tears are gonna fall rolling in the deep\n[03:07.08]泪水不停坠落 内心深处爱恨交织\n[03:07.08]We could've had it all\n[03:08.26]我们本可以拥有一切\n[03:08.26]You're gonna wish you never had met me\n[03:11.59]你会悔不当初 与我相遇\n[03:11.59]Rolling in the deep\n[03:12.74]内心深处爱恨交织\n[03:12.74]Tears are gonna fall rolling in the deep\n[03:16.04]泪水不停坠落 内心深处爱恨交织\n[03:16.04]You had my heart inside of your hand\n[03:17.10]你曾将我的心紧紧攥在手心\n[03:17.10]You're gonna wish you never had met me\n[03:21.12]你会悔不当初 与我相遇\n[03:21.12]And you played it to the beat\n[03:22.07]你却将我的真心肆意玩弄\n[03:22.07]Tears are gonna fall rolling in the deep\n[03:25.64]泪水不停坠落 内心深处爱恨交织\n[03:25.64]Could've had it all\n[03:26.32]我们本可以拥有一切\n[03:26.32]You're gonna wish you never had met me\n[03:29.87]你会悔不当初 与我相遇\n[03:29.87]Rolling in the deep\n[03:31.31]内心深处爱恨交织\n[03:31.31]Tears are gonna fall rolling in the deep\n[03:34.25]泪水不停坠落 内心深处爱恨交织\n[03:34.25]You had my heart inside of your hand\n[03:35.62]你曾将我的心紧紧攥在手心\n[03:35.62]You're gonna wish you never had met me\n[03:39.23]你会悔不当初 与我相遇\n[03:39.23]But you played it you played it you played it\n[03:43.13]你却肆意玩弄 肆意玩弄 肆意玩弄\n[03:43.13]You played it to the beat\n[03:48.01]你将我的真心肆意玩弄",
+   "expectedLength": 5219,
+   "expectedFormat": "lrc",
+   "expectedSha256": "aa29826f9710d2fb2bfdb6b75e8c2af4c9366fca1f376564feea88b7b165127b"
+  }
+ ]
+}

@@ -3,27 +3,27 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 /// 全站主题风格（皮肤）。
-enum MoeThemeStyle {
+enum KesongThemeStyle {
   cream('奶油烘焙', '奶油底 · 暖乎乎'),
   jelly('琉璃果冻', '青提汽水 · 清透');
 
-  const MoeThemeStyle(this.label, this.blurb);
+  const KesongThemeStyle(this.label, this.blurb);
 
   final String label;
   final String blurb;
 
-  static MoeThemeStyle fromName(Object? name) {
-    for (final value in MoeThemeStyle.values) {
+  static KesongThemeStyle fromName(Object? name) {
+    for (final value in KesongThemeStyle.values) {
       if (value.name == name) return value;
     }
-    return MoeThemeStyle.cream;
+    return KesongThemeStyle.cream;
   }
 }
 
 /// 可颂设计系统的全部颜色令牌。
 @immutable
-class MoeColors extends ThemeExtension<MoeColors> {
-  const MoeColors({
+class KesongColors extends ThemeExtension<KesongColors> {
+  const KesongColors({
     required this.style,
     required this.bg,
     required this.bgGlow,
@@ -60,7 +60,7 @@ class MoeColors extends ThemeExtension<MoeColors> {
     required this.shadowCard,
   });
 
-  final MoeThemeStyle style;
+  final KesongThemeStyle style;
   final Color bg;
   final Color bgGlow;
   final Color surface;
@@ -110,7 +110,7 @@ class MoeColors extends ThemeExtension<MoeColors> {
   final Color shadowSoft;
   final Color shadowCard;
 
-  bool get isJelly => style == MoeThemeStyle.jelly;
+  bool get isJelly => style == KesongThemeStyle.jelly;
 
   /// 带目标透明度的表面色。
   Color surfaceAt(double opacity) => isJelly
@@ -122,8 +122,8 @@ class MoeColors extends ThemeExtension<MoeColors> {
       ? Color.alphaBlend(surface.withValues(alpha: surface.a * weight), base)
       : Color.lerp(base, surface, weight)!;
 
-  static const light = MoeColors(
-    style: MoeThemeStyle.cream,
+  static const light = KesongColors(
+    style: KesongThemeStyle.cream,
     bg: Color(0xFFFAF6F2),
     bgGlow: Color(0xFFFDEBE3),
     surface: Color(0xFFFFFFFF),
@@ -159,8 +159,8 @@ class MoeColors extends ThemeExtension<MoeColors> {
     shadowCard: Color(0x247E5E4A),
   );
 
-  static const dark = MoeColors(
-    style: MoeThemeStyle.cream,
+  static const dark = KesongColors(
+    style: KesongThemeStyle.cream,
     bg: Color(0xFF17120F),
     bgGlow: Color(0x26EF9C82),
     surface: Color(0xFF221B17),
@@ -197,8 +197,8 @@ class MoeColors extends ThemeExtension<MoeColors> {
   );
 
   /// 琉璃果冻 · 浅色「青提汽水」。
-  static const jellyLight = MoeColors(
-    style: MoeThemeStyle.jelly,
+  static const jellyLight = KesongColors(
+    style: KesongThemeStyle.jelly,
     bg: Color(0xFFF4FBF8),
     bgGlow: Color(0xFFC9F1E2),
     surface: Color(0xD1FFFFFF),
@@ -235,8 +235,8 @@ class MoeColors extends ThemeExtension<MoeColors> {
   );
 
   /// 琉璃果冻 · 深色「午夜青提」。
-  static const jellyDark = MoeColors(
-    style: MoeThemeStyle.jelly,
+  static const jellyDark = KesongColors(
+    style: KesongThemeStyle.jelly,
     bg: Color(0xFF0D2226),
     bgGlow: Color(0x575BDCC4),
     surface: Color(0x12FFFFFF),
@@ -272,28 +272,28 @@ class MoeColors extends ThemeExtension<MoeColors> {
     shadowCard: Color(0x73000000),
   );
 
-  static MoeColors of(BuildContext context) {
-    final colors = Theme.of(context).extension<MoeColors>();
-    assert(colors != null, 'MoeColors 未挂在 ThemeData.extensions 上');
+  static KesongColors of(BuildContext context) {
+    final colors = Theme.of(context).extension<KesongColors>();
+    assert(colors != null, 'KesongColors 未挂在 ThemeData.extensions 上');
     return colors ?? light;
   }
 
   /// 按主题风格 + 亮暗取色板。
-  static MoeColors forTheme(MoeThemeStyle style, Brightness brightness) {
+  static KesongColors forTheme(KesongThemeStyle style, Brightness brightness) {
     return switch (style) {
-      MoeThemeStyle.cream => brightness == Brightness.dark ? dark : light,
-      MoeThemeStyle.jelly =>
+      KesongThemeStyle.cream => brightness == Brightness.dark ? dark : light,
+      KesongThemeStyle.jelly =>
         brightness == Brightness.dark ? jellyDark : jellyLight,
     };
   }
 
   /// 给测试和无 BuildContext 的场景取默认（奶油烘焙）亮暗色板用。
-  static MoeColors forBrightness(Brightness brightness) =>
+  static KesongColors forBrightness(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
 
   @override
-  MoeColors copyWith({
-    MoeThemeStyle? style,
+  KesongColors copyWith({
+    KesongThemeStyle? style,
     Color? bg,
     Color? bgGlow,
     Color? surface,
@@ -328,7 +328,7 @@ class MoeColors extends ThemeExtension<MoeColors> {
     Color? shadowSoft,
     Color? shadowCard,
   }) {
-    return MoeColors(
+    return KesongColors(
       style: style ?? this.style,
       bg: bg ?? this.bg,
       bgGlow: bgGlow ?? this.bgGlow,
@@ -367,10 +367,10 @@ class MoeColors extends ThemeExtension<MoeColors> {
   }
 
   @override
-  MoeColors lerp(ThemeExtension<MoeColors>? other, double t) {
-    if (other is! MoeColors) return this;
+  KesongColors lerp(ThemeExtension<KesongColors>? other, double t) {
+    if (other is! KesongColors) return this;
     Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
-    return MoeColors(
+    return KesongColors(
       style: t < 0.5 ? style : other.style,
       bg: mix(bg, other.bg),
       bgGlow: mix(bgGlow, other.bgGlow),
@@ -409,8 +409,43 @@ class MoeColors extends ThemeExtension<MoeColors> {
   }
 }
 
+/// 音源标识色（徽标、胶囊小圆点）。低饱和，两套皮肤共用；不使用紫色。
+abstract final class KesongSourceColors {
+  static const Color kugou = Color(0xFF2F6FD0);
+  static const Color qq = Color(0xFF1F9E63);
+  static const Color kuwo = Color(0xFFB06000);
+  static const Color fallback = Color(0xFFC2557A);
+
+  /// 插件源未在描述符里指定颜色时的候选色板（按 id 稳定取一个）。
+  static const List<Color> palette = <Color>[
+    Color(0xFF3D7EA6),
+    Color(0xFF2E8B70),
+    Color(0xFFB26A2C),
+    Color(0xFFC2557A),
+    Color(0xFF5A7D3A),
+    Color(0xFFB0523A),
+  ];
+
+  static Color of(String sourceId) {
+    switch (sourceId) {
+      case 'kugou':
+        return kugou;
+      case 'qq':
+        return qq;
+      case 'kuwo':
+        return kuwo;
+    }
+    if (sourceId.isEmpty) return fallback;
+    var hash = 0;
+    for (final unit in sourceId.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return palette[hash % palette.length];
+  }
+}
+
 /// 圆角阶梯：越大的容器越圆，整体偏「软」。
-abstract final class MoeRadius {
+abstract final class KesongRadius {
   static const double xs = 8;
   static const double sm = 12;
   static const double md = 16;
@@ -421,7 +456,7 @@ abstract final class MoeRadius {
 }
 
 /// 4pt 间距系统。
-abstract final class MoeSpace {
+abstract final class KesongSpace {
   static const double xxs = 4;
   static const double xs = 8;
   static const double sm = 12;
@@ -433,7 +468,7 @@ abstract final class MoeSpace {
 }
 
 /// 动效时长与曲线。避免魔法数字散落在页面里。
-abstract final class MoeMotion {
+abstract final class KesongMotion {
   static const Duration instant = Duration(milliseconds: 90);
   static const Duration fast = Duration(milliseconds: 140);
   static const Duration normal = Duration(milliseconds: 220);
@@ -447,14 +482,14 @@ abstract final class MoeMotion {
 }
 
 /// 触控最小尺寸（iOS HIG 44pt / Material 48dp 取 44-48）。
-abstract final class MoeTouch {
+abstract final class KesongTouch {
   static const double minTarget = 44;
   static const double comfortable = 48;
 }
 
 /// 页面横向安全边距。
-abstract final class MoeGutter {
+abstract final class KesongGutter {
   static const double page = 20;
 }
 
-double moeLerp(double a, double b, double t) => lerpDouble(a, b, t)!;
+double kesongLerp(double a, double b, double t) => lerpDouble(a, b, t)!;

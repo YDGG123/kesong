@@ -5,12 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../player/data/aggregate_search.dart';
-import '../player/data/moe_http.dart';
+import '../player/data/kesong_http.dart';
 import '../player/data/source_models.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 
-const String kSearchHistoryKey = 'moe.search.history.v1';
+const String kSearchHistoryKey = 'kesong.search.history.v1';
 const int kSearchPageSize = 20;
 const int kSearchHistoryLimit = 12;
 
@@ -93,7 +93,7 @@ class SearchState {
   }
 }
 
-class MoeSearchController extends Notifier<SearchState> {
+class KesongSearchController extends Notifier<SearchState> {
   int _token = 0;
 
   @override
@@ -209,7 +209,7 @@ class MoeSearchController extends Notifier<SearchState> {
             result.items.isNotEmpty &&
             result.hasMore(page: 1, pageSize: kSearchPageSize),
       );
-    } on MoeHttpException catch (error) {
+    } on KesongHttpException catch (error) {
       if (token != _token) return;
       state = state.copyWith(phase: SearchPhase.error, error: error.message);
     } on SourceException catch (error) {
@@ -278,7 +278,7 @@ class MoeSearchController extends Notifier<SearchState> {
         loadingMore: false,
         hasMore: keepGoing,
       );
-    } on MoeHttpException catch (error) {
+    } on KesongHttpException catch (error) {
       if (token != _token) return;
       state = state.copyWith(loadingMore: false, loadMoreError: error.message);
     } on SourceException catch (error) {
@@ -347,4 +347,6 @@ class MoeSearchController extends Notifier<SearchState> {
 }
 
 final searchControllerProvider =
-    NotifierProvider<MoeSearchController, SearchState>(MoeSearchController.new);
+    NotifierProvider<KesongSearchController, SearchState>(
+      KesongSearchController.new,
+    );

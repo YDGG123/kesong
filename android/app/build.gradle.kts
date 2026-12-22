@@ -41,6 +41,12 @@ android {
         versionName = flutter.versionName
     }
 
+    externalNativeBuild {
+        ndkBuild {
+            path = file("src/main/cpp/Android.mk")
+        }
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {

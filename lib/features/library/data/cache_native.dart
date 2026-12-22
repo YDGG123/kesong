@@ -66,8 +66,8 @@ abstract interface class CacheNative {
   Stream<Map<String, dynamic>> get events;
 }
 
-class MoCacheNative implements CacheNative {
-  MoCacheNative({MethodChannel? methodChannel, EventChannel? eventChannel})
+class KesongCacheNative implements CacheNative {
+  KesongCacheNative({MethodChannel? methodChannel, EventChannel? eventChannel})
     : _method =
           methodChannel ?? const MethodChannel('com.yd.kesong.music/cache'),
       _eventChannel =

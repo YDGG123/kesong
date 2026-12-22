@@ -1,10 +1,10 @@
 import '../models/track.dart';
-import 'moe_http.dart';
+import 'kesong_http.dart';
 import 'source_models.dart';
 
 /// 第三方/官方给的链接不一定真是整首：有的给试听片段，有的给一段广告，有的直接返回网页。
 Future<PlayUrl> probePlayUrl(
-  MoeHttpClient http,
+  KesongHttpClient http,
   String rawUrl, {
   required double seconds,
   required String format,

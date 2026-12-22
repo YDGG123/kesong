@@ -2,14 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_buttons.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_pill_chip.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_state_view.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_pill_chip.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_state_view.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/mini_player.dart';
@@ -74,7 +74,7 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
   }
 
   Future<void> _openSortSheet() async {
-    final picked = await showMoeSheet<CloudPlaylistSort>(
+    final picked = await showKesongSheet<CloudPlaylistSort>(
       context: context,
       builder: (sheetContext) => _SortSheet(selected: _sort),
     );
@@ -84,7 +84,7 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final hasPlayer = ref.watch(
       playerControllerProvider.select((state) => state.hasTrack),
     );
@@ -92,24 +92,24 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
     final tracks = _visibleTracks;
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           bottom: false,
           child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   12,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
                 ),
-                child: MoePageHeader(
+                child: KesongPageHeader(
                   title: playlist.name,
                   subtitle: playlist.isLike
                       ? '我喜欢的歌 · ${_tracks.isEmpty ? playlist.count : _tracks.length} 首'
                       : '${playlist.isOwn ? '我的歌单' : '收藏歌单'} · ${_tracks.isEmpty ? playlist.count : _tracks.length} 首',
-                  trailing: MoeIconButtonLike(
+                  trailing: KesongIconButtonLike(
                     loading: _loading,
                     onTap: _loading ? null : _load,
                   ),
@@ -119,9 +119,9 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                 child: _loading
                     ? const _PlaylistSkeleton()
                     : _error != null
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.cloud_off_rounded,
-                        mascot: MoeMascotPose.sad,
+                        mascot: KesongMascotPose.sad,
                         title: '歌单没读到',
                         message: _error,
                         actionLabel: '重试',
@@ -129,9 +129,9 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                         onAction: _load,
                       )
                     : _tracks.isEmpty
-                    ? const MoeStateView(
+                    ? const KesongStateView(
                         icon: Icons.queue_music_rounded,
-                        mascot: MoeMascotPose.sleep,
+                        mascot: KesongMascotPose.sleep,
                         title: '这张歌单还是空的',
                         message: '在酷狗 App 里收藏几首歌，再回来刷新就能看到。',
                       )
@@ -140,21 +140,21 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                         child: ListView(
                           padding: EdgeInsets.fromLTRB(
                             12,
-                            MoeSpace.sm,
+                            KesongSpace.sm,
                             12,
                             hasPlayer ? 214 : 120,
                           ),
                           children: <Widget>[
                             Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: MoeSpace.xs,
+                                horizontal: KesongSpace.xs,
                               ),
                               child: Row(
                                 children: <Widget>[
                                   Flexible(
                                     child: Align(
                                       alignment: Alignment.centerLeft,
-                                      child: MoePillChip(
+                                      child: KesongPillChip(
                                         label: '排序：${_sort.label}',
                                         icon: Icons.swap_vert_rounded,
                                         selected: false,
@@ -163,8 +163,8 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: MoeSpace.sm),
-                                  MoeGhostButton(
+                                  const SizedBox(width: KesongSpace.sm),
+                                  KesongGhostButton(
                                     label: '播放全部',
                                     icon: Icons.play_arrow_rounded,
                                     onTap: () => _play(0),
@@ -172,8 +172,8 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                                 ],
                               ),
                             ),
-                            const SizedBox(height: MoeSpace.sm),
-                            MoeCard(
+                            const SizedBox(height: KesongSpace.sm),
+                            KesongCard(
                               padding: const EdgeInsets.symmetric(vertical: 6),
                               child: Column(
                                 children: <Widget>[
@@ -222,7 +222,7 @@ class _SortSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -251,7 +251,7 @@ class _SortSheet extends StatelessWidget {
           for (final option in CloudPlaylistSort.values)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: MoePressable(
+              child: KesongPressable(
                 onTap: () => Navigator.of(context).pop(option),
                 scale: 0.98,
                 child: Container(
@@ -263,7 +263,7 @@ class _SortSheet extends StatelessWidget {
                     color: option == selected
                         ? colors.accentSoft
                         : colors.surfaceSoft,
-                    borderRadius: BorderRadius.circular(MoeRadius.lg),
+                    borderRadius: BorderRadius.circular(KesongRadius.lg),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -307,15 +307,15 @@ class _SortSheet extends StatelessWidget {
   }
 }
 
-class MoeIconButtonLike extends StatelessWidget {
-  const MoeIconButtonLike({super.key, required this.loading, this.onTap});
+class KesongIconButtonLike extends StatelessWidget {
+  const KesongIconButtonLike({super.key, required this.loading, this.onTap});
 
   final bool loading;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Semantics(
       button: true,
       label: '刷新歌单',
@@ -342,13 +342,13 @@ class _PlaylistSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, MoeSpace.md, 20, 40),
+      padding: const EdgeInsets.fromLTRB(20, KesongSpace.md, 20, 40),
       children: <Widget>[
         for (var i = 0; i < 8; i++)
           Padding(
-            padding: const EdgeInsets.only(bottom: MoeSpace.sm),
+            padding: const EdgeInsets.only(bottom: KesongSpace.sm),
             child: Row(
               children: <Widget>[
                 Container(

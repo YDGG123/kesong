@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_state_view.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_state_view.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
@@ -64,7 +64,7 @@ class CachePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final cache = ref.watch(cacheControllerProvider);
     final limit = ref.watch(cacheLimitBytesProvider);
@@ -81,19 +81,19 @@ class CachePage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           bottom: false,
           child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   12,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
                 ),
-                child: MoePageHeader(
+                child: KesongPageHeader(
                   title: '离线缓存',
                   subtitle: cache.ready
                       ? '边听边自动缓存 · ${cache.count} 首'
@@ -112,9 +112,9 @@ class CachePage extends ConsumerWidget {
                         child: CircularProgressIndicator(strokeWidth: 2.4),
                       )
                     : !cache.available
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.sd_storage_rounded,
-                        mascot: MoeMascotPose.sleep,
+                        mascot: KesongMascotPose.sleep,
                         title: '这台设备还没接入离线缓存',
                         message: cache.error ?? '离线缓存内核没准备好，重新检查或重启 App 再试。',
                         actionLabel: '重新检查',
@@ -126,24 +126,24 @@ class CachePage extends ConsumerWidget {
                       )
                     : ListView(
                         padding: EdgeInsets.fromLTRB(
-                          MoeGutter.page,
-                          MoeSpace.md,
-                          MoeGutter.page,
+                          KesongGutter.page,
+                          KesongSpace.md,
+                          KesongGutter.page,
                           hasPlayer ? 214 : 120,
                         ),
                         children: <Widget>[
                           _StorageHero(cache: cache, limitBytes: limit),
                           if (cache.error != null) ...<Widget>[
-                            const SizedBox(height: MoeSpace.sm),
+                            const SizedBox(height: KesongSpace.sm),
                             _NoticeBar(
                               message: cache.error!,
                               icon: Icons.warning_amber_rounded,
                             ),
                           ],
                           if (active.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: MoeSpace.lg),
+                            const SizedBox(height: KesongSpace.lg),
                             Text('正在缓存', style: theme.textTheme.titleMedium),
-                            const SizedBox(height: MoeSpace.xs),
+                            const SizedBox(height: KesongSpace.xs),
                             for (final item in active)
                               _ProgressRow(
                                 id: item.key,
@@ -152,9 +152,9 @@ class CachePage extends ConsumerWidget {
                               ),
                           ],
                           if (failed.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: MoeSpace.lg),
+                            const SizedBox(height: KesongSpace.lg),
                             Text('没能缓存', style: theme.textTheme.titleMedium),
-                            const SizedBox(height: MoeSpace.xs),
+                            const SizedBox(height: KesongSpace.xs),
                             for (final item in failed)
                               _FailedRow(
                                 title:
@@ -166,7 +166,7 @@ class CachePage extends ConsumerWidget {
                                     .dismissProgress(item.key),
                               ),
                           ],
-                          const SizedBox(height: MoeSpace.lg),
+                          const SizedBox(height: KesongSpace.lg),
                           Row(
                             children: <Widget>[
                               Expanded(
@@ -184,11 +184,11 @@ class CachePage extends ConsumerWidget {
                                 ),
                             ],
                           ),
-                          const SizedBox(height: MoeSpace.xs),
+                          const SizedBox(height: KesongSpace.xs),
                           if (entries.isEmpty)
-                            MoeCard(
+                            KesongCard(
                               padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: MoeStateView(
+                              child: KesongStateView(
                                 compact: true,
                                 icon: Icons.cloud_download_outlined,
                                 title: '还没有缓存歌曲',
@@ -226,10 +226,10 @@ class CachePage extends ConsumerWidget {
                                   ),
                               ],
                             ),
-                          const SizedBox(height: MoeSpace.sm),
+                          const SizedBox(height: KesongSpace.sm),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: MoeSpace.xs,
+                              horizontal: KesongSpace.xs,
                             ),
                             child: Text(
                               '超出 ${formatCacheBytes(limit)} 上限时，先清最久没听的非收藏歌曲；'
@@ -273,7 +273,7 @@ class _StorageHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final used = cache.totalBytes;
     final fraction = limitBytes > 0
@@ -282,9 +282,9 @@ class _StorageHero extends StatelessWidget {
     final percent = (fraction * 100).round();
     final remaining = math.max(0, limitBytes - used);
     return Container(
-      padding: const EdgeInsets.all(MoeSpace.lg),
+      padding: const EdgeInsets.all(KesongSpace.lg),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(MoeRadius.xl),
+        borderRadius: BorderRadius.circular(KesongRadius.xl),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -343,7 +343,7 @@ class _StorageHero extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: MoeSpace.md),
+          const SizedBox(width: KesongSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,7 +363,7 @@ class _StorageHero extends StatelessWidget {
                     color: colors.inkSoft,
                   ),
                 ),
-                const SizedBox(height: MoeSpace.xs),
+                const SizedBox(height: KesongSpace.xs),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -397,13 +397,13 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: colors.surfaceAt(0.78),
-        borderRadius: BorderRadius.circular(MoeRadius.pill),
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -432,7 +432,7 @@ class _ProgressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final queued = progress.state == 'queued';
     final fraction = progress.fraction;
@@ -440,10 +440,10 @@ class _ProgressRow extends StatelessWidget {
         ? '${formatCacheBytes(progress.received)} / ${formatCacheBytes(progress.total)}'
         : (queued ? '排队中，等前面的缓存完成' : '正在连接音源…');
     return Padding(
-      padding: const EdgeInsets.only(bottom: MoeSpace.xs),
-      child: MoeCard(
-        padding: const EdgeInsets.all(MoeSpace.sm),
-        radius: MoeRadius.md,
+      padding: const EdgeInsets.only(bottom: KesongSpace.xs),
+      child: KesongCard(
+        padding: const EdgeInsets.all(KesongSpace.sm),
+        radius: KesongRadius.md,
         shadow: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,7 +475,7 @@ class _ProgressRow extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             ClipRRect(
-              borderRadius: BorderRadius.circular(MoeRadius.pill),
+              borderRadius: BorderRadius.circular(KesongRadius.pill),
               child: LinearProgressIndicator(
                 value: fraction,
                 minHeight: 6,
@@ -512,13 +512,18 @@ class _FailedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: MoeSpace.xs),
-      child: MoeCard(
-        padding: const EdgeInsets.fromLTRB(MoeSpace.sm, 10, MoeSpace.xs, 10),
-        radius: MoeRadius.md,
+      padding: const EdgeInsets.only(bottom: KesongSpace.xs),
+      child: KesongCard(
+        padding: const EdgeInsets.fromLTRB(
+          KesongSpace.sm,
+          10,
+          KesongSpace.xs,
+          10,
+        ),
+        radius: KesongRadius.md,
         shadow: false,
         child: Row(
           children: <Widget>[
@@ -563,16 +568,16 @@ class _NoticeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: MoeSpace.sm,
+        horizontal: KesongSpace.sm,
         vertical: 10,
       ),
       decoration: BoxDecoration(
         color: colors.accentSoft,
-        borderRadius: BorderRadius.circular(MoeRadius.md),
+        borderRadius: BorderRadius.circular(KesongRadius.md),
       ),
       child: Row(
         children: <Widget>[
@@ -603,17 +608,17 @@ class _CachedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final track = entry.track;
-    return MoeCard(
+    return KesongCard(
       padding: const EdgeInsets.fromLTRB(10, 9, 4, 9),
-      radius: MoeRadius.md,
+      radius: KesongRadius.md,
       shadow: false,
       child: Row(
         children: <Widget>[
           Expanded(
-            child: MoePressable(
+            child: KesongPressable(
               haptic: false,
               scale: 0.99,
               onTap: onTap,
@@ -622,7 +627,7 @@ class _CachedRow extends StatelessWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: <Widget>[
-                      MoeCoverArt(
+                      KesongCoverArt(
                         cover: track.cover,
                         localPath: entry.coverPath,
                         size: 50,
@@ -708,7 +713,7 @@ class _CachedRow extends StatelessWidget {
             child: Semantics(
               button: true,
               label: '删除${track.title}的离线缓存',
-              child: MoePressable(
+              child: KesongPressable(
                 haptic: false,
                 scale: 0.9,
                 onTap: onRemove,
@@ -750,7 +755,7 @@ class _MiniTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(MoeRadius.pill),
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

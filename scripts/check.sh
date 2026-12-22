@@ -24,7 +24,7 @@ if ! flutter analyze; then
 fi
 
 echo "== flutter test"
-LOG="$(mktemp -t moe-flutter-test.XXXXXX)"
+LOG="$(mktemp -t kesong-test.XXXXXX)"
 flutter test --reporter compact >"$LOG" 2>&1 &
 TEST_PID=$!
 STATUS=""

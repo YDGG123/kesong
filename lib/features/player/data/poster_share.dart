@@ -25,8 +25,8 @@ abstract interface class PosterShareService {
   Future<void> shareImage(Uint8List bytes, {required String name});
 }
 
-class MoPosterShareService implements PosterShareService {
-  const MoPosterShareService({MethodChannel? channel})
+class KesongPosterShareService implements PosterShareService {
+  const KesongPosterShareService({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('com.yd.kesong.music/share');
 
   final MethodChannel _channel;
@@ -107,7 +107,7 @@ Future<Uint8List> capturePosterPng(
 }
 
 final posterShareServiceProvider = Provider<PosterShareService>(
-  (ref) => const MoPosterShareService(),
+  (ref) => const KesongPosterShareService(),
 );
 
 final posterExporterProvider = Provider<PosterExporter>(

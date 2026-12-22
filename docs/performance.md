@@ -1,4 +1,4 @@
-# 性能与质量复盘（M6）
+# 性能与质量复盘
 
 目标基准机：iOS 16.4 真机 + 安卓低端真机。当前开发机没有这两类真机，下面把**已经测到的数据、测量口径和还不能下结论的部分**分开写清楚，不用模拟器数据冒充真机结论。
 
@@ -8,10 +8,10 @@
 | --- | --- | --- | --- |
 | Android 调试包体积 | `flutter build apk --debug` | 181 MB | 含 JIT 内核与全 ABI，仅开发用 |
 | Android 发布包体积（全 ABI） | `flutter build apk --release` | 54 MB（日志 56.9 MB） | 当前用调试签名；分 ABI 打包见发布检查表 |
-| Android 调试包冷启动 | API 35 无头模拟器 `moe35`（720×1600@320，4 核 / 4 GB，软件 GPU） | `TotalTime 7054 ms`（重启模拟器后复测；另一次 7252 ms） | debug JIT + 软件渲染，不能代表真机 |
+| Android 调试包冷启动 | API 35 无头模拟器 `kesong35`（720×1600@320，4 核 / 4 GB，软件 GPU） | `TotalTime 7054 ms`（重启模拟器后复测；另一次 7252 ms） | debug JIT + 软件渲染，不能代表真机 |
 | Android 调试包运行内存 | 同上，首屏静止 6 秒后 | `TOTAL PSS 333866 KB`（约 326 MB） | debug 包含 JIT、调试服务与未裁剪资源，不代表 release |
 | Android 发布包冷启动 | 同上，无 Vulkan | 未取得有效数据 | 见下方「已知限制」 |
-| 单测 / 静态检查 | 本机 | 417 个测试全绿，`analyze` 0 问题，`format` 干净 | `./scripts/check.sh`（M19 自动检查更新后复测） |
+| 单测 / 静态检查 | 本机 | 全部测试通过，`analyze` 0 问题，`format` 干净 | `./scripts/check.sh` |
 
 ## 已落实的性能设计
 
@@ -28,7 +28,7 @@
 
 ## 已知限制与待真机验证
 
-- **发布包在无 Vulkan 的无头模拟器上会卡在启动页**：当前 Flutter 发布模式默认走 Impeller（Vulkan），`moe35` 以 `-feature -Vulkan` + 软件 GPU 启动，release 进程持续占满渲染线程且系统图形服务被拖死，最后只能重启模拟器；调试包加 `--ez enable-impeller false` 能正常回退 Skia，所以模拟器验收统一用调试包。没有为了模拟器把正式包的 Impeller 关掉——真实设备开启 Impeller 的帧率与功耗更好。
+- **发布包在无 Vulkan 的无头模拟器上会卡在启动页**：当前 Flutter 发布模式默认走 Impeller（Vulkan），`kesong35` 以 `-feature -Vulkan` + 软件 GPU 启动，release 进程持续占满渲染线程且系统图形服务被拖死，最后只能重启模拟器；调试包加 `--ez enable-impeller false` 能正常回退 Skia，所以模拟器验收统一用调试包。没有为了模拟器把正式包的 Impeller 关掉——真实设备开启 Impeller 的帧率与功耗更好。
 - **真机指标尚未采集**：iOS 16.4 真机、安卓低端真机的冷启动时间、首屏与歌词页帧率、内存占用、连续播放 30 分钟后的内存曲线，需要在拿到设备后按下方口径补测并回填本文件。
 - **`cupertino_icons` 字体警告**：发布构建会提示字体未使用；`lib/` 未引用 `CupertinoIcons`，待确认无隐性依赖后从 `pubspec.yaml` 移除。
 - **无障碍范围**：歌词舞台已加 `Semantics(liveRegion)`，读屏只播报当前歌词句；其余页面的字号缩放（系统大字体）与对比度已在设计令牌层满足 AA，但全页面 TalkBack / VoiceOver 走查仍需在真机上做。

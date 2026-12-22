@@ -10,7 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="https://ydgg123.github.io/kesong/">官网</a> ·
   <a href="#界面">界面</a> ·
   <a href="#功能亮点">功能亮点</a> ·
   <a href="#下载安装">下载安装</a> ·
@@ -37,7 +36,7 @@
 ## 功能亮点
 
 - **三源搜索与换源**：聚合酷狗、QQ 音乐、酷我搜索结果，支持同名歌曲合并与跨源匹配。
-- **账号与云端歌单**：酷狗账号扫码或手机号登录，同步云端歌单、收藏与账号数据。
+- **账号与云端歌单**：支持酷狗、QQ 音乐双账号，扫码或手机号登录后同步云端歌单、收藏与账号数据，可随时切换并保留各自登录态。
 - **私人 FM 与每日推荐**：独立选台与开播，推荐内容持续更新。
 - **逐字歌词与海报**：KRC 逐字高亮、点句跳转、滑动切歌、歌词偏移校准与三风格歌词海报。
 - **离线播放**：音频、封面与歌词自动缓存，断网也能继续听。
@@ -86,7 +85,7 @@ bash scripts/build_release.sh
 - `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`
 - `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk`
 
-App 内更新默认读取 Gitee 主清单并回退到 GitHub；需要临时指向别的清单时可用 `MOE_UPDATE_MANIFEST_URL="http://..." bash scripts/build_release.sh` 覆盖。
+App 内更新默认读取 Gitee 主清单并回退到 GitHub；需要临时指向别的清单时可用 `KESONG_UPDATE_MANIFEST_URL="http://..." bash scripts/build_release.sh` 覆盖。
 
 Android 正式签名通过 `android/key.properties` 读取，该文件与 keystore 已被 `.gitignore` 忽略，请勿提交到仓库。
 
@@ -118,10 +117,11 @@ test/              单元测试与界面流程测试
 
 - [架构说明](docs/architecture.md)
 - [设计系统](docs/design-system.md)
-- [里程碑与路线图](docs/roadmap.md)
+- [更新记录](docs/roadmap.md)
 - [App 内更新清单格式](docs/update-manifest.md)
 - [发布前检查表](docs/release-checklist.md)
 - [性能与质量复盘](docs/performance.md)
+- [QQ 音乐登录来源与许可说明](docs/QQ_LOGIN_SOURCES.md)
 
 ## 参与贡献
 
@@ -137,4 +137,6 @@ bash scripts/check.sh
 
 本项目基于 **GNU General Public License v3.0（GPL-3.0）** 开源，详见 [LICENSE](LICENSE)。
 
-可颂是非官方的第三方音乐客户端，与酷狗音乐等平台没有关联；软件内搜索、播放的歌曲版权归各音乐平台与权利人所有，请遵守平台服务条款与当地法律法规。
+可颂是非官方的第三方音乐客户端，与酷狗音乐、QQ 音乐等平台没有关联；软件内搜索、播放的歌曲版权归各音乐平台与权利人所有，请遵守平台服务条款与当地法律法规。
+
+项目中参考的第三方开源协议、项目来源与许可证信息见 [QQ 音乐登录来源与许可说明](docs/QQ_LOGIN_SOURCES.md)。

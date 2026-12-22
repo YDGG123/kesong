@@ -128,7 +128,7 @@ class _LyricStageState extends State<LyricStage> {
     required double height,
   }) {
     final media = MediaQuery.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final scaler = media.textScaler;
     final fontScale = widget.fontScale.clamp(0.75, 1.5).toDouble();
@@ -288,7 +288,7 @@ class _LyricStageState extends State<LyricStage> {
           scroll: _scroll,
           active: _active,
           previewIndex: _previewIndex,
-          colors: MoeColors.of(context),
+          colors: KesongColors.of(context),
           scaleActive: !widget.reduceMotion,
           repaint: Listenable.merge(<Listenable>[
             widget.clock,
@@ -335,10 +335,10 @@ class _LyricStageState extends State<LyricStage> {
                       final visible = index >= 0 && index < layout.lines.length;
                       return AnimatedSwitcher(
                         duration: widget.reduceMotion
-                            ? MoeMotion.instant
-                            : MoeMotion.normal,
-                        switchInCurve: MoeMotion.emphasized,
-                        switchOutCurve: MoeMotion.exit,
+                            ? KesongMotion.instant
+                            : KesongMotion.normal,
+                        switchInCurve: KesongMotion.emphasized,
+                        switchOutCurve: KesongMotion.exit,
                         transitionBuilder: (child, animation) => FadeTransition(
                           opacity: animation,
                           child: ScaleTransition(
@@ -393,7 +393,7 @@ String _formatTime(double seconds) {
   return '$min:$sec';
 }
 
-const double _kJumpArrowHeight = MoeTouch.minTarget;
+const double _kJumpArrowHeight = KesongTouch.minTarget;
 
 /// 预览态的箭头按钮：点一下才跳到选中句对应的时间点。
 class _LyricJumpArrow extends StatefulWidget {
@@ -415,13 +415,13 @@ class _LyricJumpArrowState extends State<_LyricJumpArrow> {
   }
 
   void _handleTap() {
-    MoeHaptics.tap();
+    KesongHaptics.tap();
     widget.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final label = '跳到 ${_formatTime(widget.time)}';
     return Semantics(
@@ -437,15 +437,15 @@ class _LyricJumpArrowState extends State<_LyricJumpArrow> {
         onTap: _handleTap,
         child: AnimatedScale(
           scale: _pressed ? 0.94 : 1.0,
-          duration: MoeMotion.fast,
-          curve: MoeMotion.emphasized,
+          duration: KesongMotion.fast,
+          curve: KesongMotion.emphasized,
           child: Container(
             height: _kJumpArrowHeight,
-            constraints: const BoxConstraints(minWidth: MoeTouch.minTarget),
+            constraints: const BoxConstraints(minWidth: KesongTouch.minTarget),
             padding: const EdgeInsets.symmetric(horizontal: 18),
             decoration: BoxDecoration(
               color: colors.accentInk,
-              borderRadius: BorderRadius.circular(MoeRadius.pill),
+              borderRadius: BorderRadius.circular(KesongRadius.pill),
               boxShadow: <BoxShadow>[
                 BoxShadow(
                   color: colors.shadowCard,
@@ -794,7 +794,7 @@ class _LyricPainter extends CustomPainter {
   final ValueNotifier<double> scroll;
   final ValueNotifier<int> active;
   final ValueNotifier<int> previewIndex;
-  final MoeColors colors;
+  final KesongColors colors;
   final bool scaleActive;
 
   @override

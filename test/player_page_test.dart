@@ -4,14 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/app/theme/tokens.dart';
-import 'package:kesong/features/account/account_controller.dart';
-import 'package:kesong/features/account/data/account_http.dart';
-import 'package:kesong/features/account/data/account_repository.dart';
-import 'package:kesong/features/account/data/kugou_account_api.dart';
-import 'package:kesong/features/account/data/secure_session_store.dart';
-import 'package:kesong/features/account/models/account_models.dart';
-import 'package:kesong/features/player/data/kugou_client.dart';
 import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/data/source_models.dart';
+import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
 import 'package:kesong/features/player/models/lyric.dart';
@@ -23,90 +18,7 @@ import 'package:kesong/features/player/widgets/lyric_stage.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
 
 import 'support/fakes.dart';
-
-class _NeverHttp extends AccountHttp {
-  @override
-  Future<AccountHttpResponse> send(
-    String url, {
-    String method = 'GET',
-    Map<String, String> headers = const <String, String>{},
-    List<int>? body,
-    Duration timeout = const Duration(seconds: 10),
-  }) {
-    throw UnimplementedError('测试里不应该发真实网络请求：$url');
-  }
-}
-
-class _LikeApi extends KugouAccountApi {
-  _LikeApi() : super(http: _NeverHttp(), store: MemoryKeyValueStore());
-
-  @override
-  Future<List<CloudPlaylist>> fetchCloudPlaylists(
-    String token,
-    String userid,
-  ) async {
-    return const <CloudPlaylist>[
-      CloudPlaylist(
-        listid: 'like1',
-        gid: 'g_like',
-        name: '我喜欢',
-        count: 0,
-        isOwn: false,
-        isLike: true,
-      ),
-    ];
-  }
-
-  @override
-  Future<List<Track>> fetchCloudTracks(
-    String token,
-    String userid,
-    CloudPlaylist list, {
-    int page = 1,
-    int pageSize = 300,
-  }) async {
-    return const <Track>[];
-  }
-
-  @override
-  Future<void> addSongsToCloudList(
-    String token,
-    String userid,
-    String listid,
-    List<CloudUploadSong> songs,
-  ) async {}
-
-  @override
-  Future<List<Track>> fetchDailyRecommend(String token, String userid) async {
-    return const <Track>[kTrackA];
-  }
-}
-
-class _TestRepo extends AccountRepository {
-  _TestRepo()
-    : super(
-        api: _LikeApi(),
-        sessionStore: MemorySecureSessionStore(),
-        store: MemoryKeyValueStore(),
-      );
-
-  @override
-  Future<T> withAuth<T>(
-    Future<T> Function(String token, String userid) run,
-  ) async {
-    return run('tok', 'u1');
-  }
-}
-
-class _LoggedAccount extends AccountController {
-  @override
-  AccountState build() {
-    return const AccountState(
-      session: AccountSession(token: 'tok', userid: 'u1', nickname: '小萌'),
-      ready: true,
-    );
-  }
-}
+import 'support/plugin_account_fakes.dart';
 
 class _PageHarness {
   _PageHarness({
@@ -123,12 +35,9 @@ class _PageHarness {
         cacheNativeProvider.overrideWithValue(FakeCacheNative()),
         playbackClockProvider.overrideWithValue(clock),
         playerEngineProvider.overrideWithValue(engine),
-        kugouClientProvider.overrideWithValue(kugou),
         musicCatalogProvider.overrideWithValue(buildTestCatalog(kugou: kugou)),
-        if (loggedIn) ...[
-          accountControllerProvider.overrideWith(_LoggedAccount.new),
-          accountRepositoryProvider.overrideWithValue(_TestRepo()),
-        ],
+        sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
+        ...pluginAccountOverrides(loggedIn: loggedIn),
       ],
     );
   }
@@ -148,7 +57,7 @@ class _PageHarness {
   Future<void> pump(
     WidgetTester tester, {
     bool autoplay = true,
-    Track track = kTrackA,
+    Track? track,
     List<Track>? queue,
     ThemeData? theme,
     double width = 390,
@@ -162,10 +71,11 @@ class _PageHarness {
     controller; // 触发 build 与断点恢复
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    final target = track ?? kTrackA;
     if (autoplay) {
       await controller.playTrack(
-        track,
-        queue: queue ?? <Track>[track],
+        target,
+        queue: queue ?? <Track>[target],
         index: 0,
       );
     }
@@ -174,7 +84,7 @@ class _PageHarness {
         container: container,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: theme ?? moeLightTheme,
+          theme: theme ?? kesongLightTheme,
           home: const PlayerPage(),
         ),
       ),
@@ -248,6 +158,27 @@ void main() {
     expect(canvasWidth - x - rowWidth, closeTo(x, 0.0001));
     // 超窄舞台不出现负坐标。
     expect(lyricRowStartX(canvasWidth: 100, rowWidth: 180), 0);
+  });
+
+  testWidgets('专辑名与歌名相同时只显示一次歌名，不夹在歌手与歌词中间', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    final track = Track(
+      id: 'kugou:hashSameAlbum',
+      source: MusicSource.kugou,
+      title: '就好',
+      artist: '王栎鑫',
+      ref: 'hashSameAlbum',
+      album: ' 就好 ',
+      duration: 228,
+      quality: 'high',
+    );
+    await h.pump(tester, track: track);
+
+    expect(find.text('就好'), findsOneWidget);
+    expect(find.text(' 就好 '), findsNothing);
+    expect(find.text('王栎鑫'), findsOneWidget);
+    expect(find.text('魔杰座'), findsNothing);
   });
 
   testWidgets('播放页封面下方显示两行歌词并随播放切换，点歌词预览进入歌词页', (tester) async {
@@ -423,6 +354,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('队列里当前曲取流失败会自动跳到下一首，不弹错误面板', (tester) async {
+    final h = _PageHarness(
+      configure: (client) {
+        client.onResolve = (track) async {
+          if (track.id == kTrackA.id) {
+            throw const SourceException('QQ 音乐这边要会员，放不了整首');
+          }
+          return PlayUrl(url: 'https://example.test/${track.ref}.mp3');
+        };
+      },
+    );
+    _cleanup(tester, h);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB]);
+
+    expect(h.state.track, kTrackB);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(find.text('晴天'), findsOneWidget);
+    expect(find.text('周杰伦'), findsOneWidget);
+    expect(find.text('这首歌暂时放不出来'), findsNothing);
+    expect(find.text('正在播放'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('倍速弹层选择 1.5x 并同步到底部按钮和原生', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
@@ -479,7 +433,7 @@ void main() {
   testWidgets('队列弹层展示多首歌并可切换播放，模式按钮循环切换', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB, kTrackC]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB, kTrackC]);
 
     expect(find.text('队列 3'), findsOneWidget);
     await tester.tap(find.text('顺序'));
@@ -585,8 +539,8 @@ void main() {
     final seeks = <double>[];
     for (final brightness in Brightness.values) {
       final theme = brightness == Brightness.dark
-          ? moeDarkTheme
-          : moeLightTheme;
+          ? kesongDarkTheme
+          : kesongLightTheme;
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
@@ -614,7 +568,7 @@ void main() {
   testWidgets('播放页左右滑动切下一首与上一首，轻滑不误触', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB]);
 
     expect(h.state.track?.id, kTrackA.id);
 
@@ -648,7 +602,7 @@ void main() {
   testWidgets('歌词页也能左右滑动切歌，上滑封面进入歌词页', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB]);
 
     await tester.fling(find.text('稻香'), const Offset(0, -260), 1400);
     await tester.pump();
@@ -667,7 +621,7 @@ void main() {
   testWidgets('歌词页左缘向右滑返回封面，不触发切歌', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB]);
 
     await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
     await tester.pump();
@@ -701,7 +655,7 @@ void main() {
     await tester.pump();
     await h.controller.playTrack(
       kTrackA,
-      queue: const <Track>[kTrackA, kTrackB, kTrackC],
+      queue: <Track>[kTrackA, kTrackB, kTrackC],
       index: 0,
     );
     await tester.pumpWidget(
@@ -709,7 +663,7 @@ void main() {
         container: h.container,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: moeLightTheme,
+          theme: kesongLightTheme,
           home: const Scaffold(body: Center(child: MiniPlayer())),
         ),
       ),
@@ -763,7 +717,7 @@ void main() {
   testWidgets('队列 2.0：拖拽排序、移除单曲、清空待播与歌曲更多操作', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB, kTrackC]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB, kTrackC]);
 
     await tester.tap(find.bySemanticsLabel('播放队列'));
     await tester.pump();
@@ -845,13 +799,10 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    // 未登录点喜欢：不写本地假收藏，直接拉起登录弹层。
-    expect(find.text('登录酷狗'), findsOneWidget);
-    expect(find.text('扫码登录'), findsOneWidget);
-    await tester.tap(find.byTooltip('关闭'));
-    await tester.pump();
+    // 未登录点喜欢：不写本地假收藏，提示启用酷狗官方插件。
+    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('登录酷狗'), findsNothing);
     final container = ProviderScope.containerOf(
       tester.element(find.text('播放队列')),
     );
@@ -896,7 +847,7 @@ void main() {
   testWidgets('歌曲更多操作：加入歌单会接着打开歌单选择面板', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB]);
 
     await tester.tap(find.bySemanticsLabel('播放队列'));
     await tester.pump();
@@ -917,7 +868,7 @@ void main() {
     await tester.tap(find.text('去登录'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('登录酷狗'), findsOneWidget);
+    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1064,7 +1015,7 @@ void main() {
     _cleanup(tester, jelly);
     await jelly.pump(
       tester,
-      theme: moeThemeFor(MoeThemeStyle.jelly, Brightness.light),
+      theme: kesongThemeFor(KesongThemeStyle.jelly, Brightness.light),
     );
     final sheen = find.byKey(const Key('play-button-sheen'));
     expect(sheen, findsOneWidget);
@@ -1123,7 +1074,7 @@ void main() {
   testWidgets('歌曲更多操作面板：不喜欢当前曲会切下一首并移出队列，已不喜欢的曲可恢复推荐', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
-    await h.pump(tester, queue: const <Track>[kTrackA, kTrackB, kTrackC]);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB, kTrackC]);
 
     await tester.tap(find.bySemanticsLabel('播放队列'));
     await tester.pump();

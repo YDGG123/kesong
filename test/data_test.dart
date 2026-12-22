@@ -2,11 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/features/player/data/device_identity.dart';
-import 'package:kesong/features/player/data/kugou_client.dart';
-import 'package:kesong/features/player/data/moe_http.dart';
+import 'package:kesong/features/player/data/kesong_http.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/models/track.dart';
 
@@ -77,7 +75,7 @@ void main() {
 
   group('曲目模型', () {
     test('JSON 往返保留全部字段', () {
-      const track = Track(
+      final track = Track(
         id: 'kugou:abc',
         source: MusicSource.kugou,
         title: '稻香',
@@ -118,7 +116,7 @@ void main() {
     });
 
     test('copyWith 只改指定字段', () {
-      const track = Track(
+      final track = Track(
         id: 'kugou:abc',
         source: MusicSource.kugou,
         title: '稻香',
@@ -147,7 +145,7 @@ void main() {
       server.listen((request) async {
         hits++;
         seenUserAgent = request.headers.value('user-agent') ?? '';
-        seenCustom = request.headers.value('x-moe') ?? '';
+        seenCustom = request.headers.value('x-kesong') ?? '';
         final path = request.uri.path;
         if (path == '/ok') {
           request.response.write('{"hello":"世界"}');
@@ -180,22 +178,22 @@ void main() {
     Uri url(String path) => Uri.parse('http://127.0.0.1:${server.port}$path');
 
     test('GET 成功返回 UTF-8 文本并透传自定义头', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       final text = await client.getString(
         url('/ok'),
         headers: const <String, String>{
-          'User-Agent': 'MoeAgent/1.0',
-          'X-Moe': 'yes',
+          'User-Agent': 'KesongAgent/1.0',
+          'X-Kesong': 'yes',
         },
       );
       expect(text, '{"hello":"世界"}');
-      expect(seenUserAgent, 'MoeAgent/1.0');
+      expect(seenUserAgent, 'KesongAgent/1.0');
       expect(seenCustom, 'yes');
     });
 
     test('默认 UA 使用移动端标识；getJson 解析 JSON', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       final json = await client.getJson(
         url('/ok'),
@@ -206,7 +204,7 @@ void main() {
     });
 
     test('5xx 自动重试一次后恢复', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       final text = await client.getString(url('/flaky'));
       expect(text, 'recovered');
@@ -214,12 +212,12 @@ void main() {
     });
 
     test('持续 5xx 重试耗尽后抛出带状态码异常', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       await expectLater(
         client.getString(url('/always-500'), retries: 1),
         throwsA(
-          isA<MoeHttpException>()
+          isA<KesongHttpException>()
               .having((error) => error.statusCode, 'statusCode', 500)
               .having(
                 (error) => error.message,
@@ -232,12 +230,12 @@ void main() {
     });
 
     test('404 不重试，直接抛错', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       await expectLater(
         client.getString(url('/missing')),
         throwsA(
-          isA<MoeHttpException>().having(
+          isA<KesongHttpException>().having(
             (error) => error.statusCode,
             'statusCode',
             404,
@@ -248,7 +246,7 @@ void main() {
     });
 
     test('throwOnHttpError=false 时非 200 也返回正文', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       expect(
         await client.getString(url('/missing'), throwOnHttpError: false),
@@ -257,12 +255,12 @@ void main() {
     });
 
     test('返回非 JSON 时给出中文异常', () async {
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       await expectLater(
         client.getJson(url('/bad-json')),
         throwsA(
-          isA<MoeHttpException>().having(
+          isA<KesongHttpException>().having(
             (error) => error.message,
             'message',
             '返回内容不是有效的 JSON',
@@ -274,43 +272,15 @@ void main() {
     test('连接被拒绝时给出网络连接失败，并可按重试次数重试', () async {
       final port = server.port;
       await server.close(force: true);
-      final client = MoeHttpClient();
+      final client = KesongHttpClient();
       addTearDown(client.close);
       await expectLater(
         client.getString(
           Uri.parse('http://127.0.0.1:$port/nothing'),
           timeout: const Duration(milliseconds: 800),
         ),
-        throwsA(isA<MoeHttpException>()),
+        throwsA(isA<KesongHttpException>()),
       );
-    });
-  });
-
-  group('酷狗签名', () {
-    test('按 key 升序拼接并加盐做 md5', () {
-      final expected = md5
-          .convert(
-            utf8.encode('${KugouClient.salt}a=1b=hello${KugouClient.salt}'),
-          )
-          .toString();
-      expect(
-        KugouClient.sign(<String, Object>{'b': 'hello', 'a': 1}),
-        expected,
-      );
-    });
-
-    test('参数顺序不影响签名结果', () {
-      final first = KugouClient.sign(<String, Object>{
-        'keyword': '稻香',
-        'page': 1,
-        'pagesize': 20,
-      });
-      final second = KugouClient.sign(<String, Object>{
-        'pagesize': 20,
-        'keyword': '稻香',
-        'page': 1,
-      });
-      expect(first, second);
     });
   });
 }

@@ -1,0 +1,4 @@
+{
+  "plugin.ready": "iTunes 试听已就绪",
+  "search.failed": "iTunes 搜索失败（HTTP {status}）"
+}

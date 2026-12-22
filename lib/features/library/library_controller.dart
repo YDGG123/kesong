@@ -7,7 +7,7 @@ import '../player/data/prefs.dart';
 import '../player/models/track.dart';
 import 'models/library_models.dart';
 
-const String kLibraryStorageKey = 'moe.library.v1';
+const String kLibraryStorageKey = 'kesong.library.v1';
 const int kRecentLimit = 60;
 
 final libraryControllerProvider =

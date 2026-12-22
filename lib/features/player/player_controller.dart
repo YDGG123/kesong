@@ -6,16 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/state/app_settings.dart';
-import '../account/account_controller.dart';
 import 'data/community_resolvers.dart';
-import 'data/kugou_client.dart';
-import 'data/moe_http.dart';
+import 'data/kesong_http.dart';
 import 'data/lyric_fallback.dart';
 import 'data/music_catalog.dart';
-import 'data/qq_client.dart';
-import 'data/kuwo_client.dart';
 import 'data/prefs.dart';
-import 'engine/mo_player_bridge.dart';
+import 'data/source_models.dart';
+import 'data/source_registry.dart';
+import 'engine/kesong_player_bridge.dart';
 import 'engine/playback_clock.dart';
 import 'engine/player_engine.dart';
 import '../library/cache_controller.dart';
@@ -190,37 +188,78 @@ final playbackClockProvider = Provider<PlaybackClock>((ref) {
 });
 
 final playerEngineProvider = Provider<PlayerEngine>((ref) {
-  final engine = MoPlayerBridge();
+  final engine = KesongPlayerBridge();
   ref.onDispose(engine.dispose);
   return engine;
 });
 
-final kugouClientProvider = Provider<KugouClient>((ref) {
-  return KugouClient(
-    store: ref.watch(keyValueStoreProvider),
-    authSource: ref.watch(playbackAuthSourceProvider),
-  );
-});
+/// 插件纯音源提供的社区解析器（由 PluginManager 在插件启动/停止时整体写入）。
+class PluginCommunityResolversNotifier
+    extends Notifier<List<CommunityResolver>> {
+  @override
+  List<CommunityResolver> build() => const <CommunityResolver>[];
 
-final qqClientProvider = Provider<QqClient>((ref) => QqClient());
+  void setAll(List<CommunityResolver> next) {
+    state = List<CommunityResolver>.unmodifiable(next);
+  }
 
-final kuwoClientProvider = Provider<KuwoClient>((ref) => KuwoClient());
+  void clear() => state = const <CommunityResolver>[];
+}
+
+final pluginCommunityResolversProvider =
+    NotifierProvider<PluginCommunityResolversNotifier, List<CommunityResolver>>(
+      PluginCommunityResolversNotifier.new,
+    );
 
 final communityResolversProvider = Provider<List<CommunityResolver>>((ref) {
-  return defaultCommunityResolvers();
+  return ref.watch(pluginCommunityResolversProvider);
 });
 
 final lyricFallbackProvider = Provider<LyricFallbackProvider>((ref) {
   return LrcApiLyricFallback();
 });
 
+/// 插件源提供的客户端（P1 起由 PluginManager 写入；P0 先留空 map）。
+class PluginSourceClientsNotifier
+    extends Notifier<Map<MusicSource, MusicSourceClient>> {
+  @override
+  Map<MusicSource, MusicSourceClient> build() =>
+      const <MusicSource, MusicSourceClient>{};
+
+  void setAll(Map<MusicSource, MusicSourceClient> next) {
+    state = Map<MusicSource, MusicSourceClient>.unmodifiable(next);
+  }
+
+  void clear() => state = const <MusicSource, MusicSourceClient>{};
+}
+
+final pluginSourceClientsProvider =
+    NotifierProvider<
+      PluginSourceClientsNotifier,
+      Map<MusicSource, MusicSourceClient>
+    >(PluginSourceClientsNotifier.new);
+
+/// 按 SourceRegistry 的启用顺序组装插件客户端。
+final sourceClientsProvider = Provider<Map<MusicSource, MusicSourceClient>>((
+  ref,
+) {
+  final plugin = ref.watch(pluginSourceClientsProvider);
+  final ordered = <MusicSource, MusicSourceClient>{};
+  for (final descriptor in ref.watch(enabledSourcesProvider)) {
+    final key = descriptor.source;
+    final client = plugin[key];
+    if (client != null) ordered[key] = client;
+  }
+  // 不在 registry 里的（不应出现，测试里可能直接构造）也保留，避免静默丢源。
+  for (final entry in plugin.entries) {
+    ordered.putIfAbsent(entry.key, () => entry.value);
+  }
+  return Map<MusicSource, MusicSourceClient>.unmodifiable(ordered);
+});
+
 final musicCatalogProvider = Provider<MusicCatalog>((ref) {
   return MusicCatalog(
-    clients: <MusicSource, MusicSourceClient>{
-      MusicSource.kugou: ref.watch(kugouClientProvider),
-      MusicSource.qq: ref.watch(qqClientProvider),
-      MusicSource.kuwo: ref.watch(kuwoClientProvider),
-    },
+    clients: ref.watch(sourceClientsProvider),
     resolvers: ref.watch(communityResolversProvider),
     lyricFallback: ref.watch(lyricFallbackProvider),
   );
@@ -229,14 +268,13 @@ final musicCatalogProvider = Provider<MusicCatalog>((ref) {
 final playerControllerProvider =
     NotifierProvider<PlayerController, PlayerState>(PlayerController.new);
 
-const String _kSessionKey = 'moe.player.session.v1';
-const String _kOffsetsKey = 'moe.lyric.offsets.v1';
-const String _kLyricShareKey = 'moe.lyric.share.v1';
+const String _kSessionKey = 'kesong.player.session.v1';
+const String _kOffsetsKey = 'kesong.lyric.offsets.v1';
+const String _kLyricShareKey = 'kesong.lyric.share.v1';
 
 class PlayerController extends Notifier<PlayerState> {
   late PlayerEngine _engine;
   late PlaybackClock _clock;
-  late MusicCatalog _catalog;
   late KeyValueStore _store;
   late LibraryController _library;
   late CacheController _cache;
@@ -246,6 +284,9 @@ class PlayerController extends Notifier<PlayerState> {
   Timer? _sleepTimer;
   int _loadToken = 0;
   double _pendingStartAt = 0;
+
+  /// 本轮播放里已经失败并自动跳过的曲目 id；成功开播或用户手动选曲时清空。
+  final Set<String> _failedTrackIds = <String>{};
   Map<String, double> _offsets = <String, double>{};
   final Random _random = Random();
 
@@ -256,7 +297,6 @@ class PlayerController extends Notifier<PlayerState> {
   PlayerState build() {
     _engine = ref.read(playerEngineProvider);
     _clock = ref.read(playbackClockProvider);
-    _catalog = ref.read(musicCatalogProvider);
     _store = ref.read(keyValueStoreProvider);
     _library = ref.read(libraryControllerProvider.notifier);
     _cache = ref.read(cacheControllerProvider.notifier);
@@ -292,6 +332,7 @@ class PlayerController extends Notifier<PlayerState> {
         at = 0;
       }
     }
+    _failedTrackIds.clear();
     // 队列与来源必须一次写入：FM 控制器靠 queueOrigin 判断是否在播。
     state = state.copyWith(
       queue: List<Track>.unmodifiable(list),
@@ -302,6 +343,13 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   Future<void> playAt(int index, {bool autoPlay = true}) async {
+    if (index < 0 || index >= state.queue.length) return;
+    // 手动点播/切歌重新建立一次失败记录，允许再次尝试之前失败过的曲目。
+    _failedTrackIds.clear();
+    await _playAt(index, autoPlay: autoPlay);
+  }
+
+  Future<void> _playAt(int index, {bool autoPlay = true}) async {
     if (index < 0 || index >= state.queue.length) return;
     final track = state.queue[index];
     state = state.copyWith(index: index);
@@ -461,6 +509,7 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> retry() async {
     final track = state.track;
     if (track == null) return;
+    _failedTrackIds.clear();
     final at = _clock.position;
     await _loadAndPlay(
       track,
@@ -778,7 +827,9 @@ class PlayerController extends Notifier<PlayerState> {
     await _cache.ensureReady();
     if (_cache.entryFor(track.id) != null) return;
     final preference = ref.read(appSettingsProvider).qualityPreference;
-    final resolved = await _catalog.resolve(track, preference: preference);
+    final resolved = await ref
+        .read(musicCatalogProvider)
+        .resolve(track, preference: preference);
     await _cache.cachePlayback(
       track: track,
       url: resolved.url,
@@ -850,7 +901,9 @@ class PlayerController extends Notifier<PlayerState> {
 
     ResolvedPlay resolved;
     try {
-      resolved = await _catalog.resolve(track, preference: preference);
+      resolved = await ref
+          .read(musicCatalogProvider)
+          .resolve(track, preference: preference);
     } on SourceException catch (error) {
       if (token != _loadToken) return;
       if (cached != null &&
@@ -870,10 +923,10 @@ class PlayerController extends Notifier<PlayerState> {
             ? error.trace.join('\n')
             : error.message,
       );
-      _setError(error.message);
+      await _handlePlaybackFailure(error.message, token: token);
       await lyricFuture;
       return;
-    } on MoeHttpException catch (error) {
+    } on KesongHttpException catch (error) {
       if (token != _loadToken) return;
       if (cached != null &&
           cached.file.isNotEmpty &&
@@ -887,7 +940,7 @@ class PlayerController extends Notifier<PlayerState> {
         return;
       }
       if (token != _loadToken) return;
-      _setError(error.message);
+      await _handlePlaybackFailure(error.message, token: token);
       await lyricFuture;
       return;
     } catch (error) {
@@ -904,7 +957,7 @@ class PlayerController extends Notifier<PlayerState> {
         return;
       }
       if (token != _loadToken) return;
-      _setError('取流失败：$error');
+      await _handlePlaybackFailure('取流失败：$error', token: token);
       await lyricFuture;
       return;
     }
@@ -954,6 +1007,7 @@ class PlayerController extends Notifier<PlayerState> {
           playbackPreference: preference,
         );
       }
+      if (token == _loadToken) _failedTrackIds.clear();
       _library.touchRecent(track);
       // 边听边自动缓存，失败不在播放页打扰；换源/更高音质会在后台重下再替换。
       unawaited(
@@ -967,10 +1021,10 @@ class PlayerController extends Notifier<PlayerState> {
       );
     } on PlayerEngineException catch (error) {
       if (token != _loadToken) return;
-      _setError(error.message);
+      await _handlePlaybackFailure(error.message, token: token);
     } catch (error) {
       if (token != _loadToken) return;
-      _setError('播放失败：$error');
+      await _handlePlaybackFailure('播放失败：$error', token: token);
     }
     await lyricFuture;
     // 原生 load 会清空旧歌的歌词时间轴（iOS 在 loadTrack 里重置 lyricRows。
@@ -1036,6 +1090,7 @@ class PlayerController extends Notifier<PlayerState> {
           playbackPreference: cachedPreference,
         );
       }
+      if (token == _loadToken) _failedTrackIds.clear();
       _cache.touch(entry.id);
       _library.touchRecent(track);
       final rawLrc = entry.lrc?.trim() ?? '';
@@ -1068,7 +1123,9 @@ class PlayerController extends Notifier<PlayerState> {
       lyricError: null,
     );
     try {
-      final fetch = await _catalog.resolveLyric(track, via: via);
+      final fetch = await ref
+          .read(musicCatalogProvider)
+          .resolveLyric(track, via: via);
       if (token != _loadToken || state.track?.id != track.id) return;
       if (fetch == null) {
         state = state.copyWith(lyricStatus: LyricLoadStatus.empty);
@@ -1093,7 +1150,7 @@ class PlayerController extends Notifier<PlayerState> {
         lyric: const LyricDocument.empty(),
         lyricError: error.message,
       );
-    } on MoeHttpException catch (error) {
+    } on KesongHttpException catch (error) {
       if (token != _loadToken || state.track?.id != track.id) return;
       state = state.copyWith(
         lyricStatus: LyricLoadStatus.error,
@@ -1120,6 +1177,55 @@ class PlayerController extends Notifier<PlayerState> {
     } catch (_) {
       // 原生侧不可用时不影响 App 内歌词。
     }
+  }
+
+  /// 从失败曲目出发找一个本轮还没失败过的下一首；没有则返回 null。
+  int? _nextAutoSkipIndex(Track failed) {
+    _failedTrackIds.add(failed.id);
+    final queue = state.queue;
+    if (queue.length <= 1) return null;
+    final current = state.index;
+    if (current < 0 || current >= queue.length) return null;
+    if (state.mode == PlayMode.shuffle) {
+      final candidates = <int>[];
+      for (var i = 0; i < queue.length; i++) {
+        if (!_failedTrackIds.contains(queue[i].id)) candidates.add(i);
+      }
+      if (candidates.isEmpty) return null;
+      return candidates[_random.nextInt(candidates.length)];
+    }
+    // 顺序 / 单曲循环失败时往后跳但不绕回；列表循环允许绕回，但仍避开本轮失败过的曲目。
+    final wrap = state.mode == PlayMode.repeatAll;
+    for (var offset = 1; offset < queue.length; offset++) {
+      var index = current + offset;
+      if (index >= queue.length) {
+        if (!wrap) break;
+        index %= queue.length;
+      }
+      if (!_failedTrackIds.contains(queue[index].id)) return index;
+    }
+    return null;
+  }
+
+  /// 取流/播放失败：队列里还有没失败过的下一首就自动跳过，全部失败才停在错误态。
+  Future<void> _handlePlaybackFailure(String message, {int? token}) async {
+    if (token != null && token != _loadToken) return;
+    _clock.setPlaying(false);
+    _stopSaveTimer();
+    final failed = state.track;
+    final nextIndex = failed == null ? null : _nextAutoSkipIndex(failed);
+    if (nextIndex != null) {
+      state = state.copyWith(
+        index: nextIndex,
+        status: PlaybackStatus.loading,
+        buffering: false,
+        errorMessage: null,
+        resolveNote: null,
+      );
+      await _loadAndPlay(state.queue[nextIndex], startAt: 0, autoPlay: true);
+      return;
+    }
+    _setError(message);
   }
 
   void _setError(String message) {
@@ -1204,7 +1310,9 @@ class PlayerController extends Notifier<PlayerState> {
         _stopSaveTimer();
         state = const PlayerState();
       case 'error':
-        _setError(event.message ?? '音频加载失败');
+        if (state.track != null && state.status != PlaybackStatus.error) {
+          unawaited(_handlePlaybackFailure(event.message ?? '音频加载失败'));
+        }
       case 'loading':
         break;
     }

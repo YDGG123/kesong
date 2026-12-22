@@ -38,7 +38,7 @@ class DeviceIdentity {
   }
 }
 
-const String kDeviceStorageKey = 'moe.device.v1';
+const String kDeviceStorageKey = 'kesong.device.v1';
 const String kDeviceAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 String randomDeviceString(int length, Random random) {

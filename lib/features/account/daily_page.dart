@@ -3,14 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_buttons.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_icon_button.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_state_view.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_icon_button.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_state_view.dart';
 import '../player/dislike_controller.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
@@ -37,7 +37,7 @@ class DailyPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final state = ref.watch(cloudLibraryControllerProvider);
     final controller = ref.read(cloudLibraryControllerProvider.notifier);
@@ -54,24 +54,24 @@ class DailyPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           bottom: false,
           child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   12,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
                 ),
-                child: MoePageHeader(
+                child: KesongPageHeader(
                   title: '每日推荐',
                   subtitle: state.dailyDate.isEmpty
                       ? '根据你的口味每天换一批'
                       : '${state.dailyDate} · ${tracks.length} 首',
-                  trailing: MoeIconButton(
+                  trailing: KesongIconButton(
                     icon: Icons.refresh_rounded,
                     tooltip: '换一批并刷新',
                     onTap: state.dailyLoading
@@ -84,9 +84,9 @@ class DailyPage extends ConsumerWidget {
                 child: state.dailyLoading && allTracks.isEmpty
                     ? const Center(child: CircularProgressIndicator())
                     : state.dailyError != null && allTracks.isEmpty
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.cloud_off_rounded,
-                        mascot: MoeMascotPose.sad,
+                        mascot: KesongMascotPose.sad,
                         title: '今天没拿到推荐',
                         message: state.dailyError,
                         actionLabel: '重试',
@@ -94,18 +94,18 @@ class DailyPage extends ConsumerWidget {
                         onAction: () => controller.loadDaily(force: true),
                       )
                     : allTracks.isEmpty
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.wb_sunny_outlined,
-                        mascot: MoeMascotPose.sun,
+                        mascot: KesongMascotPose.sun,
                         title: '今天的推荐还没来',
                         message: '下拉刷新一下，或者先去听几首歌再回来。',
                         actionLabel: '刷新',
                         onAction: () => controller.loadDaily(force: true),
                       )
                     : tracks.isEmpty
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.thumb_down_outlined,
-                        mascot: MoeMascotPose.sad,
+                        mascot: KesongMascotPose.sad,
                         title: '今天的歌都被标了不喜欢',
                         message: '去「不喜欢的歌」里把想听的恢复推荐，它们会重新出现。',
                         actionLabel: '管理不喜欢的歌',
@@ -117,20 +117,20 @@ class DailyPage extends ConsumerWidget {
                         child: ListView(
                           padding: EdgeInsets.fromLTRB(
                             12,
-                            MoeSpace.sm,
+                            KesongSpace.sm,
                             12,
                             hasPlayer ? 214 : 120,
                           ),
                           children: <Widget>[
                             Padding(
                               padding: const EdgeInsets.fromLTRB(
-                                MoeSpace.xs,
+                                KesongSpace.xs,
                                 0,
-                                MoeSpace.xs,
-                                MoeSpace.sm,
+                                KesongSpace.xs,
+                                KesongSpace.sm,
                               ),
-                              child: MoeCard(
-                                padding: const EdgeInsets.all(MoeSpace.md),
+                              child: KesongCard(
+                                padding: const EdgeInsets.all(KesongSpace.md),
                                 gradient: LinearGradient(
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
@@ -167,8 +167,10 @@ class DailyPage extends ConsumerWidget {
                                                   color: colors.inkSoft,
                                                 ),
                                           ),
-                                          const SizedBox(height: MoeSpace.sm),
-                                          MoePrimaryButton(
+                                          const SizedBox(
+                                            height: KesongSpace.sm,
+                                          ),
+                                          KesongPrimaryButton(
                                             label: '播放全部',
                                             icon: Icons.play_arrow_rounded,
                                             expand: false,
@@ -178,9 +180,9 @@ class DailyPage extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(width: MoeSpace.xs),
-                                    const MoeMascot(
-                                      pose: MoeMascotPose.sun,
+                                    const SizedBox(width: KesongSpace.xs),
+                                    const KesongMascot(
+                                      pose: KesongMascotPose.sun,
                                       size: 78,
                                     ),
                                   ],
@@ -190,7 +192,7 @@ class DailyPage extends ConsumerWidget {
                             if (state.dailyError != null)
                               Padding(
                                 padding: const EdgeInsets.only(
-                                  bottom: MoeSpace.sm,
+                                  bottom: KesongSpace.sm,
                                 ),
                                 child: Text(
                                   '刷新失败，先显示上次缓存：${state.dailyError}',
@@ -202,7 +204,7 @@ class DailyPage extends ConsumerWidget {
                             if (hiddenCount > 0)
                               Padding(
                                 padding: const EdgeInsets.only(
-                                  bottom: MoeSpace.sm,
+                                  bottom: KesongSpace.sm,
                                 ),
                                 child: Row(
                                   children: <Widget>[
@@ -219,7 +221,7 @@ class DailyPage extends ConsumerWidget {
                                             ?.copyWith(color: colors.muted),
                                       ),
                                     ),
-                                    MoePressable(
+                                    KesongPressable(
                                       onTap: () => context.push('/dislikes'),
                                       haptic: false,
                                       child: Padding(
@@ -240,7 +242,7 @@ class DailyPage extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                            MoeCard(
+                            KesongCard(
                               padding: const EdgeInsets.symmetric(vertical: 6),
                               child: Column(
                                 children: <Widget>[

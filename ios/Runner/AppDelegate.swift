@@ -3,11 +3,15 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-  private var playerCore: MoPlayerCore?
-  private var prefs: MoPrefs?
-  private var account: MoAccount?
-  private var cache: MoCache?
-  private var share: MoShare?
+  private var playerCore: KesongPlayerCore?
+  private var prefs: KesongPrefs?
+  private var account: KesongAccount?
+  private var cache: KesongCache?
+  private var share: KesongShare?
+  private var pluginRuntime: KesongPluginRuntime?
+  private var pluginHost: KesongPluginHost?
+  private var secrets: KesongSecrets?
+  private var webSession: KesongPluginWebSession?
 
   override func application(
     _ application: UIApplication,
@@ -19,10 +23,19 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
-    playerCore = MoPlayerCore(messenger: messenger)
-    prefs = MoPrefs(messenger: messenger)
-    account = MoAccount(messenger: messenger)
-    cache = MoCache(messenger: messenger)
-    share = MoShare(messenger: messenger)
+    playerCore = KesongPlayerCore(messenger: messenger)
+    prefs = KesongPrefs(messenger: messenger)
+    account = KesongAccount(messenger: messenger)
+    cache = KesongCache(messenger: messenger)
+    share = KesongShare(messenger: messenger)
+    pluginRuntime = KesongPluginRuntime(messenger: messenger)
+    pluginHost = KesongPluginHost(messenger: messenger)
+    secrets = KesongSecrets(messenger: messenger)
+    webSession = KesongPluginWebSession(messenger: messenger)
+  }
+
+  override func applicationWillTerminate(_ application: UIApplication) {
+    webSession?.dispose()
+    super.applicationWillTerminate(application)
   }
 }

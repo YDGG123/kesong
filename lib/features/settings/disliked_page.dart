@@ -3,13 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_state_view.dart';
-import '../account/account_controller.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_state_view.dart';
+import '../account/active_account.dart';
+import '../account/plugin_account_cloud.dart';
 import '../player/dislike_controller.dart';
 import '../player/models/disliked_track.dart';
 
@@ -88,21 +89,26 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final dislike = ref.watch(dislikeControllerProvider);
     final loggedIn = ref.watch(
-      accountControllerProvider.select((state) => state.isLoggedIn),
+      activeAccountProvider.select((state) => state.state.isLoggedIn),
     );
+    final syncSupported = ref.watch(dislikeSyncSupportedProvider);
     final entries = dislike.items;
 
     final String subtitle;
     if (entries.isEmpty) {
-      subtitle = loggedIn ? '标过「不喜欢」的歌会收在这里，并同步酷狗账号' : '标过「不喜欢」的歌会收在这里，仅本机生效';
+      subtitle = syncSupported
+          ? '标过「不喜欢」的歌会收在这里，并同步酷狗账号'
+          : loggedIn
+          ? '标过「不喜欢」的歌会收在这里，当前账号仅在本机生效'
+          : '标过「不喜欢」的歌会收在这里，仅本机生效';
     } else {
       final synced = entries.where((entry) => entry.synced).length;
-      subtitle = !loggedIn
-          ? '共 ${entries.length} 首 · 未登录，仅本机生效'
+      subtitle = !syncSupported
+          ? '共 ${entries.length} 首 · 仅本机生效'
           : synced == entries.length
           ? '共 ${entries.length} 首 · 已同步酷狗账号'
           : '共 ${entries.length} 首 · $synced 首已同步，其余仅本机生效';
@@ -110,19 +116,19 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
 
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           bottom: false,
           child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   12,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
                 ),
-                child: MoePageHeader(
+                child: KesongPageHeader(
                   title: '不喜欢的歌',
                   subtitle: subtitle,
                   trailing: entries.isEmpty
@@ -135,15 +141,15 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
               ),
               if (dislike.syncing)
                 const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: MoeGutter.page),
+                  padding: EdgeInsets.symmetric(horizontal: KesongGutter.page),
                   child: LinearProgressIndicator(minHeight: 2),
                 ),
               if (dislike.syncError != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    MoeGutter.page,
-                    MoeSpace.xs,
-                    MoeGutter.page,
+                    KesongGutter.page,
+                    KesongSpace.xs,
+                    KesongGutter.page,
                     0,
                   ),
                   child: Row(
@@ -167,9 +173,9 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
                 ),
               Expanded(
                 child: entries.isEmpty
-                    ? MoeStateView(
+                    ? KesongStateView(
                         icon: Icons.thumb_down_outlined,
-                        mascot: MoeMascotPose.sad,
+                        mascot: KesongMascotPose.sad,
                         title: '还没有不喜欢的歌',
                         message:
                             '在播放页点「不喜欢」，或在歌曲的更多操作里选择「不喜欢这首歌」，它们会收在这里，随时可以恢复推荐。',
@@ -180,12 +186,12 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(
                           12,
-                          MoeSpace.md,
+                          KesongSpace.md,
                           12,
                           120,
                         ),
                         children: <Widget>[
-                          MoeCard(
+                          KesongCard(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Column(
                               children: <Widget>[
@@ -199,10 +205,10 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: MoeSpace.sm),
+                          const SizedBox(height: KesongSpace.sm),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: MoeSpace.xs,
+                              horizontal: KesongSpace.xs,
                             ),
                             child: Text(
                               loggedIn
@@ -239,9 +245,12 @@ class _DislikedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: MoeSpace.sm, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: KesongSpace.sm,
+        vertical: 4,
+      ),
       child: Row(
         children: <Widget>[
           Container(
@@ -249,7 +258,7 @@ class _DislikedRow extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               color: colors.surfaceSoft,
-              borderRadius: BorderRadius.circular(MoeRadius.sm),
+              borderRadius: BorderRadius.circular(KesongRadius.sm),
             ),
             child: Icon(
               Icons.thumb_down_outlined,
@@ -285,7 +294,7 @@ class _DislikedRow extends StatelessWidget {
             button: true,
             enabled: !busy,
             label: '把${entry.title}恢复推荐',
-            child: MoePressable(
+            child: KesongPressable(
               onTap: busy ? null : onRestore,
               haptic: false,
               scale: 0.95,
@@ -296,7 +305,7 @@ class _DislikedRow extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: busy ? colors.surfaceSoft : colors.accentSoft,
-                  borderRadius: BorderRadius.circular(MoeRadius.pill),
+                  borderRadius: BorderRadius.circular(KesongRadius.pill),
                 ),
                 child: Text(
                   busy ? '恢复中…' : '恢复推荐',

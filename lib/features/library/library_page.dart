@@ -2,21 +2,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_icon_button.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_playlist_cover.dart';
-import '../../core/widgets/moe_pressable.dart';
-import '../../core/widgets/moe_section_header.dart';
-import '../../core/widgets/moe_state_view.dart';
-import '../account/account_controller.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_icon_button.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_playlist_cover.dart';
+import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_section_header.dart';
+import '../../core/widgets/kesong_state_view.dart';
+import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
-import '../account/login_sheet.dart';
 import '../account/models/account_models.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
+import '../plugins/manager/plugin_update_notice.dart';
+import '../plugins/manager/plugin_sources.dart';
 import '../update/update_controller.dart';
 import '../update/update_sheet.dart';
 import 'cache_controller.dart';
@@ -47,17 +49,22 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final hasPlayer = ref.watch(
       playerControllerProvider.select((state) => state.hasTrack),
     );
-    final account = ref.watch(accountControllerProvider);
+    final active = ref.watch(activeAccountProvider);
+    final account = active.state;
+    final pluginReady = active.pluginReady;
     final cloud = ref.watch(cloudLibraryControllerProvider);
     final library = ref.watch(libraryControllerProvider);
     final cache = ref.watch(cacheControllerProvider);
     final updateVersion = ref.watch(
       updateControllerProvider.select((state) => state.noticeVersion),
     );
+    final pluginUpdates = ref.watch(pluginUpdateNoticeProvider);
+    final hasAnyUpdateNotice =
+        updateVersion != null || pluginUpdates.isNotEmpty;
     final allLists = <CloudPlaylist>[
       ...cloud.ownPlaylists,
       ...cloud.savedPlaylists,
@@ -69,15 +76,15 @@ class LibraryPage extends ConsumerWidget {
         onRefresh: () async {
           if (!account.isLoggedIn) return;
           await Future.wait(<Future<void>>[
-            ref.read(accountControllerProvider.notifier).retryAll(),
+            refreshActiveAccountRef(ref),
             ref.read(cloudLibraryControllerProvider.notifier).refreshAll(),
           ]);
         },
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-            MoeGutter.page,
+            KesongGutter.page,
             14,
-            MoeGutter.page,
+            KesongGutter.page,
             hasPlayer ? 214 : 132,
           ),
           children: <Widget>[
@@ -94,17 +101,17 @@ class LibraryPage extends ConsumerWidget {
                   ),
                 ),
                 SizedBox(
-                  width: MoeTouch.minTarget,
-                  height: MoeTouch.minTarget,
+                  width: KesongTouch.minTarget,
+                  height: KesongTouch.minTarget,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: <Widget>[
-                      MoeIconButton(
+                      KesongIconButton(
                         icon: Icons.tune_rounded,
                         tooltip: '设置与外观',
                         onTap: () => context.push('/settings'),
                       ),
-                      if (updateVersion != null)
+                      if (hasAnyUpdateNotice)
                         Positioned(
                           top: 5,
                           right: 5,
@@ -128,27 +135,51 @@ class LibraryPage extends ConsumerWidget {
               ],
             ),
             if (updateVersion != null) ...<Widget>[
-              const SizedBox(height: MoeSpace.md),
+              const SizedBox(height: KesongSpace.md),
               _UpdateBanner(
-                version: updateVersion,
+                title: '可颂音乐 $updateVersion 可更新',
+                semanticLabel: '可颂音乐 $updateVersion 可更新，查看',
+                bannerKey: const Key('library-update-banner'),
+                dismissKey: const Key('library-update-dismiss'),
                 onOpen: () => showUpdateSheet(context),
                 onDismiss: () =>
                     ref.read(updateControllerProvider.notifier).dismissNotice(),
               ),
             ],
-            const SizedBox(height: MoeSpace.lg),
+            if (pluginUpdates.isNotEmpty) ...<Widget>[
+              SizedBox(
+                height: updateVersion != null ? KesongSpace.sm : KesongSpace.md,
+              ),
+              _UpdateBanner(
+                title: _pluginUpdateTitle(pluginUpdates),
+                semanticLabel: '${_pluginUpdateTitle(pluginUpdates)}，查看',
+                bannerKey: const Key('library-plugin-update-banner'),
+                dismissKey: const Key('library-plugin-update-dismiss'),
+                icon: Icons.extension_rounded,
+                onOpen: () => context.push('/plugins'),
+                onDismiss: () => ref
+                    .read(pluginUpdateNoticeControllerProvider.notifier)
+                    .dismiss(),
+              ),
+            ],
+            const SizedBox(height: KesongSpace.lg),
             const _AccountCard(),
-            const SizedBox(height: MoeSpace.md),
+            const SizedBox(height: KesongSpace.md),
             _LikedHeroCard(
               account: account,
               cloud: cloud,
-              onLogin: () => showLoginSheet(context),
+              pluginReady: pluginReady,
+              sourceId: active.sourceId,
+              sourceName: active.sourceName,
+              onLogin: () => showActiveLoginSheet(context),
             ),
             const SizedBox(height: 26),
-            MoeSectionHeader(
+            KesongSectionHeader(
               title: '账号歌单',
-              subtitle: !account.isLoggedIn
-                  ? '登录后自动同步酷狗歌单'
+              subtitle: !pluginReady
+                  ? '启用账号插件后同步歌单'
+                  : !account.isLoggedIn
+                  ? '登录后自动同步${active.sourceName}歌单'
                   : cloud.listsLoading && cloud.playlists.isEmpty
                   ? '正在同步账号歌单…'
                   : allLists.isEmpty
@@ -159,11 +190,15 @@ class LibraryPage extends ConsumerWidget {
                   ? () => _newCloudPlaylist(context, ref)
                   : null,
             ),
-            const SizedBox(height: MoeSpace.xs),
+            const SizedBox(height: KesongSpace.xs),
             _CloudPlaylistsSection(
               account: account,
               cloud: cloud,
-              onLogin: () => showLoginSheet(context),
+              pluginReady: pluginReady,
+              sourceId: active.sourceId,
+              sourceName: active.sourceName,
+              installedNames: active.installedAccountNames,
+              onLogin: () => showActiveLoginSheet(context),
               onCreate: () => _newCloudPlaylist(context, ref),
             ),
             const SizedBox(height: 26),
@@ -179,7 +214,7 @@ class LibraryPage extends ConsumerWidget {
                     onTap: () => context.push('/recents'),
                   ),
                 ),
-                const SizedBox(width: MoeSpace.xs),
+                const SizedBox(width: KesongSpace.xs),
                 Expanded(
                   child: _MiniStat(
                     icon: Icons.offline_pin_rounded,
@@ -192,7 +227,7 @@ class LibraryPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: MoeSpace.sm),
+            const SizedBox(height: KesongSpace.sm),
             _RecentsStrip(
               recents: library.recents,
               cacheEntries: cache.entries,
@@ -205,40 +240,56 @@ class LibraryPage extends ConsumerWidget {
   }
 }
 
+String _pluginUpdateTitle(List<PluginSourceUpdateCandidate> updates) {
+  if (updates.length == 1) {
+    final item = updates.single;
+    return '插件 ${item.pluginName} ${item.entry.version} 可更新';
+  }
+  return '${updates.length} 个插件可更新';
+}
+
 /// 我的页顶部的轻量更新条：只在本版本未忽略时出现，关闭即忽略该版本。
 class _UpdateBanner extends StatelessWidget {
   const _UpdateBanner({
-    required this.version,
+    required this.title,
+    required this.semanticLabel,
+    required this.bannerKey,
+    required this.dismissKey,
     required this.onOpen,
     required this.onDismiss,
+    this.icon = Icons.system_update_alt_rounded,
   });
 
-  final String version;
+  final String title;
+  final String semanticLabel;
+  final Key bannerKey;
+  final Key dismissKey;
+  final IconData icon;
   final VoidCallback onOpen;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Container(
-      key: const Key('library-update-banner'),
+      key: bannerKey,
       decoration: BoxDecoration(
         color: colors.accentSoft,
-        borderRadius: BorderRadius.circular(MoeRadius.lg),
+        borderRadius: BorderRadius.circular(KesongRadius.lg),
         border: Border.all(color: colors.accent.withValues(alpha: 0.30)),
       ),
       child: Row(
         children: <Widget>[
           Expanded(
-            child: MoePressable(
+            child: KesongPressable(
               onTap: onOpen,
               haptic: false,
               scale: 0.985,
-              semanticLabel: '可颂音乐 $version 可更新，查看',
+              semanticLabel: semanticLabel,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
-                  minHeight: MoeTouch.minTarget,
+                  minHeight: KesongTouch.minTarget,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.only(
@@ -254,18 +305,14 @@ class _UpdateBanner extends StatelessWidget {
                         height: 30,
                         decoration: BoxDecoration(
                           color: colors.surfaceAt(0.72),
-                          borderRadius: BorderRadius.circular(MoeRadius.sm),
+                          borderRadius: BorderRadius.circular(KesongRadius.sm),
                         ),
-                        child: Icon(
-                          Icons.system_update_alt_rounded,
-                          size: 16,
-                          color: colors.accentInk,
-                        ),
+                        child: Icon(icon, size: 16, color: colors.accentInk),
                       ),
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
-                          '可颂音乐 $version 可更新',
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelLarge?.copyWith(
@@ -295,14 +342,14 @@ class _UpdateBanner extends StatelessWidget {
           ),
           Tooltip(
             message: '忽略此版本',
-            child: MoePressable(
+            child: KesongPressable(
               onTap: onDismiss,
               haptic: false,
               semanticLabel: '忽略此版本',
               child: SizedBox(
-                key: const Key('library-update-dismiss'),
-                width: MoeTouch.minTarget,
-                height: MoeTouch.minTarget,
+                key: dismissKey,
+                width: KesongTouch.minTarget,
+                height: KesongTouch.minTarget,
                 child: Icon(
                   Icons.close_rounded,
                   size: 18,
@@ -321,24 +368,30 @@ class _LikedHeroCard extends ConsumerWidget {
   const _LikedHeroCard({
     required this.account,
     required this.cloud,
+    required this.pluginReady,
+    required this.sourceId,
+    required this.sourceName,
     required this.onLogin,
   });
 
   final AccountState account;
   final CloudLibraryState cloud;
+  final bool pluginReady;
+  final String sourceId;
+  final String sourceName;
   final VoidCallback onLogin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     if (!account.isLoggedIn) {
-      return MoePressable(
+      return KesongPressable(
         onTap: onLogin,
         scale: 0.985,
-        child: MoeCard(
-          padding: const EdgeInsets.all(MoeSpace.md),
-          radius: MoeRadius.lg,
+        child: KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.md),
+          radius: KesongRadius.lg,
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -349,8 +402,8 @@ class _LikedHeroCard extends ConsumerWidget {
           ),
           child: Row(
             children: <Widget>[
-              const MoeMascot(pose: MoeMascotPose.sun, size: 56),
-              const SizedBox(width: MoeSpace.sm),
+              const KesongMascot(pose: KesongMascotPose.sun, size: 56),
+              const SizedBox(width: KesongSpace.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,7 +411,9 @@ class _LikedHeroCard extends ConsumerWidget {
                     Text('我喜欢', style: theme.textTheme.titleLarge),
                     const SizedBox(height: 3),
                     Text(
-                      '登录后同步酷狗账号里的收藏与歌单',
+                      pluginReady
+                          ? '登录后同步$sourceName账号里的收藏与歌单'
+                          : '启用账号插件后同步收藏与歌单',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.inkSoft,
                       ),
@@ -399,12 +454,12 @@ class _LikedHeroCard extends ConsumerWidget {
             colors.accentInk,
             Color.lerp(colors.accentInk, colors.accentDeep, 0.35)!,
           ];
-    return MoePressable(
+    return KesongPressable(
       onTap: open,
       scale: 0.985,
-      child: MoeCard(
-        padding: const EdgeInsets.all(MoeSpace.md),
-        radius: MoeRadius.lg,
+      child: KesongCard(
+        padding: const EdgeInsets.all(KesongSpace.md),
+        radius: KesongRadius.lg,
         border: false,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -419,7 +474,7 @@ class _LikedHeroCard extends ConsumerWidget {
                   : liked?.cover,
               heroInk: heroInk,
             ),
-            const SizedBox(width: MoeSpace.sm),
+            const SizedBox(width: KesongSpace.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -446,7 +501,7 @@ class _LikedHeroCard extends ConsumerWidget {
                     children: <Widget>[
                       _SoftChip(
                         icon: Icons.cloud_done_rounded,
-                        label: '酷狗账号同步',
+                        label: '$sourceName账号同步',
                         onHero: true,
                       ),
                       if (cloud.likedLoading)
@@ -460,7 +515,7 @@ class _LikedHeroCard extends ConsumerWidget {
                 ],
               ),
             ),
-            MoePressable(
+            KesongPressable(
               semanticLabel: '播放我喜欢',
               scale: 0.92,
               onTap: () async {
@@ -533,7 +588,7 @@ class _SoftChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final fg = onHero ? colors.onAccent : colors.inkSoft;
     return Container(
@@ -542,7 +597,7 @@ class _SoftChip extends StatelessWidget {
         color: onHero
             ? colors.onAccent.withValues(alpha: 0.16)
             : colors.surfaceAt(0.7),
-        borderRadius: BorderRadius.circular(MoeRadius.pill),
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
         border: Border.all(
           color: onHero
               ? colors.onAccent.withValues(alpha: 0.22)
@@ -576,41 +631,59 @@ class _CloudPlaylistsSection extends ConsumerWidget {
   const _CloudPlaylistsSection({
     required this.account,
     required this.cloud,
+    required this.pluginReady,
+    required this.sourceId,
+    required this.sourceName,
+    required this.installedNames,
     required this.onLogin,
     required this.onCreate,
   });
 
   final AccountState account;
   final CloudLibraryState cloud;
+  final bool pluginReady;
+  final String sourceId;
+  final String sourceName;
+  final List<String> installedNames;
   final VoidCallback onLogin;
   final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     if (!account.isLoggedIn) {
-      return MoeCard(
+      final names = installedNames.isEmpty
+          ? ''
+          : '${installedNames.join(" / ")}账号插件';
+      final enableMessage = names.isEmpty
+          ? '在「设置 › 关于 › 插件」启用账号插件后，登录账号即可同步歌单与收藏。'
+          : '在「设置 › 关于 › 插件」启用$names后，登录账号即可同步歌单与收藏。';
+      return KesongCard(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: MoeStateView(
+        child: KesongStateView(
           compact: true,
-          icon: Icons.cloud_outlined,
-          title: '登录后同步账号歌单',
-          message: '扫码或用手机号登录酷狗账号，歌单、我喜欢都会自动出现在这里。',
-          actionLabel: '去登录',
-          onAction: onLogin,
+          icon: pluginReady ? Icons.cloud_outlined : Icons.extension_rounded,
+          title: pluginReady ? '登录后同步账号歌单' : '启用账号插件',
+          message: pluginReady
+              ? (sourceId == kCloudAccountSourceId
+                    ? '扫码或用手机号登录酷狗账号，歌单、我喜欢都会自动出现在这里。'
+                    : '登录$sourceName账号后，歌单、我喜欢都会自动出现在这里。')
+              : enableMessage,
+          actionLabel: pluginReady ? '去登录' : '去启用',
+          onAction: pluginReady ? onLogin : () => context.push('/plugins'),
         ),
       );
     }
     if (cloud.listsLoading && cloud.playlists.isEmpty) {
-      return MoeCard(
+      return KesongCard(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
           children: <Widget>[
             for (var i = 0; i < 2; i++)
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: MoeSpace.md,
+                  horizontal: KesongSpace.md,
                   vertical: 10,
                 ),
                 child: Row(
@@ -641,12 +714,12 @@ class _CloudPlaylistsSection extends ConsumerWidget {
       );
     }
     if (cloud.listsError != null && cloud.playlists.isEmpty) {
-      return MoeCard(
+      return KesongCard(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: MoeStateView(
+        child: KesongStateView(
           compact: true,
           icon: Icons.cloud_off_rounded,
-          mascot: MoeMascotPose.sad,
+          mascot: KesongMascotPose.sad,
           title: '歌单没读到',
           message: cloud.listsError!,
           actionLabel: '重试',
@@ -661,14 +734,14 @@ class _CloudPlaylistsSection extends ConsumerWidget {
       ...cloud.savedPlaylists,
     ];
     if (lists.isEmpty) {
-      return MoeCard(
+      return KesongCard(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: MoeStateView(
+        child: KesongStateView(
           compact: true,
           icon: Icons.queue_music_rounded,
-          mascot: MoeMascotPose.sleep,
+          mascot: KesongMascotPose.sleep,
           title: '还没有账号歌单',
-          message: '新建一张歌单，歌曲会自动同步到酷狗账号。',
+          message: '新建一张歌单，歌曲会自动同步到$sourceName账号。',
           actionLabel: '新建歌单',
           actionIcon: Icons.add_rounded,
           onAction: onCreate,
@@ -679,7 +752,7 @@ class _CloudPlaylistsSection extends ConsumerWidget {
       children: <Widget>[
         if (cloud.listsError != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: MoeSpace.xs),
+            padding: const EdgeInsets.only(bottom: KesongSpace.xs),
             child: Row(
               children: <Widget>[
                 Expanded(
@@ -706,8 +779,8 @@ class _CloudPlaylistsSection extends ConsumerWidget {
           itemCount: lists.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            mainAxisSpacing: MoeSpace.sm,
-            crossAxisSpacing: MoeSpace.sm,
+            mainAxisSpacing: KesongSpace.sm,
+            crossAxisSpacing: KesongSpace.sm,
             childAspectRatio: 0.98,
           ),
           itemBuilder: (context, index) => _CloudPlaylistCard(
@@ -729,13 +802,13 @@ class _CloudPlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    return MoePressable(
+    final colors = KesongColors.of(context);
+    return KesongPressable(
       onTap: onTap,
       scale: 0.97,
-      child: MoeCard(
+      child: KesongCard(
         padding: const EdgeInsets.all(10),
-        radius: MoeRadius.lg,
+        radius: KesongRadius.lg,
         shadow: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -743,11 +816,11 @@ class _CloudPlaylistCard extends StatelessWidget {
             Expanded(
               child: SizedBox(
                 width: double.infinity,
-                child: MoePlaylistCover(
+                child: KesongPlaylistCover(
                   name: playlist.name,
                   cover: playlist.cover,
                   isLike: playlist.isLike,
-                  radius: MoeRadius.md,
+                  radius: KesongRadius.md,
                 ),
               ),
             ),
@@ -794,14 +867,14 @@ class _MiniStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    return MoePressable(
+    final colors = KesongColors.of(context);
+    return KesongPressable(
       onTap: onTap,
       haptic: false,
       scale: 0.97,
-      child: MoeCard(
+      child: KesongCard(
         padding: const EdgeInsets.all(12),
-        radius: MoeRadius.md,
+        radius: KesongRadius.md,
         shadow: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -851,15 +924,15 @@ class _RecentsStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final latest = recents.isEmpty ? null : recents.first;
     final covers = recents.take(3).toList();
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       scale: 0.985,
-      child: MoeCard(
+      child: KesongCard(
         padding: const EdgeInsets.all(12),
-        radius: MoeRadius.lg,
+        radius: KesongRadius.lg,
         shadow: false,
         child: Row(
           children: <Widget>[
@@ -894,7 +967,7 @@ class _RecentsStrip extends StatelessWidget {
                                   width: 2,
                                 ),
                               ),
-                              child: MoeCoverArt(
+                              child: KesongCoverArt(
                                 cover: covers[i].cover,
                                 localPath:
                                     cacheEntries[covers[i].id]?.coverPath,
@@ -906,7 +979,7 @@ class _RecentsStrip extends StatelessWidget {
                       ],
                     ),
             ),
-            const SizedBox(width: MoeSpace.sm),
+            const SizedBox(width: KesongSpace.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -944,7 +1017,7 @@ class _RecentsStrip extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: MoeSpace.xs),
+            const SizedBox(width: KesongSpace.xs),
             Icon(Icons.chevron_right_rounded, color: colors.muted),
           ],
         ),
@@ -970,30 +1043,79 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
   }
 
   Future<void> _login() async {
-    final ok = await showLoginSheet(context);
+    if (!ref.read(activeAccountProvider).pluginReady) {
+      context.push('/plugins');
+      return;
+    }
+    final ok = await showActiveLoginSheet(context);
     if (!ok || !mounted) return;
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(const SnackBar(content: Text('登录成功，正在同步会员状态与歌单')));
   }
 
-  Future<void> _claimVip() async {
-    if (_claiming) return;
-    setState(() => _claiming = true);
-    final result = await ref
-        .read(accountControllerProvider.notifier)
-        .claimDailyVip();
-    if (!mounted) return;
-    setState(() => _claiming = false);
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(result.message)));
-  }
-
-  Future<void> _logout() async {
+  Future<void> _switchSource(String sourceId) async {
+    final active = ref.read(activeAccountProvider);
+    if (sourceId == active.sourceId) return;
+    AccountSourceOption? target;
+    for (final source in active.sources) {
+      if (source.sourceId == sourceId) {
+        target = source;
+        break;
+      }
+    }
+    final label = target?.accountLabel ?? sourceId;
+    final current = active.sourceName;
+    final loggedIn = target?.loggedIn ?? false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('退出酷狗账号？'),
-        content: const Text('退出后会清除本机保存的登录凭证，账号歌单与每日推荐需要重新登录才能看到。'),
+        title: Text('切换到$label账号？'),
+        content: Text(
+          loggedIn
+              ? '切换后「我的」与账号歌单会改用$label账号的内容；$current账号的登录状态会保留，随时可以切回。'
+              : '切换后「我的」与账号歌单会改用$label账号的内容；$label账号还没登录，登录后才能同步会员与歌单。',
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const ValueKey<String>('account-switch-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            key: const ValueKey<String>('account-switch-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('切换'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await selectActiveAccountSource(ref, sourceId);
+  }
+
+  Future<void> _claimVip() async {
+    if (_claiming) return;
+    setState(() => _claiming = true);
+    String message;
+    try {
+      message = await claimDailyVipActiveRef(ref);
+    } catch (error) {
+      message = error.toString().replaceFirst('PluginException: ', '');
+    }
+    if (!mounted) return;
+    setState(() => _claiming = false);
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _logout() async {
+    final active = ref.read(activeAccountProvider);
+    final label = active.sourceName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('退出$label账号？'),
+        content: Text('退出后会清除本机保存的登录凭证，$label账号歌单与收藏需要重新登录才能看到。'),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1007,7 +1129,7 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
       ),
     );
     if (confirmed != true) return;
-    await ref.read(accountControllerProvider.notifier).logout();
+    await logoutActiveAccountRef(ref);
   }
 
   Future<void> _relogin() async {
@@ -1018,13 +1140,22 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
-    final account = ref.watch(accountControllerProvider);
+    final colors = KesongColors.of(context);
+    final active = ref.watch(activeAccountProvider);
+    final account = active.state;
+    final pluginReady = active.pluginReady;
     final vip = account.vip;
     final loggedIn = account.isLoggedIn;
+    final installed = active.installedAccountNames;
+    final supportsRecommendations = active.sourceId == kCloudAccountSourceId;
+    final notReadyHint = installed.isEmpty
+        ? '在插件页启用账号插件后才能登录并同步会员与歌单'
+        : '在插件页启用 ${installed.join(" / ")} 账号插件后才能登录并同步会员与歌单';
+    final showFooter =
+        loggedIn && (active.supportsDailyVip || account.vipError != null);
 
-    return MoeCard(
-      padding: const EdgeInsets.all(MoeSpace.md),
+    return KesongCard(
+      padding: const EdgeInsets.all(KesongSpace.md),
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -1036,10 +1167,45 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (active.hasMultipleSources) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.swap_horiz_rounded,
+                  size: 16,
+                  color: colors.accentInk,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  '切换账号',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.inkSoft,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '同时只用一个账号',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _AccountSourceSwitcher(
+              sources: active.sources,
+              selectedId: active.sourceId,
+              onSelect: (sourceId) => _switchSource(sourceId),
+            ),
+            const SizedBox(height: KesongSpace.sm),
+            Divider(height: 1, color: colors.lineSoft),
+            const SizedBox(height: KesongSpace.sm),
+          ],
           Row(
             children: <Widget>[
               _Avatar(session: account.session, loggedIn: loggedIn),
-              const SizedBox(width: MoeSpace.sm),
+              const SizedBox(width: KesongSpace.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1048,7 +1214,7 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                       children: <Widget>[
                         Flexible(
                           child: Text(
-                            account.displayName,
+                            !pluginReady ? '账号插件未启用' : account.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium,
@@ -1064,7 +1230,7 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                             decoration: BoxDecoration(
                               color: colors.accentInk,
                               borderRadius: BorderRadius.circular(
-                                MoeRadius.pill,
+                                KesongRadius.pill,
                               ),
                             ),
                             child: Text(
@@ -1081,13 +1247,17 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      !loggedIn
-                          ? '登录酷狗账号，同步会员、歌单、每日推荐与 FM'
+                      !pluginReady
+                          ? notReadyHint
+                          : !loggedIn
+                          ? (supportsRecommendations
+                                ? '登录酷狗账号，同步会员、歌单、每日推荐与 FM'
+                                : '登录${active.sourceName}账号，同步会员、歌单与我喜欢')
                           : account.vipLoading
                           ? '正在读取会员状态…'
                           : vip != null
                           ? '${vip.label}${vip.expireAt > 0 ? ' · 有效期至 ${_expireText(vip.expireAt)}' : ''}'
-                          : (account.vipError ?? '酷狗账号'),
+                          : (account.vipError ?? '${active.sourceName}账号'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -1100,14 +1270,14 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                 ),
               ),
               if (!loggedIn)
-                _PillAction(label: '去登录', onTap: _login)
+                _PillAction(label: pluginReady ? '去登录' : '去启用', onTap: _login)
               else
                 PopupMenuButton<String>(
                   tooltip: '账号操作',
                   icon: Icon(Icons.more_horiz_rounded, color: colors.inkSoft),
                   onSelected: (value) {
                     if (value == 'refresh') {
-                      ref.read(accountControllerProvider.notifier).retryAll();
+                      refreshActiveAccountRef(ref);
                     } else if (value == 'logout') {
                       _logout();
                     } else if (value == 'relogin') {
@@ -1125,39 +1295,269 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                 ),
             ],
           ),
-          if (loggedIn) ...<Widget>[
-            const SizedBox(height: MoeSpace.sm),
+          if (showFooter) ...<Widget>[
+            const SizedBox(height: KesongSpace.sm),
             Divider(height: 1, color: colors.lineSoft),
-            const SizedBox(height: MoeSpace.sm),
+            const SizedBox(height: KesongSpace.sm),
             Wrap(
-              spacing: MoeSpace.xs,
-              runSpacing: MoeSpace.xs,
+              spacing: KesongSpace.xs,
+              runSpacing: KesongSpace.xs,
               children: <Widget>[
-                _MiniAction(
-                  icon: Icons.card_giftcard_rounded,
-                  label: _claiming ? '领取中…' : '领取今日概念版 VIP',
-                  onTap: _claiming ? () {} : _claimVip,
-                  primary: true,
-                ),
-                if (account.tokenDead)
+                if (active.supportsDailyVip)
                   _MiniAction(
-                    icon: Icons.login_rounded,
-                    label: '登录已失效，重新登录',
-                    onTap: _relogin,
-                    danger: true,
-                  )
-                else if (account.vipError != null)
+                    icon: Icons.card_giftcard_rounded,
+                    label: _claiming ? '领取中…' : '领取今日概念版 VIP',
+                    onTap: _claiming ? () {} : _claimVip,
+                    primary: true,
+                  ),
+                if (account.vipError != null)
                   _MiniAction(
                     icon: Icons.refresh_rounded,
                     label: '重试会员状态',
-                    onTap: () => ref
-                        .read(accountControllerProvider.notifier)
-                        .refreshVip(),
+                    onTap: () => refreshActiveAccountRef(ref),
                   ),
               ],
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 账号来源切换器：轨道里分段浮起，选中段用白底描边（奶油）或青提渐变（果冻）。
+String? _accountSourceIconAsset(String sourceId) {
+  switch (sourceId) {
+    case 'kugou':
+      return 'assets/branding/accounts/kugou.png';
+    case 'qq':
+      return 'assets/branding/accounts/qq.png';
+    case 'netease':
+      return 'assets/branding/accounts/netease.png';
+    default:
+      return null;
+  }
+}
+
+class _AccountSourceBadge extends StatelessWidget {
+  const _AccountSourceBadge({
+    required this.source,
+    required this.selected,
+    required this.isJelly,
+  });
+
+  final AccountSourceOption source;
+  final bool selected;
+  final bool isJelly;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final short = source.shortName.trim().isNotEmpty
+        ? source.shortName.trim()
+        : source.accountLabel;
+    final fallback = Container(
+      width: 22,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: selected && isJelly
+            ? colors.onAccent.withValues(alpha: 0.16)
+            : colors.accentSoft,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        short.isEmpty ? '?' : short.substring(0, 1),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: selected && isJelly ? colors.onAccent : colors.accentInk,
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+        ),
+      ),
+    );
+    final iconAsset = _accountSourceIconAsset(source.sourceId);
+    if (iconAsset == null) return fallback;
+    return ClipOval(
+      child: Image.asset(
+        iconAsset,
+        width: 22,
+        height: 22,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (context, error, stackTrace) => fallback,
+      ),
+    );
+  }
+}
+
+class _AccountSourceSwitcher extends ConsumerWidget {
+  const _AccountSourceSwitcher({
+    required this.sources,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  final List<AccountSourceOption> sources;
+  final String selectedId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = KesongColors.of(context);
+    final reduceMotion = ref.watch(
+      appSettingsProvider.select((settings) => settings.reduceMotion),
+    );
+    final isJelly = colors.isJelly;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surfaceAt(isJelly ? 0.42 : 0.72),
+        borderRadius: BorderRadius.circular(KesongRadius.lg),
+        border: Border.all(color: colors.lineSoft),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 4.0;
+          final gaps = gap * (sources.length - 1);
+          final equalWidth = (constraints.maxWidth - gaps) / sources.length;
+          Widget segment(int index, {double? width}) {
+            final source = sources[index];
+            final child = _AccountSourceSegment(
+              key: ValueKey<String>('account-source-${source.sourceId}'),
+              source: source,
+              selected: source.sourceId == selectedId,
+              reduceMotion: reduceMotion,
+              onTap: () => onSelect(source.sourceId),
+            );
+            if (width != null) {
+              return SizedBox(width: width, child: child);
+            }
+            return Expanded(child: child);
+          }
+
+          // 2 个来源等分整行；3 个及以上在窄屏下横向滑动，避免名称被挤没。
+          if (equalWidth >= 104) {
+            return Row(
+              children: <Widget>[
+                for (var i = 0; i < sources.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: gap),
+                  segment(i),
+                ],
+              ],
+            );
+          }
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: <Widget>[
+                for (var i = 0; i < sources.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: gap),
+                  segment(i, width: 104),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AccountSourceSegment extends StatelessWidget {
+  const _AccountSourceSegment({
+    super.key,
+    required this.source,
+    required this.selected,
+    required this.reduceMotion,
+    required this.onTap,
+  });
+
+  final AccountSourceOption source;
+  final bool selected;
+  final bool reduceMotion;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final isJelly = colors.isJelly;
+    final label = source.accountLabel;
+    final foreground = selected
+        ? (isJelly ? colors.onAccent : colors.accentInk)
+        : colors.inkSoft;
+    final loggedInTone = selected
+        ? foreground
+        : Color.lerp(colors.sage, colors.ink, 0.55)!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label账号${source.loggedIn ? '，已登录' : '，未登录'}',
+      excludeSemantics: true,
+      child: KesongPressable(
+        onTap: onTap,
+        semanticLabel: '$label账号${source.loggedIn ? '，已登录' : '，未登录'}',
+        child: AnimatedContainer(
+          duration: reduceMotion ? Duration.zero : KesongMotion.normal,
+          curve: KesongMotion.emphasized,
+          constraints: const BoxConstraints(minHeight: 44),
+          decoration: BoxDecoration(
+            color: selected && !isJelly ? colors.surface : null,
+            gradient: selected && isJelly
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[colors.accent, colors.accent2],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(KesongRadius.md),
+            border: Border.all(
+              color: selected
+                  ? (isJelly
+                        ? colors.accentDeep.withValues(alpha: 0.35)
+                        : colors.accentInk.withValues(alpha: 0.38))
+                  : Colors.transparent,
+              width: 1.2,
+            ),
+            boxShadow: selected
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: colors.shadowSoft,
+                      blurRadius: isJelly ? 10 : 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              _AccountSourceBadge(
+                source: source,
+                selected: selected,
+                isJelly: isJelly,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: foreground,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (source.loggedIn) ...<Widget>[
+                const SizedBox(width: 4),
+                Icon(Icons.check_circle_rounded, size: 14, color: loggedInTone),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1171,7 +1571,7 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final fallback = Container(
       width: 52,
       height: 52,
@@ -1216,18 +1616,18 @@ class _PillAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    return MoePressable(
+    return KesongPressable(
       onTap: onTap,
       scale: 0.95,
       child: Container(
-        constraints: const BoxConstraints(minHeight: MoeTouch.minTarget),
-        padding: const EdgeInsets.symmetric(horizontal: MoeSpace.md),
+        constraints: const BoxConstraints(minHeight: KesongTouch.minTarget),
+        padding: const EdgeInsets.symmetric(horizontal: KesongSpace.md),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: colors.accentInk,
-          borderRadius: BorderRadius.circular(MoeRadius.pill),
+          borderRadius: BorderRadius.circular(KesongRadius.pill),
         ),
         child: Text(
           label,
@@ -1247,33 +1647,27 @@ class _MiniAction extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.primary = false,
-    this.danger = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool primary;
-  final bool danger;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    final fg = danger
-        ? colors.danger
-        : primary
-        ? colors.accentInk
-        : colors.inkSoft;
-    return MoePressable(
+    final fg = primary ? colors.accentInk : colors.inkSoft;
+    return KesongPressable(
       onTap: onTap,
       scale: 0.96,
       child: Container(
         constraints: const BoxConstraints(minHeight: 36),
-        padding: const EdgeInsets.symmetric(horizontal: MoeSpace.sm),
+        padding: const EdgeInsets.symmetric(horizontal: KesongSpace.sm),
         decoration: BoxDecoration(
           color: colors.surfaceAt(0.72),
-          borderRadius: BorderRadius.circular(MoeRadius.pill),
+          borderRadius: BorderRadius.circular(KesongRadius.pill),
           border: Border.all(
             color: primary
                 ? colors.accent.withValues(alpha: 0.35)
@@ -1289,9 +1683,7 @@ class _MiniAction extends StatelessWidget {
               label,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: fg,
-                fontWeight: primary || danger
-                    ? FontWeight.w700
-                    : FontWeight.w500,
+                fontWeight: primary ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ],

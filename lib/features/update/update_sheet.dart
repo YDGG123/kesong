@@ -3,11 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
 import '../../core/app_info.dart';
-import '../../core/widgets/moe_buttons.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_icon_button.dart';
-import '../../core/widgets/moe_mascot.dart';
-import '../../core/widgets/moe_pill_chip.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_icon_button.dart';
+import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_pill_chip.dart';
 import '../player/widgets/player_sheets.dart';
 import 'update_controller.dart';
 import 'update_format.dart';
@@ -15,7 +15,7 @@ import 'update_manifest.dart';
 
 /// 打开「软件更新」面板：进入后自动检查一次，展示最新版本说明与下载/安装进度。
 Future<void> showUpdateSheet(BuildContext context) {
-  return showMoeSheet<void>(
+  return showKesongSheet<void>(
     context: context,
     builder: (_) => const UpdateSheet(),
   );
@@ -67,16 +67,16 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
         state.current ??
         versionAsync.asData?.value ??
         const AppVersion(version: kAppVersion, build: kAppBuild);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
 
     return Padding(
       key: const Key('update-sheet'),
       padding: const EdgeInsets.fromLTRB(
-        MoeSpace.xl,
-        MoeSpace.sm,
-        MoeSpace.xl,
-        MoeSpace.xl,
+        KesongSpace.xl,
+        KesongSpace.sm,
+        KesongSpace.xl,
+        KesongSpace.xl,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -89,11 +89,11 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
                 height: 4.5,
                 decoration: BoxDecoration(
                   color: colors.line,
-                  borderRadius: BorderRadius.circular(MoeRadius.pill),
+                  borderRadius: BorderRadius.circular(KesongRadius.pill),
                 ),
               ),
             ),
-            const SizedBox(height: MoeSpace.md),
+            const SizedBox(height: KesongSpace.md),
             Row(
               children: <Widget>[
                 Container(
@@ -101,7 +101,7 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
                   height: 40,
                   decoration: BoxDecoration(
                     color: colors.accentSoft,
-                    borderRadius: BorderRadius.circular(MoeRadius.md),
+                    borderRadius: BorderRadius.circular(KesongRadius.md),
                   ),
                   child: Icon(
                     Icons.system_update_alt_rounded,
@@ -125,7 +125,7 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
                     ],
                   ),
                 ),
-                MoeIconButton(
+                KesongIconButton(
                   icon: Icons.close_rounded,
                   tooltip: '关闭',
                   filled: false,
@@ -135,7 +135,7 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: MoeSpace.lg),
+            const SizedBox(height: KesongSpace.lg),
             _buildBody(context, state, current),
           ],
         ),
@@ -171,7 +171,7 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
       case UpdatePhase.error:
         return _MessageView(
           icon: Icons.cloud_off_rounded,
-          pose: MoeMascotPose.sad,
+          pose: KesongMascotPose.sad,
           title: '检查更新没成功',
           message: state.error ?? '请稍后再试一次。',
           primaryLabel: '重试',
@@ -197,13 +197,13 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
     return showDialog<void>(
       context: context,
       builder: (dialogContext) {
-        final colors = MoeColors.of(dialogContext);
+        final colors = KesongColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
         return AlertDialog(
           backgroundColor: colors.surface,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MoeRadius.xl),
+            borderRadius: BorderRadius.circular(KesongRadius.xl),
           ),
           title: Text('更新历史', style: theme.textTheme.titleLarge),
           content: ConstrainedBox(
@@ -254,10 +254,10 @@ class _CheckingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: MoeSpace.xxl),
+      padding: const EdgeInsets.symmetric(vertical: KesongSpace.xxl),
       child: Column(
         children: <Widget>[
           SizedBox(
@@ -269,7 +269,7 @@ class _CheckingView extends StatelessWidget {
               backgroundColor: colors.surfaceSoft,
             ),
           ),
-          const SizedBox(height: MoeSpace.md),
+          const SizedBox(height: KesongSpace.md),
           Text('正在检查更新…', style: theme.textTheme.titleSmall),
           const SizedBox(height: 4),
           Text(
@@ -301,19 +301,19 @@ class _MessageView extends StatelessWidget {
   final String primaryLabel;
   final VoidCallback onPrimary;
   final IconData? primaryIcon;
-  final MoeMascotPose? pose;
+  final KesongMascotPose? pose;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     return Column(
       children: <Widget>[
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         if (pose != null)
-          MoeMascot(pose: pose!, size: 78)
+          KesongMascot(pose: pose!, size: 78)
         else
           Container(
             width: 68,
@@ -324,7 +324,7 @@ class _MessageView extends StatelessWidget {
             ),
             child: Icon(icon, size: 30, color: colors.accentInk),
           ),
-        const SizedBox(height: MoeSpace.md),
+        const SizedBox(height: KesongSpace.md),
         Text(title, style: theme.textTheme.titleMedium),
         const SizedBox(height: 6),
         Text(
@@ -335,16 +335,16 @@ class _MessageView extends StatelessWidget {
             height: 1.55,
           ),
         ),
-        const SizedBox(height: MoeSpace.xl),
-        MoePrimaryButton(
+        const SizedBox(height: KesongSpace.xl),
+        KesongPrimaryButton(
           key: const Key('update-primary'),
           label: primaryLabel,
           icon: primaryIcon,
           onTap: onPrimary,
         ),
         if (secondaryLabel != null) ...<Widget>[
-          const SizedBox(height: MoeSpace.xs),
-          MoeGhostButton(
+          const SizedBox(height: KesongSpace.xs),
+          KesongGhostButton(
             label: secondaryLabel!,
             expand: true,
             onTap: onSecondary,
@@ -371,7 +371,7 @@ class _AvailableView extends ConsumerWidget {
     final manifest = state.manifest!;
     final artifact = state.artifact!;
     final platform = ref.watch(updatePlatformProvider);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final notes = manifest.notes.isEmpty ? '这次主要是稳定性修复和体验优化。' : manifest.notes;
     final artifactLabel = platform == UpdatePlatform.ios ? 'IPA' : 'APK';
@@ -389,7 +389,7 @@ class _AvailableView extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: colors.accentSoft,
-                borderRadius: BorderRadius.circular(MoeRadius.pill),
+                borderRadius: BorderRadius.circular(KesongRadius.pill),
               ),
               child: Text(
                 '发现新版本',
@@ -408,12 +408,12 @@ class _AvailableView extends ConsumerWidget {
                 ),
               ),
             ),
-            MoeMascot(pose: MoeMascotPose.heart, size: 54),
+            KesongMascot(pose: KesongMascotPose.heart, size: 54),
           ],
         ),
-        const SizedBox(height: MoeSpace.sm),
-        MoeCard(
-          padding: const EdgeInsets.all(MoeSpace.md),
+        const SizedBox(height: KesongSpace.sm),
+        KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.md),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 180),
             child: SingleChildScrollView(
@@ -428,16 +428,16 @@ class _AvailableView extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Text(
           meta.toString(),
           style: theme.textTheme.labelSmall?.copyWith(color: colors.muted),
         ),
         if (manifest.history.isNotEmpty) ...<Widget>[
-          const SizedBox(height: MoeSpace.sm),
+          const SizedBox(height: KesongSpace.sm),
           Align(
             alignment: Alignment.centerLeft,
-            child: MoePillChip(
+            child: KesongPillChip(
               label: '查看更新历史',
               icon: Icons.history_rounded,
               selected: false,
@@ -446,26 +446,26 @@ class _AvailableView extends ConsumerWidget {
             ),
           ),
         ],
-        const SizedBox(height: MoeSpace.md),
+        const SizedBox(height: KesongSpace.md),
         if (state.error != null) ...<Widget>[
           _NoticeBox(message: state.error!, isError: true),
-          const SizedBox(height: MoeSpace.sm),
+          const SizedBox(height: KesongSpace.sm),
         ],
         _NoticeBox(
           message: platform == UpdatePlatform.ios
               ? '下载完成后会弹出系统分享，选择 TrollStore 覆盖安装；不用卸载，数据会保留。'
               : '下载完成后会打开系统安装器覆盖安装；不用卸载，数据会保留。',
         ),
-        const SizedBox(height: MoeSpace.lg),
-        MoePrimaryButton(
+        const SizedBox(height: KesongSpace.lg),
+        KesongPrimaryButton(
           key: const Key('update-primary'),
           label: state.error == null ? '下载并安装' : '重新下载',
           icon: Icons.download_rounded,
           onTap: () =>
               ref.read(updateControllerProvider.notifier).startUpdate(),
         ),
-        const SizedBox(height: MoeSpace.xs),
-        MoeGhostButton(label: '暂不更新', expand: true, onTap: onClose),
+        const SizedBox(height: KesongSpace.xs),
+        KesongGhostButton(label: '暂不更新', expand: true, onTap: onClose),
       ],
     );
   }
@@ -479,7 +479,7 @@ class _DownloadingView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = ref.watch(updatePlatformProvider);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final progress = state.progress;
     final percent = progress == null ? null : (progress * 100).floor();
@@ -491,9 +491,9 @@ class _DownloadingView extends ConsumerWidget {
           version == null ? '正在下载安装包' : '正在下载 v$version',
           style: theme.textTheme.titleMedium,
         ),
-        const SizedBox(height: MoeSpace.md),
+        const SizedBox(height: KesongSpace.md),
         ClipRRect(
-          borderRadius: BorderRadius.circular(MoeRadius.pill),
+          borderRadius: BorderRadius.circular(KesongRadius.pill),
           child: LinearProgressIndicator(
             key: const Key('update-progress'),
             value: progress,
@@ -502,7 +502,7 @@ class _DownloadingView extends ConsumerWidget {
             color: colors.accent,
           ),
         ),
-        const SizedBox(height: MoeSpace.sm),
+        const SizedBox(height: KesongSpace.sm),
         Row(
           children: <Widget>[
             Text(
@@ -519,14 +519,14 @@ class _DownloadingView extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: MoeSpace.md),
+        const SizedBox(height: KesongSpace.md),
         _NoticeBox(
           message: platform == UpdatePlatform.ios
               ? '下载完成后会弹出系统分享，选择 TrollStore 覆盖安装；数据会保留。'
               : '下载完成后会打开系统安装器覆盖安装；数据会保留。',
         ),
-        const SizedBox(height: MoeSpace.lg),
-        MoeGhostButton(
+        const SizedBox(height: KesongSpace.lg),
+        KesongGhostButton(
           key: const Key('update-cancel'),
           label: '取消下载',
           expand: true,
@@ -547,7 +547,7 @@ class _DownloadedView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = ref.watch(updatePlatformProvider);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final version = state.manifest?.version;
     final size = state.total ?? state.received;
@@ -588,9 +588,9 @@ class _DownloadedView extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: MoeSpace.md),
-        MoeCard(
-          padding: const EdgeInsets.all(MoeSpace.md),
+        const SizedBox(height: KesongSpace.md),
+        KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.md),
           child: Row(
             children: <Widget>[
               Icon(
@@ -622,19 +622,19 @@ class _DownloadedView extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: MoeSpace.md),
+        const SizedBox(height: KesongSpace.md),
         _NoticeBox(
           message: isIos
               ? '在系统分享里选择 TrollStore，覆盖安装即可；不用卸载，数据会保留。'
               : '打开系统安装器后点「更新」即可覆盖安装；不用卸载，数据会保留。',
         ),
         if (state.installError != null) ...<Widget>[
-          const SizedBox(height: MoeSpace.sm),
+          const SizedBox(height: KesongSpace.sm),
           _NoticeBox(message: state.installError!, isError: true),
         ],
         if (!isIos && state.needsInstallPermission) ...<Widget>[
-          const SizedBox(height: MoeSpace.sm),
-          MoeGhostButton(
+          const SizedBox(height: KesongSpace.sm),
+          KesongGhostButton(
             key: const Key('update-permission'),
             label: '去开启安装权限',
             icon: Icons.settings_outlined,
@@ -646,8 +646,8 @@ class _DownloadedView extends ConsumerWidget {
                       .openInstallPermissionSettings(),
           ),
         ],
-        const SizedBox(height: MoeSpace.lg),
-        MoePrimaryButton(
+        const SizedBox(height: KesongSpace.lg),
+        KesongPrimaryButton(
           key: const Key('update-primary'),
           label: state.installBusy
               ? '正在打开…'
@@ -663,8 +663,8 @@ class _DownloadedView extends ConsumerWidget {
           onTap: () =>
               ref.read(updateControllerProvider.notifier).startUpdate(),
         ),
-        const SizedBox(height: MoeSpace.xs),
-        MoeGhostButton(label: '完成', expand: true, onTap: onClose),
+        const SizedBox(height: KesongSpace.xs),
+        KesongGhostButton(label: '完成', expand: true, onTap: onClose),
       ],
     );
   }
@@ -678,16 +678,16 @@ class _NoticeBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final fg = isError ? colors.danger : colors.inkSoft;
     return Container(
-      padding: const EdgeInsets.all(MoeSpace.sm),
+      padding: const EdgeInsets.all(KesongSpace.sm),
       decoration: BoxDecoration(
         color: isError
             ? colors.danger.withValues(alpha: 0.10)
             : colors.surfaceSoft,
-        borderRadius: BorderRadius.circular(MoeRadius.md),
+        borderRadius: BorderRadius.circular(KesongRadius.md),
         border: Border.all(
           color: isError
               ? colors.danger.withValues(alpha: 0.28)

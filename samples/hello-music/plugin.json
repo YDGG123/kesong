@@ -1,0 +1,24 @@
+{
+  "plugin": 1,
+  "id": "hello-music",
+  "name": "iTunes 试听",
+  "version": "1.0.1",
+  "host": ">=1.1.0 <2.0.0",
+  "main": "index.js",
+  "author": "Kesong",
+  "description": "示例插件：使用公开的 iTunes Search API 搜索歌曲并播放 30 秒试听片段。",
+  "homepage": "https://example.com/hello-music",
+  "permissions": ["net", "storage"],
+  "hosts": ["itunes.apple.com", "*.apple.com", "*.mzstatic.com"],
+  "locales": "locales",
+  "sources": [
+    {
+      "id": "hello-music",
+      "name": "iTunes 试听",
+      "shortName": "iTunes",
+      "color": "#0E7490",
+      "requires": ["search@1", "playback.audio@1", "lyrics@1"],
+      "enableNotice": "示例插件，仅用于验证插件系统，试听片段为 30 秒。"
+    }
+  ]
+}

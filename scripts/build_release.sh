@@ -2,7 +2,7 @@
 # 可颂 Android 正式包：只打 arm64-v8a 与 armeabi-v7a 两个分架构包。
 # x86_64 仅模拟器使用，不再打进正式分发包。
 # 用法：bash scripts/build_release.sh（默认已内置 Gitee 主清单 + GitHub 回退清单）
-# 临时覆盖：MOE_UPDATE_MANIFEST_URL=https://... bash scripts/build_release.sh
+# 临时覆盖：KESONG_UPDATE_MANIFEST_URL=https://... bash scripts/build_release.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,8 +14,8 @@ export FLUTTER_STORAGE_BASE_URL="${FLUTTER_STORAGE_BASE_URL:-https://storage.flu
 cd "$ROOT"
 
 EXTRA=()
-if [ -n "${MOE_UPDATE_MANIFEST_URL:-}" ]; then
-  EXTRA+=("--dart-define=MOE_UPDATE_MANIFEST_URL=${MOE_UPDATE_MANIFEST_URL}")
+if [ -n "${KESONG_UPDATE_MANIFEST_URL:-}" ]; then
+  EXTRA+=("--dart-define=KESONG_UPDATE_MANIFEST_URL=${KESONG_UPDATE_MANIFEST_URL}")
 fi
 
 flutter build apk --release --split-per-abi \

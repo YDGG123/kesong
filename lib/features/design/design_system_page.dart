@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
-import '../../core/widgets/moe_background.dart';
-import '../../core/widgets/moe_buttons.dart';
-import '../../core/widgets/moe_card.dart';
-import '../../core/widgets/moe_logo_mark.dart';
-import '../../core/widgets/moe_page_header.dart';
-import '../../core/widgets/moe_pill_chip.dart';
-import '../../core/widgets/moe_skeleton.dart';
-import '../../core/widgets/moe_state_view.dart';
+import '../../core/widgets/kesong_background.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_logo_mark.dart';
+import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_pill_chip.dart';
+import '../../core/widgets/kesong_skeleton.dart';
+import '../../core/widgets/kesong_state_view.dart';
 
 /// 设计系统总览：给开发和验收对照用，也是 M0 的可视化验收页。
 class DesignSystemPage extends StatefulWidget {
@@ -24,37 +24,37 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
 
     return Scaffold(
       backgroundColor: colors.bg,
-      body: MoeBackground(
+      body: KesongBackground(
         child: SafeArea(
           child: Column(
             children: <Widget>[
               const Padding(
                 padding: EdgeInsets.fromLTRB(
-                  MoeGutter.page,
+                  KesongGutter.page,
                   12,
-                  MoeGutter.page,
+                  KesongGutter.page,
                   0,
                 ),
-                child: MoePageHeader(title: '设计系统', subtitle: '可颂的视觉与交互底座'),
+                child: KesongPageHeader(title: '设计系统', subtitle: '可颂的视觉与交互底座'),
               ),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
-                    MoeGutter.page,
-                    MoeSpace.lg,
-                    MoeGutter.page,
-                    MoeSpace.huge,
+                    KesongGutter.page,
+                    KesongSpace.lg,
+                    KesongGutter.page,
+                    KesongSpace.huge,
                   ),
                   children: <Widget>[
                     const Align(
                       alignment: Alignment.centerLeft,
-                      child: MoeLogoMark(size: 64),
+                      child: KesongLogoMark(size: 64),
                     ),
-                    const SizedBox(height: MoeSpace.sm),
+                    const SizedBox(height: KesongSpace.sm),
                     Text(
                       colors.isJelly
                           ? '青提汽水 · 柔光玻璃 · 轻动效'
@@ -63,13 +63,13 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                         color: colors.inkSoft,
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.xl),
+                    const SizedBox(height: KesongSpace.xl),
                     const _Label('色彩令牌'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
+                    KesongCard(
+                      padding: const EdgeInsets.all(KesongSpace.md),
                       child: Wrap(
-                        spacing: MoeSpace.sm,
-                        runSpacing: MoeSpace.sm,
+                        spacing: KesongSpace.sm,
+                        runSpacing: KesongSpace.sm,
                         children: <Widget>[
                           _Swatch(name: '背景 bg', color: colors.bg),
                           _Swatch(name: '卡片 surface', color: colors.surface),
@@ -80,10 +80,10 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: KesongSpace.lg),
                     const _Label('文字层级'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
+                    KesongCard(
+                      padding: const EdgeInsets.all(KesongSpace.md),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
@@ -91,17 +91,17 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                             '可颂，耳朵的小面包房',
                             style: theme.textTheme.headlineMedium,
                           ),
-                          const SizedBox(height: MoeSpace.xs),
+                          const SizedBox(height: KesongSpace.xs),
                           Text(
                             '分区标题 Title Large',
                             style: theme.textTheme.titleLarge,
                           ),
-                          const SizedBox(height: MoeSpace.xs),
+                          const SizedBox(height: KesongSpace.xs),
                           Text(
                             '正文 Body Large：把好听的歌留在身边。',
                             style: theme.textTheme.bodyLarge,
                           ),
-                          const SizedBox(height: MoeSpace.xs),
+                          const SizedBox(height: KesongSpace.xs),
                           Text(
                             '说明 Body Small：浅色是奶油珊瑚，深色是暖褐。',
                             style: theme.textTheme.bodySmall,
@@ -109,29 +109,29 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: KesongSpace.lg),
                     const _Label('按钮与选择'),
                     Wrap(
-                      spacing: MoeSpace.sm,
-                      runSpacing: MoeSpace.sm,
+                      spacing: KesongSpace.sm,
+                      runSpacing: KesongSpace.sm,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        MoePrimaryButton(
+                        KesongPrimaryButton(
                           label: '主按钮',
                           icon: Icons.play_arrow_rounded,
                           expand: false,
                           onTap: () {},
                         ),
-                        MoeGhostButton(label: '次按钮', onTap: () {}),
+                        KesongGhostButton(label: '次按钮', onTap: () {}),
                       ],
                     ),
-                    const SizedBox(height: MoeSpace.md),
+                    const SizedBox(height: KesongSpace.md),
                     Wrap(
-                      spacing: MoeSpace.xs,
-                      runSpacing: MoeSpace.xs,
+                      spacing: KesongSpace.xs,
+                      runSpacing: KesongSpace.xs,
                       children: <Widget>[
                         for (var i = 0; i < 3; i++)
-                          MoePillChip(
+                          KesongPillChip(
                             label: const <String>['全部', '酷狗', 'QQ'][i],
                             selected: _chipIndex == i,
                             icon: i == 0 ? Icons.layers_rounded : null,
@@ -140,19 +140,19 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: KesongSpace.lg),
                     const _Label('圆角阶梯'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
+                    KesongCard(
+                      padding: const EdgeInsets.all(KesongSpace.md),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
                           for (final (label, radius)
                               in const <(String, double)>[
-                                ('12', MoeRadius.sm),
-                                ('16', MoeRadius.md),
-                                ('22', MoeRadius.lg),
-                                ('28', MoeRadius.xl),
+                                ('12', KesongRadius.sm),
+                                ('16', KesongRadius.md),
+                                ('22', KesongRadius.lg),
+                                ('28', KesongRadius.xl),
                               ])
                             Column(
                               children: <Widget>[
@@ -172,38 +172,38 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: KesongSpace.lg),
                     const _Label('加载态 · 骨架屏'),
-                    MoeCard(
-                      padding: const EdgeInsets.all(MoeSpace.md),
+                    KesongCard(
+                      padding: const EdgeInsets.all(KesongSpace.md),
                       child: Row(
                         children: <Widget>[
-                          const MoeSkeleton(
+                          const KesongSkeleton(
                             width: 52,
                             height: 52,
                             shape: BoxShape.circle,
                           ),
-                          const SizedBox(width: MoeSpace.sm),
+                          const SizedBox(width: KesongSpace.sm),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: const <Widget>[
-                                MoeSkeleton(width: 140, height: 14),
+                                KesongSkeleton(width: 140, height: 14),
                                 SizedBox(height: 8),
-                                MoeSkeleton(height: 12),
+                                KesongSkeleton(height: 12),
                                 SizedBox(height: 6),
-                                MoeSkeleton(width: 120, height: 12),
+                                KesongSkeleton(width: 120, height: 12),
                               ],
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: MoeSpace.lg),
+                    const SizedBox(height: KesongSpace.lg),
                     const _Label('空状态'),
-                    MoeCard(
+                    KesongCard(
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: MoeStateView(
+                      child: KesongStateView(
                         compact: true,
                         icon: Icons.auto_awesome_rounded,
                         title: '这里还没有内容',
@@ -228,9 +228,12 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: MoeSpace.xs, bottom: MoeSpace.xs),
+      padding: const EdgeInsets.only(
+        left: KesongSpace.xs,
+        bottom: KesongSpace.xs,
+      ),
       child: Text(
         text,
         style: Theme.of(context).textTheme.labelMedium
@@ -248,7 +251,7 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return SizedBox(
       width: 152,
       child: Row(
@@ -258,7 +261,7 @@ class _Swatch extends StatelessWidget {
             height: 30,
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(MoeRadius.sm),
+              borderRadius: BorderRadius.circular(KesongRadius.sm),
               border: Border.all(color: colors.line),
             ),
           ),

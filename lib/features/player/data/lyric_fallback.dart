@@ -1,5 +1,5 @@
 import '../models/track.dart';
-import 'moe_http.dart';
+import 'kesong_http.dart';
 import 'source_models.dart';
 
 /// 最后的歌词兜底：主源、换源、跨源搜索都拿不到歌词时，再按歌名/歌手问一次公共歌词库。
@@ -9,16 +9,16 @@ abstract interface class LyricFallbackProvider {
 
 /// LrcAPI 公共接口（https://docs.lrc.cx），按歌名 + 歌手返回纯文本 LRC。
 class LrcApiLyricFallback implements LyricFallbackProvider {
-  LrcApiLyricFallback({MoeHttpClient? http, Uri? endpoint})
-    : _http = http ?? MoeHttpClient(),
+  LrcApiLyricFallback({KesongHttpClient? http, Uri? endpoint})
+    : _http = http ?? KesongHttpClient(),
       _endpoint = endpoint ?? Uri.parse('https://api.lrc.cx/lyrics');
 
-  static const String _userAgent = 'MoeMusic/2.0 (Flutter; lyric fallback)';
+  static const String _userAgent = 'KesongMusic/2.0 (Flutter; lyric fallback)';
   static final RegExp _timestamp = RegExp(
     r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]',
   );
 
-  final MoeHttpClient _http;
+  final KesongHttpClient _http;
   final Uri _endpoint;
 
   @override
@@ -40,6 +40,6 @@ class LrcApiLyricFallback implements LyricFallbackProvider {
     );
     final raw = body.replaceFirst('\uFEFF', '').trim();
     if (raw.isEmpty || !_timestamp.hasMatch(raw)) return null;
-    return LyricFetch(raw: raw, isKrc: false);
+    return LyricFetch(raw: raw, isKrc: false, format: 'lrc');
   }
 }

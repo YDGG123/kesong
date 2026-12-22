@@ -2,29 +2,33 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/app.dart';
-import 'package:kesong/features/account/account_controller.dart';
-import 'package:kesong/features/account/data/account_repository.dart';
+import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
-import 'package:kesong/features/account/data/account_http.dart';
-import 'package:kesong/features/account/data/kugou_account_api.dart';
-import 'package:kesong/features/account/data/secure_session_store.dart';
 import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
-import 'package:kesong/features/player/data/device_identity.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
+import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
+import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
+import 'package:kesong/features/plugins/auth/plugin_account_store.dart';
+import 'package:kesong/features/plugins/auth/plugin_auth_models.dart';
+import 'package:kesong/features/plugins/manager/plugin_source_index.dart';
+import 'package:kesong/features/plugins/manager/plugin_sources.dart';
+import 'package:kesong/features/plugins/manager/plugin_update_notice.dart';
 
 import 'support/fakes.dart';
+import 'support/plugin_account_fakes.dart';
 
 String _safeName(String key) => key.replaceAll(RegExp(r'[:/\\?%*|"<>]'), '_');
 
@@ -73,38 +77,50 @@ CacheEntry _cacheEntry(
   );
 }
 
-class _UiHttp extends AccountHttp {
-  @override
-  Future<AccountHttpResponse> send(
-    String url, {
-    String method = 'GET',
-    Map<String, String> headers = const <String, String>{},
-    List<int>? body,
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
-    const text = '{"status":1,"data":{}}';
-    return AccountHttpResponse(
-      status: 200,
-      text: text,
-      bytes: text.codeUnits,
-      headers: const <String, String>{},
-    );
-  }
-}
-
-class _UiAccountApi extends KugouAccountApi {
-  _UiAccountApi()
-    : super(
-        http: _UiHttp(),
-        store: MemoryKeyValueStore(),
-        now: () => DateTime(2026, 12, 17),
-      ) {
-    likedTracks.addAll(<Track>[
+class _UiHarness {
+  _UiHarness({
+    int? cacheLimit,
+    bool loggedIn = false,
+    bool? pluginRunning,
+    FakeCloudGateway? gateway,
+    PluginAccountsNotifier Function()? accountsNotifier,
+    Override? activeAccountOverride,
+    this.extraOverrides = const <Override>[],
+  }) : loggedIn = loggedIn,
+       pluginRunning = pluginRunning ?? loggedIn,
+       api = gateway ?? FakeCloudGateway() {
+    api.playlists
+      ..clear()
+      ..addAll(<CloudPlaylist>[
+        const CloudPlaylist(
+          listid: '1',
+          gid: 'g1',
+          name: '我喜欢的音乐',
+          count: 2,
+          isOwn: true,
+          isLike: true,
+        ),
+        const CloudPlaylist(
+          listid: '2',
+          gid: 'g2',
+          name: '通勤',
+          count: 2,
+          isOwn: true,
+        ),
+        const CloudPlaylist(
+          listid: '3',
+          gid: 'g3',
+          name: '雨天',
+          count: 1,
+          isOwn: false,
+        ),
+      ]);
+    api.likedTracks.addAll(<Track>[
       _withFile(kTrackA, 'file-A'),
       _withFile(kTrackB, 'file-B'),
     ]);
-    tracksByList['2'] = <Track>[
-      const Track(
+    api.tracksByList['2'] = <Track>[
+      Track(
         id: 'kugou:commute1',
         source: MusicSource.kugou,
         title: '夜曲',
@@ -112,7 +128,7 @@ class _UiAccountApi extends KugouAccountApi {
         ref: 'commute1',
         duration: 226,
       ),
-      const Track(
+      Track(
         id: 'kugou:commute2',
         source: MusicSource.kugou,
         title: '七里香',
@@ -121,174 +137,7 @@ class _UiAccountApi extends KugouAccountApi {
         duration: 299,
       ),
     ];
-    tracksByList['3'] = <Track>[kTrackA];
-  }
-
-  final List<CloudPlaylist> playlists = <CloudPlaylist>[
-    const CloudPlaylist(
-      listid: '1',
-      gid: 'g1',
-      name: '我喜欢的音乐',
-      count: 2,
-      isOwn: true,
-      isLike: true,
-    ),
-    const CloudPlaylist(
-      listid: '2',
-      gid: 'g2',
-      name: '通勤',
-      count: 2,
-      isOwn: true,
-    ),
-    const CloudPlaylist(
-      listid: '3',
-      gid: 'g3',
-      name: '雨天',
-      count: 1,
-      isOwn: false,
-    ),
-  ];
-  final List<Track> likedTracks = <Track>[];
-  final Map<String, List<Track>> tracksByList = <String, List<Track>>{};
-  final List<String> createdNames = <String>[];
-  final List<String> addListIds = <String>[];
-  final List<String> removedFileIds = <String>[];
-
-  Track _fromSong(CloudUploadSong song) {
-    final parts = song.name.split(' - ');
-    return Track(
-      id: 'kugou:${song.hash}',
-      source: MusicSource.kugou,
-      title: parts.first,
-      artist: parts.length > 1 ? parts.sublist(1).join(' - ') : '',
-      ref: song.hash,
-      duration: 180,
-      cloudAudioId: song.mixsongid,
-    );
-  }
-
-  @override
-  Future<VipInfo> fetchVipInfo(String token, String userid) async {
-    return const VipInfo(vipType: 2, expireAt: 4102444800000, label: '豪华 VIP');
-  }
-
-  @override
-  Future<UserProfile> fetchUserInfo(String token, String userid) async {
-    return const UserProfile(nickname: '小萌', avatar: '');
-  }
-
-  @override
-  Future<List<CloudPlaylist>> fetchCloudPlaylists(
-    String token,
-    String userid,
-  ) async {
-    return List<CloudPlaylist>.of(playlists);
-  }
-
-  @override
-  Future<List<Track>> fetchCloudTracks(
-    String token,
-    String userid,
-    CloudPlaylist list, {
-    int page = 1,
-    int pageSize = 300,
-  }) async {
-    if (list.isLike) return List<Track>.of(likedTracks);
-    return List<Track>.of(tracksByList[list.listid] ?? const <Track>[]);
-  }
-
-  @override
-  Future<List<Track>> fetchDailyRecommend(String token, String userid) async {
-    return <Track>[kTrackA];
-  }
-
-  @override
-  Future<void> addSongsToCloudList(
-    String token,
-    String userid,
-    String listid,
-    List<CloudUploadSong> songs,
-  ) async {
-    addListIds.add(listid);
-    final list = playlists.firstWhere((item) => item.listid == listid);
-    for (final song in songs) {
-      var track = _fromSong(song);
-      if (list.isLike) {
-        track = _withFile(track, 'file-new-${likedTracks.length + 1}');
-        likedTracks.add(track);
-      } else {
-        tracksByList.putIfAbsent(listid, () => <Track>[]).add(track);
-      }
-    }
-  }
-
-  @override
-  Future<void> removeSongsFromCloudList(
-    String token,
-    String userid,
-    String listid,
-    List<String> fileids,
-  ) async {
-    removedFileIds.addAll(fileids);
-    final list = playlists.firstWhere((item) => item.listid == listid);
-    if (list.isLike) {
-      likedTracks.removeWhere((track) => fileids.contains(track.cloudFileid));
-    } else {
-      tracksByList[listid]?.removeWhere(
-        (track) => fileids.contains(track.cloudFileid),
-      );
-    }
-  }
-
-  @override
-  Future<CloudPlaylist> createCloudPlaylist(
-    String token,
-    String userid,
-    String name,
-  ) async {
-    createdNames.add(name);
-    final created = CloudPlaylist(
-      listid: 'created_${createdNames.length}',
-      gid: 'gc_${createdNames.length}',
-      name: name,
-      count: 0,
-      isOwn: true,
-    );
-    playlists.add(created);
-    return created;
-  }
-
-  @override
-  Future<RefreshedSession> refreshToken(String token, String userid) async {
-    return RefreshedSession(token: token, userid: userid);
-  }
-
-  @override
-  Future<DeviceIdentity> registerDevice(String token, String userid) async {
-    return const DeviceIdentity(mid: 'mid', dfid: 'dfid-1', registered: true);
-  }
-}
-
-class _UiBridge implements AccountNativeBridge {
-  @override
-  Future<Map<String, String>?> riskVerify(String txAppId) async => null;
-  @override
-  Future<LoginResult?> loginWeb() async => null;
-}
-
-class _UiHarness {
-  _UiHarness({int? cacheLimit, this.loggedIn = false}) {
-    if (loggedIn) {
-      secure.session = const AccountSession(
-        token: 'tok',
-        userid: 'u1',
-        nickname: '小萌',
-      );
-      store.setString(
-        AccountRepository.loginIdentityKey,
-        AccountRepository.loginIdentityConcept,
-      );
-    }
+    api.tracksByList['3'] = <Track>[kTrackA];
     catalog = buildTestCatalog(
       kugou: kugou,
       qq: FakeSourceClient(MusicSource.qq),
@@ -302,22 +151,28 @@ class _UiHarness {
         if (cacheLimit != null)
           cacheLimitBytesProvider.overrideWithValue(cacheLimit),
         playerEngineProvider.overrideWithValue(engine),
-        kugouClientProvider.overrideWithValue(kugou),
         musicCatalogProvider.overrideWithValue(catalog),
-        secureSessionStoreProvider.overrideWithValue(secure),
-        accountNativeBridgeProvider.overrideWithValue(_UiBridge()),
-        kugouAccountApiProvider.overrideWithValue(api),
+        sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
+        ...pluginAccountOverrides(
+          loggedIn: loggedIn,
+          gateway: api,
+          pluginRunning: pluginRunning,
+          accountsNotifier: accountsNotifier,
+          activeAccountOverride: activeAccountOverride,
+        ),
+        ...extraOverrides,
       ],
     );
   }
 
   final bool loggedIn;
+  final bool pluginRunning;
+  final List<Override> extraOverrides;
   final MemoryKeyValueStore store = MemoryKeyValueStore();
-  final MemorySecureSessionStore secure = MemorySecureSessionStore();
   final FakeCacheNative native = FakeCacheNative();
   final FakePlayerEngine engine = FakePlayerEngine();
   final FakeKugouClient kugou = FakeKugouClient();
-  final _UiAccountApi api = _UiAccountApi();
+  final FakeCloudGateway api;
   late final MusicCatalogLike catalog;
   late final ProviderContainer container;
 
@@ -342,8 +197,14 @@ class _UiHarness {
     }
   }
 
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+  Future<void> pump(
+    WidgetTester tester, {
+    Size logicalSize = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = Size(
+      logicalSize.width * 3,
+      logicalSize.height * 3,
+    );
     tester.view.devicePixelRatio = 3.0;
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -352,7 +213,7 @@ class _UiHarness {
       tester.view.resetDevicePixelRatio();
     });
     await tester.pumpWidget(
-      UncontrolledProviderScope(container: container, child: const MoeApp()),
+      UncontrolledProviderScope(container: container, child: const KesongApp()),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -381,7 +242,60 @@ class _UiHarness {
   }
 }
 
+class _TwoAccountNotifier extends PluginAccountsNotifier {
+  @override
+  PluginAccountsState build() {
+    return const PluginAccountsState(
+      bootstrapped: true,
+      accounts: <String, PluginAccountRecord>{
+        'kugou': PluginAccountRecord(
+          sourceId: 'kugou',
+          userId: 'u1',
+          nickname: '小萌',
+          avatarUrl: '',
+          isMember: true,
+          membershipLabel: '豪华 VIP',
+          vipType: '2',
+          expireAtMs: 4102444800000,
+          updatedAt: 1,
+        ),
+        'qq': PluginAccountRecord(
+          sourceId: 'qq',
+          userId: 'q2',
+          nickname: 'QQ小号',
+          avatarUrl: '',
+          isMember: true,
+          membershipLabel: 'QQ 音乐 VIP',
+          vipType: '1',
+          expireAtMs: 4102444800000,
+          updatedAt: 1,
+        ),
+      },
+    );
+  }
+
+  @override
+  Future<void> bootstrap() async {}
+}
+
 typedef MusicCatalogLike = MusicCatalog;
+
+class _LoginSheetAccountsNotifier extends FakePluginAccountsNotifier {
+  _LoginSheetAccountsNotifier() : super(loggedIn: false);
+
+  @override
+  Future<List<PluginLoginMethod>> loginMethods(
+    String pluginId,
+    String sourceId,
+  ) async {
+    return const <PluginLoginMethod>[
+      PluginLoginMethod(id: 'sms', label: '短信登录', kind: 'sms'),
+    ];
+  }
+
+  @override
+  Future<void> cancelLogin(String pluginId, String sourceId) async {}
+}
 
 void main() {
   testWidgets('我的页未登录：账号歌单与喜欢占主位，移除本地收藏和本地歌单入口', (tester) async {
@@ -396,12 +310,12 @@ void main() {
     expect(find.text('本地收藏'), findsNothing);
     expect(find.text('本地歌单'), findsNothing);
     expect(find.text('我喜欢'), findsOneWidget);
-    expect(find.text('登录后同步酷狗账号里的收藏与歌单'), findsOneWidget);
+    expect(find.text('启用账号插件后同步收藏与歌单'), findsOneWidget);
 
     expect(find.text('账号歌单'), findsOneWidget);
-    expect(find.text('登录后自动同步酷狗歌单'), findsOneWidget);
-    await h.scrollTo(tester, find.text('登录后同步账号歌单'));
-    expect(find.text('登录后同步账号歌单'), findsOneWidget);
+    expect(find.text('启用账号插件后同步歌单'), findsOneWidget);
+    await h.scrollTo(tester, find.text('启用账号插件'));
+    expect(find.text('启用账号插件'), findsOneWidget);
 
     await h.scrollTo(tester, find.text('最近播放'));
     expect(find.text('离线缓存'), findsOneWidget);
@@ -423,8 +337,307 @@ void main() {
     await tester.tap(find.text('我喜欢'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('登录酷狗'), findsOneWidget);
-    expect(find.text('扫码登录'), findsOneWidget);
+    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('我的页与 App 更新提示相同位置显示插件更新条与红点', (tester) async {
+    final h = _UiHarness(
+      extraOverrides: [
+        pluginUpdateNoticeProvider.overrideWithValue(
+          <PluginSourceUpdateCandidate>[
+            PluginSourceUpdateCandidate(
+              config: const PluginSourceConfig(
+                url: 'https://example.com/official/index-dev.json',
+                name: '可颂官方插件（开发版）',
+                addedAt: 1,
+              ),
+              entry: PluginSourceEntry(
+                id: 'kesong-kugou',
+                version: '1.0.7',
+                url: 'https://example.com/kesong-kugou-1.0.7.mplugin',
+                sha256: 'a' * 64,
+              ),
+              pluginName: '酷狗音乐',
+              installedVersion: '1.0.6',
+            ),
+          ],
+        ),
+      ],
+    );
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    expect(
+      find.byKey(const Key('library-plugin-update-banner')),
+      findsOneWidget,
+    );
+    expect(find.text('插件 酷狗音乐 1.0.7 可更新'), findsOneWidget);
+    expect(find.byKey(const Key('settings-update-dot')), findsOneWidget);
+    expect(find.byKey(const Key('library-update-banner')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('账号插件停用：我的页不展示账号数据和缓存，提示去启用插件', (tester) async {
+    final h = _UiHarness(loggedIn: true, pluginRunning: false);
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    expect(find.text('小萌'), findsNothing);
+    expect(find.textContaining('豪华 VIP'), findsNothing);
+    expect(find.text('我喜欢的音乐'), findsNothing);
+    expect(find.text('通勤'), findsNothing);
+    expect(find.textContaining('账号收藏'), findsNothing);
+    expect(find.text('账号插件未启用'), findsOneWidget);
+    expect(find.text('启用账号插件'), findsOneWidget);
+    expect(find.text('去启用'), findsWidgets);
+    expect(find.text('启用账号插件后同步收藏与歌单'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('同时启用酷狗与 QQ：账号卡可切换来源，QQ 不显示每日概念版 VIP', (tester) async {
+    final gateway = FakeCloudGateway()..supportedSources.add('qq');
+    gateway.playlistsBySource['qq'] = const <CloudPlaylist>[
+      CloudPlaylist(
+        listid: 'q-like',
+        gid: 'gq_like',
+        name: '我喜欢',
+        count: 0,
+        isOwn: true,
+        isLike: true,
+      ),
+      CloudPlaylist(
+        listid: 'q1',
+        gid: 'gq1',
+        name: 'QQ跑步',
+        count: 1,
+        isOwn: true,
+      ),
+    ];
+    const sources = <AccountSourceOption>[
+      AccountSourceOption(
+        sourceId: 'kugou',
+        pluginId: 'official-kugou',
+        name: '酷狗音乐',
+        shortName: '酷狗',
+        loggedIn: true,
+        running: true,
+        supportsDailyVip: true,
+      ),
+      AccountSourceOption(
+        sourceId: 'qq',
+        pluginId: 'official-qq',
+        name: 'QQ 音乐',
+        shortName: 'QQ',
+        loggedIn: true,
+        running: true,
+        supportsDailyVip: false,
+      ),
+    ];
+    final h = _UiHarness(
+      loggedIn: true,
+      gateway: gateway,
+      accountsNotifier: _TwoAccountNotifier.new,
+      activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+        final selected =
+            ref.watch(activeAccountSourceSelectionProvider) ?? 'kugou';
+        if (selected == 'qq') {
+          return const ActiveAccount(
+            state: AccountState(
+              session: AccountSession(
+                token: 'plugin:qq',
+                userid: 'q2',
+                nickname: 'QQ小号',
+              ),
+              ready: true,
+              vip: VipInfo(
+                vipType: 1,
+                expireAt: 4102444800000,
+                label: 'QQ 音乐 VIP',
+                concept: false,
+              ),
+              accountLabel: 'QQ 音乐',
+            ),
+            pluginId: 'official-qq',
+            sourceId: 'qq',
+            sourceName: 'QQ 音乐',
+            shortName: 'QQ',
+            sources: sources,
+            installedAccountNames: <String>['酷狗', 'QQ 音乐'],
+            supportsDailyVip: false,
+          );
+        }
+        return const ActiveAccount(
+          state: AccountState(
+            session: AccountSession(
+              token: 'plugin:kugou',
+              userid: 'u1',
+              nickname: '小萌',
+            ),
+            ready: true,
+            vip: VipInfo(
+              vipType: 2,
+              expireAt: 4102444800000,
+              label: '豪华 VIP',
+              concept: true,
+            ),
+          ),
+          pluginId: 'official-kugou',
+          sources: sources,
+          installedAccountNames: <String>['酷狗', 'QQ 音乐'],
+        );
+      }),
+    );
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    expect(find.text('切换账号'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('account-source-kugou')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('account-source-qq')),
+      findsOneWidget,
+    );
+    expect(find.text('小萌'), findsOneWidget);
+    expect(find.text('领取今日概念版 VIP'), findsOneWidget);
+    expect(find.text('酷狗账号同步'), findsOneWidget);
+
+    // 点另一个来源先弹确认窗，取消不切换。
+    await tester.tap(find.byKey(const ValueKey<String>('account-source-qq')));
+    await tester.pumpAndSettle();
+    expect(find.text('切换到QQ 音乐账号？'), findsOneWidget);
+    expect(find.textContaining('酷狗账号的登录状态会保留'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-switch-cancel')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('小萌'), findsOneWidget);
+    expect(find.text('QQ小号'), findsNothing);
+
+    // 确认后切换。
+    await tester.tap(find.byKey(const ValueKey<String>('account-source-qq')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-switch-confirm')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('QQ小号'), findsOneWidget);
+    expect(find.textContaining('QQ 音乐 VIP · 有效期至'), findsOneWidget);
+    expect(find.text('QQ 音乐账号同步'), findsOneWidget);
+    // QQ 音乐插件没有每日概念版 VIP 领取能力，按钮应隐藏。
+    expect(find.text('领取今日概念版 VIP'), findsNothing);
+    await h.scrollTo(tester, find.text('QQ跑步'));
+    expect(find.text('QQ跑步'), findsOneWidget);
+    expect(find.text('通勤'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('账号切换器：三个来源在窄屏下可横向滑动且不溢出', (tester) async {
+    const sources = <AccountSourceOption>[
+      AccountSourceOption(
+        sourceId: 'kugou',
+        pluginId: 'official-kugou',
+        name: '酷狗音乐',
+        shortName: '酷狗',
+        loggedIn: true,
+        running: true,
+        supportsDailyVip: true,
+      ),
+      AccountSourceOption(
+        sourceId: 'qq',
+        pluginId: 'official-qq',
+        name: 'QQ 音乐',
+        shortName: 'QQ',
+        loggedIn: true,
+        running: true,
+      ),
+      AccountSourceOption(
+        sourceId: 'netease',
+        pluginId: 'official-netease',
+        name: '网易云音乐',
+        shortName: '网易云',
+        loggedIn: false,
+        running: true,
+      ),
+    ];
+    final h = _UiHarness(
+      loggedIn: true,
+      accountsNotifier: _TwoAccountNotifier.new,
+      activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+        return const ActiveAccount(
+          state: AccountState(
+            session: AccountSession(
+              token: 'plugin:kugou',
+              userid: 'u1',
+              nickname: '小萌',
+            ),
+            ready: true,
+            vip: VipInfo(
+              vipType: 2,
+              expireAt: 4102444800000,
+              label: '豪华 VIP',
+              concept: true,
+            ),
+          ),
+          pluginId: 'official-kugou',
+          sources: sources,
+          installedAccountNames: <String>['酷狗', 'QQ 音乐', '网易云音乐'],
+        );
+      }),
+    );
+    await h.pump(tester, logicalSize: const Size(320, 720));
+    await h.goLibrary(tester);
+
+    expect(find.text('切换账号'), findsOneWidget);
+    final kugou = find.byKey(const ValueKey<String>('account-source-kugou'));
+    final qq = find.byKey(const ValueKey<String>('account-source-qq'));
+    final netease = find.byKey(
+      const ValueKey<String>('account-source-netease'),
+    );
+    expect(kugou, findsOneWidget);
+    expect(qq, findsOneWidget);
+    expect(netease, findsOneWidget);
+    // 每个来源显示对应平台图标。
+    for (final pair in <String, String>{
+      'account-source-kugou': 'assets/branding/accounts/kugou.png',
+      'account-source-qq': 'assets/branding/accounts/qq.png',
+      'account-source-netease': 'assets/branding/accounts/netease.png',
+    }.entries) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey<String>(pair.key)),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName == pair.value,
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(tester.takeException(), isNull);
+
+    // 窄屏放不下三等分：第三个来源可以通过横向滚动看到。
+    await tester.ensureVisible(netease);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(netease).right, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+
+    // 未登录来源同样要确认，且文案提示需要重新登录。
+    await tester.tap(netease);
+    await tester.pumpAndSettle();
+    expect(find.text('切换到网易云音乐账号？'), findsOneWidget);
+    expect(find.textContaining('网易云音乐账号还没登录'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-switch-cancel')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('小萌'), findsOneWidget);
   });
 
   testWidgets('我的页已登录：账号喜欢 hero、账号歌单网格与新建账号歌单', (tester) async {
@@ -487,6 +700,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.engine.loads.last.url, 'https://example.test/hashA.mp3');
     expect(find.text('正在播放「我喜欢的音乐」'), findsOneWidget);
+  });
+
+  testWidgets('我的页登录弹层打开时隐藏迷你播放条，关闭后恢复', (tester) async {
+    final h = _UiHarness(
+      loggedIn: false,
+      pluginRunning: true,
+      accountsNotifier: _LoginSheetAccountsNotifier.new,
+    );
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    expect(find.byType(MiniPlayer), findsOneWidget);
+
+    await tester.tap(find.text('去登录').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const ValueKey<String>('plugin-login-sheet')),
+      findsOneWidget,
+    );
+    // 登录弹层挂在 Tab 分支导航器上，弹层打开时迷你播放条必须暂时隐藏。
+    expect(find.byType(MiniPlayer), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('plugin-login-cancel')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('plugin-login-sheet')),
+      findsNothing,
+    );
+    expect(find.byType(MiniPlayer), findsOneWidget);
   });
 
   testWidgets('最近播放页：加入账号歌单、继续播放、清空确认与空态', (tester) async {
@@ -609,7 +851,7 @@ void main() {
     await h.pump(tester);
 
     final controller = h.container.read(cacheControllerProvider.notifier);
-    final failTrack = const Track(
+    final failTrack = Track(
       id: 'kugou:FAIL',
       source: MusicSource.kugou,
       title: '失败歌',
@@ -625,7 +867,7 @@ void main() {
 
     final gate = Completer<void>();
     h.native.gate = gate;
-    final activeTrack = const Track(
+    final activeTrack = Track(
       id: 'kugou:D1',
       source: MusicSource.kugou,
       title: '正在下的歌',

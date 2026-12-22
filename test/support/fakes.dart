@@ -1,16 +1,17 @@
 import 'dart:async';
-import 'dart:math';
 
+import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/features/library/data/cache_native.dart';
 import 'package:kesong/features/player/data/community_resolvers.dart';
-import 'package:kesong/features/player/data/kugou_client.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
+import 'package:kesong/features/player/models/source_descriptor.dart';
 import 'package:kesong/features/player/models/track.dart';
 
-const Track kTrackA = Track(
+final Track kTrackA = Track(
   id: 'kugou:hashA',
   source: MusicSource.kugou,
   title: '稻香',
@@ -22,7 +23,7 @@ const Track kTrackA = Track(
   cloudAudioId: 1001,
 );
 
-const Track kTrackB = Track(
+final Track kTrackB = Track(
   id: 'kugou:hashB',
   source: MusicSource.kugou,
   title: '晴天',
@@ -34,7 +35,7 @@ const Track kTrackB = Track(
   cloudAudioId: 1002,
 );
 
-const Track kTrackC = Track(
+final Track kTrackC = Track(
   id: 'kugou:hashC',
   source: MusicSource.kugou,
   title: '青花瓷',
@@ -46,7 +47,7 @@ const Track kTrackC = Track(
   cloudAudioId: 1003,
 );
 
-const Track kQqTrackA = Track(
+final Track kQqTrackA = Track(
   id: 'qq:midA',
   source: MusicSource.qq,
   title: '稻香',
@@ -57,7 +58,7 @@ const Track kQqTrackA = Track(
   quality: 'flac',
 );
 
-const Track kQqTrackLive = Track(
+final Track kQqTrackLive = Track(
   id: 'qq:midLive',
   source: MusicSource.qq,
   title: '稻香 (Live)',
@@ -68,7 +69,7 @@ const Track kQqTrackLive = Track(
   quality: '320k',
 );
 
-const Track kKuwoTrackA = Track(
+final Track kKuwoTrackA = Track(
   id: 'kuwo:ridA',
   source: MusicSource.kuwo,
   title: '稻香',
@@ -194,18 +195,9 @@ typedef PagedSearchHandler = Future<SearchResult> Function(
 typedef ResolveHandler = Future<PlayUrl> Function(Track track);
 typedef LyricHandler = Future<LyricFetch?> Function(Track track);
 
-class FakeKugouClient extends KugouClient {
-  FakeKugouClient({super.store, this.onSearch, this.onResolve, this.onLyric})
-    : super(random: Random(7));
-
-  SearchHandler? onSearch;
-  PagedSearchHandler? onSearchPaged;
-  ResolveHandler? onResolve;
-  LyricHandler? onLyric;
-  List<String> trace = <String>[];
-
-  @override
-  List<String> get resolveTrace => trace;
+class FakeKugouClient extends FakeSourceClient {
+  FakeKugouClient({super.onSearch, super.onResolve, super.onLyric})
+    : super(MusicSource.kugou);
 
   @override
   Future<SearchResult> search(
@@ -217,7 +209,7 @@ class FakeKugouClient extends KugouClient {
     if (paged != null) return paged(keyword, page, pageSize);
     final handler = onSearch;
     if (handler != null) return handler(keyword);
-    return const SearchResult(tracks: <Track>[kTrackA, kTrackB], total: 2);
+    return SearchResult(tracks: <Track>[kTrackA, kTrackB], total: 2);
   }
 
   @override
@@ -228,15 +220,9 @@ class FakeKugouClient extends KugouClient {
       url: 'https://example.test/${track.ref}.mp3',
       format: 'mp3',
       bitrate: 320000,
-      headers: const <String, String>{'User-Agent': 'MoeTest'},
+      headers: const <String, String>{'User-Agent': 'KesongTest'},
     );
   }
-
-  @override
-  Future<PlayUrl> resolveWithQuality(
-    Track track,
-    AudioQualityPreference preference,
-  ) => resolve(track);
 
   @override
   Future<LyricFetch?> lyric(Track track) async {
@@ -247,6 +233,11 @@ class FakeKugouClient extends KugouClient {
       isKrc: true,
     );
   }
+
+  Future<PlayUrl> resolveWithQuality(
+    Track track,
+    AudioQualityPreference preference,
+  ) => resolve(track);
 }
 
 MemoryKeyValueStore newTestStore() => MemoryKeyValueStore();
@@ -283,7 +274,7 @@ class FakeSourceClient implements MusicSourceClient {
     if (paged != null) return paged(keyword, page, pageSize);
     final handler = onSearch;
     if (handler != null) return handler(keyword);
-    return const SearchResult(tracks: <Track>[], total: 0);
+    return SearchResult(tracks: <Track>[], total: 0);
   }
 
   @override
@@ -291,10 +282,10 @@ class FakeSourceClient implements MusicSourceClient {
     final handler = onResolve;
     if (handler != null) return handler(track);
     return PlayUrl(
-      url: 'https://example.test/${source.name}-${track.ref}.mp3',
+      url: 'https://example.test/${source.id}-${track.ref}.mp3',
       format: 'mp3',
       bitrate: 320000,
-      headers: const <String, String>{'User-Agent': 'MoeTest'},
+      headers: const <String, String>{'User-Agent': 'KesongTest'},
     );
   }
 
@@ -473,3 +464,31 @@ class FakeCacheNative implements CacheNative {
     });
   }
 }
+
+/// 测试里模拟「酷狗 / QQ / 酷我」官方插件已注册的三个来源描述符。
+List<SourceDescriptor> testSourceDescriptors() => <SourceDescriptor>[
+  SourceDescriptor(
+    id: 'kugou',
+    name: '酷狗',
+    shortName: '酷狗',
+    color: KesongSourceColors.kugou,
+    capabilities: const <String>{'search@1', 'playback.audio@1'},
+    order: 10,
+  ),
+  SourceDescriptor(
+    id: 'qq',
+    name: 'QQ 音乐',
+    shortName: 'QQ',
+    color: KesongSourceColors.qq,
+    capabilities: const <String>{'search@1', 'playback.audio@1'},
+    order: 20,
+  ),
+  SourceDescriptor(
+    id: 'kuwo',
+    name: '酷我',
+    shortName: '酷我',
+    color: KesongSourceColors.kuwo,
+    capabilities: const <String>{'search@1', 'playback.audio@1'},
+    order: 30,
+  ),
+];

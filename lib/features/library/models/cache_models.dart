@@ -146,14 +146,16 @@ class CacheEntry {
     return CacheEntry(
       id: id,
       track: track,
-      file: file,
+      file: migrateLegacyCachePath(file),
       size: sizeRaw is num ? sizeRaw.toInt() : 0,
       addedAt: addedRaw is num ? addedRaw.toInt() : 0,
       atime: atimeRaw is num ? atimeRaw.toInt() : 0,
       viaSource: raw['via'] as String? ?? track.source.id,
       viaRef: raw['viaRef'] as String?,
       viaResolver: raw['viaResolver'] as String?,
-      coverPath: raw['coverPath'] as String?,
+      coverPath: raw['coverPath'] == null
+          ? null
+          : migrateLegacyCachePath(raw['coverPath'] as String),
       kbps: kbpsRaw is num ? kbpsRaw.toInt() : null,
       duration: durRaw is num ? durRaw.toDouble() : null,
       lrc: raw['lrc'] as String?,
@@ -166,6 +168,20 @@ class CacheEntry {
 }
 
 const Object _unset = Object();
+
+/// 旧版缓存目录（改名前）→ 当前目录。
+String migrateLegacyCachePath(String path) {
+  final out = path
+      .replaceAll('/moe-audio/', '/kesong-audio/')
+      .replaceAll('/moe-cover/', '/kesong-cover/');
+  if (out.endsWith('/moe-audio')) {
+    return '${out.substring(0, out.length - '/moe-audio'.length)}/kesong-audio';
+  }
+  if (out.endsWith('/moe-cover')) {
+    return '${out.substring(0, out.length - '/moe-cover'.length)}/kesong-cover';
+  }
+  return out;
+}
 
 @immutable
 class CacheProgress {

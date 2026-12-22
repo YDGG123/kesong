@@ -5,6 +5,7 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,13 +14,18 @@ import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/core/app_info.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
-import 'package:kesong/core/widgets/moe_mascot.dart';
-import 'package:kesong/core/widgets/moe_skeleton.dart';
-import 'package:kesong/features/player/data/kugou_client.dart';
+import 'package:kesong/core/widgets/kesong_mascot.dart';
+import 'package:kesong/core/widgets/kesong_pressable.dart';
+import 'package:kesong/core/widgets/kesong_skeleton.dart';
+import 'package:kesong/features/account/active_account.dart';
+import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/data/source_models.dart';
+import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
+import 'package:kesong/features/plugins/capabilities/plugin_cloud_adapter.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/player/player_controller.dart';
@@ -33,6 +39,7 @@ import 'package:kesong/features/update/update_meta.dart';
 import 'package:kesong/features/update/update_network.dart';
 
 import 'support/fakes.dart';
+import 'support/plugin_account_fakes.dart';
 
 class _FakeUpdateNetwork implements UpdateNetwork {
   String manifestText = '';
@@ -132,6 +139,7 @@ Future<_AppHarness> _pumpApp(
   DateTime Function()? updateClock,
   Duration autoCheckDelay = const Duration(milliseconds: 20),
   Duration? autoCheckInterval,
+  List<Override> overrides = const <Override>[],
 }) async {
   final app = harness ?? _AppHarness();
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -148,8 +156,8 @@ Future<_AppHarness> _pumpApp(
         keyValueStoreProvider.overrideWithValue(app.store),
         cacheNativeProvider.overrideWithValue(FakeCacheNative()),
         playerEngineProvider.overrideWithValue(app.engine),
-        kugouClientProvider.overrideWithValue(app.kugou),
         musicCatalogProvider.overrideWithValue(app.catalog),
+        sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
         if (initialLoad != null)
           initialAppSettingsLoadProvider.overrideWithValue(initialLoad),
         updateAutoCheckEnabledProvider.overrideWithValue(autoUpdateCheck),
@@ -169,8 +177,9 @@ Future<_AppHarness> _pumpApp(
               autoCheckInterval,
             ),
         ],
+        ...overrides,
       ],
-      child: const MoeApp(),
+      child: const KesongApp(),
     ),
   );
   if (settle) {
@@ -192,6 +201,17 @@ Future<void> _openSettings(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('设置与外观'));
   await tester.pumpAndSettle();
+}
+
+class _MutableActiveAccount extends Notifier<ActiveAccount> {
+  _MutableActiveAccount(this.initial);
+
+  final ActiveAccount initial;
+
+  @override
+  ActiveAccount build() => initial;
+
+  void set(ActiveAccount next) => state = next;
 }
 
 void main() {
@@ -241,14 +261,12 @@ void main() {
 
     await tester.tap(find.text('每日推荐'));
     await tester.pumpAndSettle();
-    expect(find.text('登录酷狗'), findsOneWidget);
-    await tester.tap(find.byTooltip('关闭').last);
-    await tester.pumpAndSettle();
+    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
 
     await tester.tap(find.text('私人 FM'));
     await tester.pumpAndSettle();
-    expect(find.text('登录酷狗'), findsOneWidget);
-    await tester.tap(find.byTooltip('关闭').last);
+    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
     await tester.drag(find.text('每日推荐'), const Offset(-260, 0));
@@ -256,6 +274,350 @@ void main() {
     await tester.tap(find.text('账号歌单'));
     await tester.pumpAndSettle();
     expect(find.text('我的音乐'), findsOneWidget);
+  });
+
+  testWidgets('QQ 音乐发现页用猜你喜欢替换私人 FM，点卡片进入对应电台', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendationEntries = <PluginRecommendationEntry>[
+        const PluginRecommendationEntry(
+          id: 'guess',
+          name: '猜你喜欢',
+          hint: '选听歌模式和音乐风格，越听越懂你',
+          icon: 'heart',
+          personal: true,
+        ),
+      ]
+      ..fmTracks = <Track>[kTrackA, kTrackB];
+    final active = ActiveAccount(
+      state: const AccountState(
+        session: AccountSession(
+          token: 'plugin:qq',
+          userid: 'u-qq',
+          nickname: 'QQ 用户',
+        ),
+        ready: true,
+        accountLabel: 'QQ 音乐',
+      ),
+      pluginId: 'official-qq',
+      sourceId: 'qq',
+      sourceName: 'QQ 音乐',
+      shortName: 'QQ',
+      supportsDailyVip: false,
+    );
+    await _pumpApp(
+      tester,
+      overrides: pluginAccountOverrides(
+        loggedIn: true,
+        gateway: gateway,
+        accountsNotifier: () =>
+            FakePluginAccountsNotifier(loggedIn: true, sourceId: 'qq'),
+        activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+          return active;
+        }),
+      ),
+    );
+
+    expect(find.text('每日推荐'), findsOneWidget);
+    expect(find.text('猜你喜欢'), findsOneWidget);
+    expect(find.text('账号歌单'), findsOneWidget);
+    expect(find.text('雷达刷歌'), findsNothing);
+    expect(find.text('私人 FM'), findsNothing);
+    expect(gateway.recommendationEntrySources, <String>['qq']);
+
+    // 账号歌单固定为底部整行 82 高长条，不再和「猜你喜欢」挤两列网格。
+    final guessRect = tester.getRect(
+      find.ancestor(
+        of: find.text('猜你喜欢'),
+        matching: find.byType(KesongPressable),
+      ),
+    );
+    final accountRect = tester.getRect(
+      find.ancestor(
+        of: find.text('账号歌单'),
+        matching: find.byType(KesongPressable),
+      ),
+    );
+    expect(accountRect.width, greaterThan(300));
+    expect(accountRect.height, inInclusiveRange(70, 90));
+    expect(accountRect.top, greaterThan(guessRect.bottom));
+
+    await tester.tap(find.text('猜你喜欢'));
+    await tester.pumpAndSettle();
+    expect(gateway.fmRequestedSources, contains('qq'));
+    expect(gateway.fmRequestedChannels, contains('guess'));
+    expect(find.text('猜你喜欢'), findsWidgets);
+    expect(find.text('私人 FM'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QQ 音乐点猜你喜欢按 guess 频道开播，切回酷狗恢复私人 FM 卡片', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.addAll(<String>['qq', 'kugou'])
+      ..recommendationEntries = <PluginRecommendationEntry>[
+        const PluginRecommendationEntry(
+          id: 'guess',
+          name: '猜你喜欢',
+          hint: '选听歌模式和音乐风格，越听越懂你',
+          icon: 'heart',
+          personal: true,
+        ),
+      ]
+      ..fmTracks = <Track>[kTrackA, kTrackB];
+    final qqActive = ActiveAccount(
+      state: const AccountState(
+        session: AccountSession(
+          token: 'plugin:qq',
+          userid: 'u-qq',
+          nickname: 'QQ 用户',
+        ),
+        ready: true,
+        accountLabel: 'QQ 音乐',
+      ),
+      pluginId: 'official-qq',
+      sourceId: 'qq',
+      sourceName: 'QQ 音乐',
+      shortName: 'QQ',
+      supportsDailyVip: false,
+    );
+    final activeState = NotifierProvider<_MutableActiveAccount, ActiveAccount>(
+      () => _MutableActiveAccount(qqActive),
+    );
+    await _pumpApp(
+      tester,
+      overrides: <Override>[
+        ...pluginAccountOverrides(
+          loggedIn: true,
+          gateway: gateway,
+          accountsNotifier: () =>
+              FakePluginAccountsNotifier(loggedIn: true, sourceId: 'qq'),
+          activeAccountOverride: activeAccountProvider.overrideWith(
+            (ref) => ref.watch(activeState),
+          ),
+        ),
+      ],
+    );
+
+    await tester.tap(find.text('猜你喜欢'));
+    await tester.pumpAndSettle();
+    expect(gateway.fmRequestedChannels, contains('guess'));
+    expect(gateway.fmRequestedSources, contains('qq'));
+
+    // 回到发现页并切到酷狗：不再展示 QQ 的两张卡片，恢复经典私人 FM。
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(KesongApp)),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    gateway.recommendationEntries = const <PluginRecommendationEntry>[];
+    container
+        .read(activeState.notifier)
+        .set(
+          const ActiveAccount(
+            state: AccountState(
+              session: AccountSession(
+                token: 'plugin:kugou',
+                userid: 'u1',
+                nickname: '小萌',
+              ),
+              ready: true,
+            ),
+            pluginId: 'official-kugou',
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('每日推荐'), findsOneWidget);
+    expect(find.text('私人 FM'), findsOneWidget);
+    expect(find.text('雷达刷歌'), findsNothing);
+    expect(find.text('猜你喜欢'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QQ 猜你喜欢进入后展示听歌模式与音乐风格，点风格直接按选项开播', (tester) async {
+    const catalog = PluginFmOptionCatalog(
+      selectedId: '1000',
+      subtitle: '还在忙？选个听歌模式陪你度过夜晚吧～',
+      groups: <PluginFmOptionGroup>[
+        PluginFmOptionGroup(
+          id: 'mode',
+          title: '听歌模式',
+          layout: 'chips',
+          options: <PluginFmOption>[
+            PluginFmOption(id: '1001', name: '探索模式'),
+            PluginFmOption(id: '1000', name: '默认模式'),
+            PluginFmOption(id: '1002', name: '熟悉模式'),
+          ],
+        ),
+        PluginFmOptionGroup(
+          id: 'scene',
+          title: '音乐风格与场景',
+          layout: 'grid',
+          options: <PluginFmOption>[
+            PluginFmOption(id: '4056', name: '动感DJ'),
+            PluginFmOption(id: '6091', name: '古典'),
+            PluginFmOption(id: '7108', name: '粤语'),
+          ],
+        ),
+      ],
+    );
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendationEntries = <PluginRecommendationEntry>[
+        const PluginRecommendationEntry(
+          id: 'guess',
+          name: '猜你喜欢',
+          hint: '选听歌模式和音乐风格，越听越懂你',
+          icon: 'heart',
+          personal: true,
+        ),
+      ]
+      ..fmOptions = catalog
+      ..fmTracks = <Track>[kTrackA, kTrackB];
+    final active = ActiveAccount(
+      state: const AccountState(
+        session: AccountSession(
+          token: 'plugin:qq',
+          userid: 'u-qq',
+          nickname: 'QQ 用户',
+        ),
+        ready: true,
+        accountLabel: 'QQ 音乐',
+      ),
+      pluginId: 'official-qq',
+      sourceId: 'qq',
+      sourceName: 'QQ 音乐',
+      shortName: 'QQ',
+      supportsDailyVip: false,
+    );
+    await _pumpApp(
+      tester,
+      overrides: pluginAccountOverrides(
+        loggedIn: true,
+        gateway: gateway,
+        accountsNotifier: () =>
+            FakePluginAccountsNotifier(loggedIn: true, sourceId: 'qq'),
+        activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+          return active;
+        }),
+      ),
+    );
+
+    await tester.tap(find.text('猜你喜欢'));
+    await tester.pumpAndSettle();
+    expect(gateway.fmOptionChannels, <String>['guess']);
+    expect(gateway.fmTrackRequests, isEmpty);
+    expect(find.text('听歌模式'), findsOneWidget);
+    expect(find.text('音乐风格与场景'), findsOneWidget);
+    expect(find.text('探索模式'), findsOneWidget);
+    expect(find.text('动感DJ'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('动感DJ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('动感DJ'));
+    await tester.pumpAndSettle();
+    expect(gateway.fmTrackRequests, hasLength(1));
+    expect(gateway.fmTrackRequests.single.optionId, '4056');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QQ 猜你喜欢只预览六个风格，展开全部弹层后选择并回显当前风格', (tester) async {
+    const catalog = PluginFmOptionCatalog(
+      selectedId: '1000',
+      groups: <PluginFmOptionGroup>[
+        PluginFmOptionGroup(
+          id: 'mode',
+          title: '听歌模式',
+          layout: 'chips',
+          options: <PluginFmOption>[
+            PluginFmOption(id: '1001', name: '探索模式'),
+            PluginFmOption(id: '1000', name: '默认模式'),
+            PluginFmOption(id: '1002', name: '熟悉模式'),
+          ],
+        ),
+        PluginFmOptionGroup(
+          id: 'scene',
+          title: '音乐风格与场景',
+          layout: 'grid',
+          options: <PluginFmOption>[
+            PluginFmOption(id: '7121', name: '助眠'),
+            PluginFmOption(id: '7202', name: '暴汗时刻'),
+            PluginFmOption(id: '7201', name: '专注'),
+            PluginFmOption(id: '4056', name: '动感DJ'),
+            PluginFmOption(id: '7220', name: '放假'),
+            PluginFmOption(id: '3147', name: '热门'),
+            PluginFmOption(id: '3155', name: '新歌'),
+            PluginFmOption(id: '7242', name: '深夜emo'),
+          ],
+        ),
+      ],
+    );
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendationEntries = <PluginRecommendationEntry>[
+        const PluginRecommendationEntry(
+          id: 'guess',
+          name: '猜你喜欢',
+          hint: '选听歌模式和音乐风格，越听越懂你',
+          icon: 'heart',
+          personal: true,
+        ),
+      ]
+      ..fmOptions = catalog
+      ..fmTracks = <Track>[kTrackA, kTrackB];
+    final active = ActiveAccount(
+      state: const AccountState(
+        session: AccountSession(
+          token: 'plugin:qq',
+          userid: 'u-qq',
+          nickname: 'QQ 用户',
+        ),
+        ready: true,
+        accountLabel: 'QQ 音乐',
+      ),
+      pluginId: 'official-qq',
+      sourceId: 'qq',
+      sourceName: 'QQ 音乐',
+      shortName: 'QQ',
+      supportsDailyVip: false,
+    );
+    await _pumpApp(
+      tester,
+      overrides: pluginAccountOverrides(
+        loggedIn: true,
+        gateway: gateway,
+        accountsNotifier: () =>
+            FakePluginAccountsNotifier(loggedIn: true, sourceId: 'qq'),
+        activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+          return active;
+        }),
+      ),
+    );
+
+    await tester.tap(find.text('猜你喜欢'));
+    await tester.pumpAndSettle();
+    expect(find.text('助眠'), findsOneWidget);
+    expect(find.text('热门'), findsOneWidget);
+    expect(find.text('新歌'), findsNothing);
+    expect(find.text('深夜emo'), findsNothing);
+
+    final more = find.text('展开全部 8 个音乐风格与场景');
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('共 8 个，点一下直接开播'), findsOneWidget);
+    expect(find.text('新歌'), findsOneWidget);
+    expect(find.text('深夜emo'), findsOneWidget);
+
+    await tester.tap(find.text('深夜emo'));
+    await tester.pumpAndSettle();
+    expect(find.text('共 8 个，点一下直接开播'), findsNothing);
+    expect(gateway.fmTrackRequests, hasLength(1));
+    expect(gateway.fmTrackRequests.single.optionId, '7242');
+    // 主页面预览里用当前选中的风格替换掉最后一项，并保持只显示六项。
+    expect(find.text('深夜emo'), findsOneWidget);
+    expect(find.text('热门'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('快捷搜索展示酷狗结果，可清空回到初始态', (tester) async {
@@ -283,7 +645,7 @@ void main() {
   testWidgets('搜索无结果展示空态，可一键换关键词', (tester) async {
     final app = _AppHarness();
     app.kugou.onSearch = (keyword) async =>
-        const SearchResult(tracks: <Track>[], total: 0);
+        SearchResult(tracks: <Track>[], total: 0);
     await _pumpApp(tester, harness: app);
     await _openSearch(tester);
 
@@ -306,7 +668,7 @@ void main() {
     app.kugou.onSearch = (keyword) async {
       calls++;
       if (calls == 1) throw const SourceException('搜索接口开小差了');
-      return const SearchResult(tracks: <Track>[kTrackA], total: 1);
+      return SearchResult(tracks: <Track>[kTrackA], total: 1);
     };
     await _pumpApp(tester, harness: app);
     await _openSearch(tester);
@@ -330,9 +692,9 @@ void main() {
   testWidgets('三源结果并排合并、标出多源歌曲，切换筛选只搜指定源', (tester) async {
     final app = _AppHarness();
     app.qq.onSearch = (keyword) async =>
-        const SearchResult(tracks: <Track>[kQqTrackA, kQqTrackLive], total: 2);
+        SearchResult(tracks: <Track>[kQqTrackA, kQqTrackLive], total: 2);
     app.kuwo.onSearch = (keyword) async =>
-        const SearchResult(tracks: <Track>[kKuwoTrackA], total: 1);
+        SearchResult(tracks: <Track>[kKuwoTrackA], total: 1);
     await _pumpApp(tester, harness: app);
     await _openSearch(tester);
 
@@ -373,7 +735,7 @@ void main() {
     expect(find.text('QQ 音乐 没搜成，先显示其余音源的结果'), findsOneWidget);
 
     app.qq.onSearch = (keyword) async =>
-        const SearchResult(tracks: <Track>[kQqTrackA], total: 1);
+        SearchResult(tracks: <Track>[kQqTrackA], total: 1);
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
 
@@ -579,7 +941,7 @@ void main() {
     final container = ProviderScope.containerOf(ctx, listen: false);
     await container
         .read(playerControllerProvider.notifier)
-        .playTrack(kTrackA, queue: const <Track>[kTrackA, kTrackB], index: 0);
+        .playTrack(kTrackA, queue: <Track>[kTrackA, kTrackB], index: 0);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
@@ -608,7 +970,8 @@ void main() {
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
     expect(find.text('我的音乐'), findsOneWidget);
-    expect(find.text('还没登录'), findsOneWidget);
+    expect(find.text('账号插件未启用'), findsOneWidget);
+    expect(find.text('去启用'), findsWidgets);
     expect(find.byTooltip('设置与外观'), findsOneWidget);
 
     await tester.tap(find.byTooltip('设置与外观'));
@@ -634,19 +997,19 @@ void main() {
     await _pumpApp(tester, initialLoad: pending.future);
     final firstCtx = tester.element(find.text('听点什么'));
     expect(
-      Theme.of(firstCtx).extension<MoeColors>()?.style,
-      MoeThemeStyle.cream,
+      Theme.of(firstCtx).extension<KesongColors>()?.style,
+      KesongThemeStyle.cream,
     );
 
     pending.complete(
       const AppSettings(
-        themeStyle: MoeThemeStyle.jelly,
+        themeStyle: KesongThemeStyle.jelly,
         themeMode: ThemeMode.dark,
       ),
     );
     await tester.pumpAndSettle();
     final ctx = tester.element(find.text('听点什么'));
-    expect(Theme.of(ctx).extension<MoeColors>(), MoeColors.jellyDark);
+    expect(Theme.of(ctx).extension<KesongColors>(), KesongColors.jellyDark);
     expect(Theme.of(ctx).brightness, Brightness.dark);
   });
 
@@ -693,35 +1056,38 @@ void main() {
     await tester.pumpAndSettle();
 
     ThemeData currentTheme() => Theme.of(tester.element(find.text('设置与外观')));
-    expect(currentTheme().extension<MoeColors>()?.style, MoeThemeStyle.jelly);
+    expect(
+      currentTheme().extension<KesongColors>()?.style,
+      KesongThemeStyle.jelly,
+    );
     expect(
       ProviderScope.containerOf(tester.element(find.text('设置与外观')))
           .read(appSettingsProvider)
           .themeStyle,
-      MoeThemeStyle.jelly,
+      KesongThemeStyle.jelly,
     );
     expect(app.store.values[kAppSettingsKey], contains('"themeStyle":"jelly"'));
 
     // 琉璃果冻再叠加浅色/深色，两套色板都能正确挂载。
     await tester.tap(find.text('浅色'));
     await tester.pumpAndSettle();
-    expect(currentTheme().extension<MoeColors>(), MoeColors.jellyLight);
+    expect(currentTheme().extension<KesongColors>(), KesongColors.jellyLight);
 
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
     expect(currentTheme().brightness, Brightness.dark);
-    expect(currentTheme().extension<MoeColors>(), MoeColors.jellyDark);
+    expect(currentTheme().extension<KesongColors>(), KesongColors.jellyDark);
 
     // 切回奶油烘焙立即生效，深色保持不变。
     await tester.tap(find.text('奶油烘焙'));
     await tester.pumpAndSettle();
-    expect(currentTheme().extension<MoeColors>(), MoeColors.dark);
+    expect(currentTheme().extension<KesongColors>(), KesongColors.dark);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('发现页展示三只酥酥与引导语，奶油与琉璃共用问候式品牌头', (tester) async {
     await _pumpApp(tester);
-    expect(find.byType(MoeMascot), findsNWidgets(3));
+    expect(find.byType(KesongMascot), findsNWidgets(3));
     expect(find.text('想听什么就点一下搜索，酥酥帮你找～'), findsOneWidget);
     expect(find.text('想听点什么？'), findsOneWidget);
     expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
@@ -736,7 +1102,7 @@ void main() {
 
     expect(find.text('想听点什么？'), findsOneWidget);
     expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
-    expect(find.byType(MoeMascot), findsNWidgets(3));
+    expect(find.byType(KesongMascot), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 
@@ -1021,7 +1387,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('加载态 · 骨架屏'), findsOneWidget);
-    expect(find.byType(MoeSkeleton), findsWidgets);
+    expect(find.byType(KesongSkeleton), findsWidgets);
 
     await tester.scrollUntilVisible(
       find.text('空状态'),

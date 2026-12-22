@@ -76,7 +76,7 @@ void main() {
       expect(
         await CoverPaletteLoader.load(
           localPath:
-              '/tmp/moe-palette-not-exists-${DateTime.now().microsecond}.jpg',
+              '/tmp/kesong-palette-not-exists-${DateTime.now().microsecond}.jpg',
         ),
         isNull,
       );

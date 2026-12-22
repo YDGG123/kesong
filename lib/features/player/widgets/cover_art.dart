@@ -5,12 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/tokens.dart';
 
 /// 封面：网络图加载中/失败时显示暖色渐变 + 音符占位，不闪烁不秃。
-class MoeCoverArt extends StatelessWidget {
-  const MoeCoverArt({
+class KesongCoverArt extends StatelessWidget {
+  const KesongCoverArt({
     super.key,
     required this.cover,
     this.size = 56,
-    this.radius = MoeRadius.md,
+    this.radius = KesongRadius.md,
     this.iconSize,
     this.localPath,
   });
@@ -25,7 +25,7 @@ class MoeCoverArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     final placeholder = _CoverPlaceholder(size: size, iconSize: iconSize);
     final url = cover?.trim() ?? '';
     final local = localPath?.trim() ?? '';
@@ -45,8 +45,8 @@ class MoeCoverArt extends StatelessWidget {
               placeholder,
               AnimatedOpacity(
                 opacity: frame == null ? 0 : 1,
-                duration: MoeMotion.normal,
-                curve: MoeMotion.standard,
+                duration: KesongMotion.normal,
+                curve: KesongMotion.standard,
                 child: image,
               ),
             ],
@@ -91,8 +91,8 @@ class MoeCoverArt extends StatelessWidget {
             placeholder,
             AnimatedOpacity(
               opacity: frame == null ? 0 : 1,
-              duration: MoeMotion.normal,
-              curve: MoeMotion.standard,
+              duration: KesongMotion.normal,
+              curve: KesongMotion.standard,
               child: image,
             ),
           ],
@@ -111,7 +111,7 @@ class _CoverPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MoeColors.of(context);
+    final colors = KesongColors.of(context);
     return Container(
       width: size,
       height: size,

@@ -3,13 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kesong/features/account/account_controller.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
-import 'package:kesong/features/account/data/account_http.dart';
-import 'package:kesong/features/account/data/account_repository.dart';
-import 'package:kesong/features/account/data/kugou_account_api.dart';
-import 'package:kesong/features/account/data/secure_session_store.dart';
-import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
@@ -19,8 +13,10 @@ import 'package:kesong/features/player/engine/playback_clock.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
+import 'package:kesong/features/player/data/source_registry.dart';
 
 import 'support/fakes.dart';
+import 'support/plugin_account_fakes.dart';
 
 Track _track(
   String ref, {
@@ -83,45 +79,6 @@ Future<void> _waitFor(bool Function() condition, {String? reason}) async {
   fail(reason ?? '等待条件超时');
 }
 
-class _NeverHttp extends AccountHttp {
-  @override
-  Future<AccountHttpResponse> send(
-    String url, {
-    String method = 'GET',
-    Map<String, String> headers = const <String, String>{},
-    List<int>? body,
-    Duration timeout = const Duration(seconds: 10),
-  }) {
-    throw UnimplementedError('测试里不应该发真实网络请求：$url');
-  }
-}
-
-class _OfflineRepo extends AccountRepository {
-  _OfflineRepo()
-    : super(
-        api: KugouAccountApi(http: _NeverHttp(), store: MemoryKeyValueStore()),
-        sessionStore: MemorySecureSessionStore(),
-        store: MemoryKeyValueStore(),
-      );
-
-  @override
-  Future<T> withAuth<T>(
-    Future<T> Function(String token, String userid) run,
-  ) async {
-    throw const AccountHttpException('测试离线');
-  }
-}
-
-class _LoggedAccount extends AccountController {
-  @override
-  AccountState build() {
-    return const AccountState(
-      session: AccountSession(token: 'tok', userid: 'u1'),
-      ready: true,
-    );
-  }
-}
-
 class _LikedCloudController extends CloudLibraryController {
   _LikedCloudController(this.liked);
 
@@ -138,6 +95,7 @@ class _CacheHarness {
     int? limit,
     List<Track> likedTracks = const <Track>[],
     bool realCloud = false,
+    FakeCloudGateway? gateway,
   }) : store = store ?? MemoryKeyValueStore(),
        native = native ?? FakeCacheNative() {
     container = ProviderContainer(
@@ -145,10 +103,12 @@ class _CacheHarness {
       overrides: [
         keyValueStoreProvider.overrideWithValue(this.store),
         cacheNativeProvider.overrideWithValue(this.native),
-        if (realCloud) ...[
-          accountControllerProvider.overrideWith(_LoggedAccount.new),
-          accountRepositoryProvider.overrideWithValue(_OfflineRepo()),
-        ] else
+        if (realCloud)
+          ...pluginAccountOverrides(
+            loggedIn: true,
+            gateway: gateway ?? (FakeCloudGateway()..failFetchTracks = true),
+          )
+        else
           cloudLibraryControllerProvider.overrideWith(
             () => _LikedCloudController(likedTracks),
           ),
@@ -195,8 +155,8 @@ class _PlayerCacheHarness {
         if (limit != null) cacheLimitBytesProvider.overrideWithValue(limit),
         playbackClockProvider.overrideWithValue(clock),
         playerEngineProvider.overrideWithValue(engine),
-        kugouClientProvider.overrideWithValue(kugou),
         musicCatalogProvider.overrideWithValue(buildTestCatalog(kugou: kugou)),
+        sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
       ],
     );
     addTearDown(() {
@@ -1114,5 +1074,32 @@ void main() {
       expect(native.deletedKeys, contains(_safeName(kTrackA.id)));
       expect(h.cache.progress[kTrackA.id]?.isError, isTrue);
     });
+  });
+
+  test('旧缓存目录路径迁移：音频与封面绝对路径同步改写', () {
+    expect(
+      migrateLegacyCachePath('/data/user/0/app/files/moe-audio/kugou_1.mp3'),
+      '/data/user/0/app/files/kesong-audio/kugou_1.mp3',
+    );
+    expect(
+      migrateLegacyCachePath('/var/mobile/moe-cover/cover_1.jpg'),
+      '/var/mobile/kesong-cover/cover_1.jpg',
+    );
+    expect(
+      migrateLegacyCachePath('/data/user/0/app/files/kesong-audio/a.mp3'),
+      '/data/user/0/app/files/kesong-audio/a.mp3',
+    );
+    final entry = CacheEntry.fromJson(<String, dynamic>{
+      'id': 'kugou:1',
+      'track': _track('1').toJson(),
+      'file': '/tmp/moe-audio/kugou_1.mp3',
+      'size': 10,
+      'addedAt': 1,
+      'atime': 2,
+      'coverPath': '/tmp/moe-cover/kugou_1.jpg',
+      'via': 'kugou',
+    });
+    expect(entry!.file, '/tmp/kesong-audio/kugou_1.mp3');
+    expect(entry.coverPath, '/tmp/kesong-cover/kugou_1.jpg');
   });
 }

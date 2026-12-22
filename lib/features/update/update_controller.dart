@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_info.dart';
 import '../../core/storage/key_value_store.dart';
-import '../../core/widgets/moe_mascot.dart';
+import '../../core/widgets/kesong_mascot.dart';
 import 'update_bridge.dart';
 import 'update_config.dart';
 import 'update_manifest.dart';
@@ -160,7 +160,7 @@ final appVersionProvider = FutureProvider<AppVersion>((ref) async {
 });
 
 final updateDownloadDirProvider = Provider<Directory>((ref) {
-  return Directory('${Directory.systemTemp.path}/moe_updates');
+  return Directory('${Directory.systemTemp.path}/kesong_updates');
 });
 
 /// 自动检查间隔：正式通道 12 小时一次；开发通道 30 分钟一次，方便开发者及时收到新构建。
@@ -186,7 +186,7 @@ final updateClockProvider = Provider<DateTime Function()>(
 
 /// 自动检查默认在真机/模拟器开启；Widget 测试默认关闭，避免启动时的网络与计时器。
 final updateAutoCheckEnabledProvider = Provider<bool>((ref) {
-  return !MoeMascotMotion.isTestBinding;
+  return !KesongMascotMotion.isTestBinding;
 });
 
 final updateControllerProvider =

@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../account/account_controller.dart';
+import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
 import '../player/data/prefs.dart';
 import '../player/models/quality_preference.dart';
@@ -11,7 +11,7 @@ import '../player/models/track.dart';
 import 'data/cache_native.dart';
 import 'models/cache_models.dart';
 
-const String kCacheIndexKey = 'moe.cache.v1';
+const String kCacheIndexKey = 'kesong.cache.v1';
 const int kDefaultCacheLimitBytes = 2 * 1024 * 1024 * 1024;
 
 /// 当前取流规则版本，写进缓存条目；旧版本（没有 rv 或 rv 更小）的酷狗高品/无损。
@@ -19,7 +19,7 @@ const int kCacheResolveRev = 2;
 const int kCacheMaxConcurrent = 2;
 
 final cacheNativeProvider = Provider<CacheNative>((ref) {
-  final native = MoCacheNative();
+  final native = KesongCacheNative();
   ref.onDispose(native.dispose);
   return native;
 });
@@ -86,7 +86,7 @@ class CacheController extends Notifier<CacheState> {
   static bool _staleResolveEntry(String _, CacheEntry entry) {
     final rev = entry.resolveRev;
     if (rev != null && rev >= kCacheResolveRev) return false;
-    if (entry.viaSource != MusicSource.kugou.id) return false;
+    if (entry.viaSource != 'kugou') return false;
     return (entry.kbps ?? 0) >= 192 || (entry.bitrate ?? 0) >= 192000;
   }
 
@@ -399,10 +399,13 @@ class CacheController extends Notifier<CacheState> {
   Future<List<Track>> _likedForPrune() async {
     final loaded = ref.read(cloudLibraryControllerProvider).likedTracks;
     if (loaded.isNotEmpty) return loaded;
-    final session = ref.read(accountControllerProvider).session;
+    final active = ref.read(activeAccountProvider);
+    final session = active.state.session;
     if (!session.isLoggedIn) return const <Track>[];
     try {
-      final raw = await _store.getString(kCloudLikedCacheKey);
+      final raw = await _store.getString(
+        cloudLikedCacheKeyFor(active.sourceId),
+      );
       if (raw == null || raw.isEmpty) return const <Track>[];
       final parsed = jsonDecode(raw);
       if (parsed is! Map || '${parsed['userid']}' != session.userid) {
@@ -430,7 +433,7 @@ class CacheController extends Notifier<CacheState> {
         .toSet();
     bool isLiked(CacheEntry entry) {
       return liked.any((track) => track.id == entry.id) ||
-          (entry.track.source == MusicSource.kugou &&
+          (entry.track.source.id == 'kugou' &&
               likedRefs.contains(entry.track.ref.toLowerCase()));
     }
 
