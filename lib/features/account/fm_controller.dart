@@ -484,7 +484,8 @@ class FmController extends Notifier<FmState> {
       }
       final player = ref.read(playerControllerProvider.notifier);
       state = state.copyWith(loading: false, loaded: tracks.length);
-      // 开播时队列替换会先让旧的 state.track 短暂对上新的 index。
+      // 开播时队列替换会先让旧的 state.track 短暂对上新的 index，
+      // 这段过渡不能当成切歌去回传上一首。
       _starting = true;
       try {
         await player.playTrack(
@@ -516,7 +517,7 @@ class FmController extends Notifier<FmState> {
     _pendingReport = null;
   }
 
-  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play。
+  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play，
   void _scheduleReport(Track track) {
     if (_skipPlayReportFor == track.id) {
       _skipPlayReportFor = null;

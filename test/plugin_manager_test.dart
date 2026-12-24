@@ -415,6 +415,35 @@ void main() {
       expect(h.state.entry(_pluginId)!.status, PluginStatus.running);
       expect(h.state.entry(_pluginId)!.record.enabled, isTrue);
     });
+
+    test('启用时收集插件声明的音质档位，忽略未知值并落盘', () async {
+      final runtime = FakePluginRuntime(
+        activation: _helloActivation(
+          playbackConstants: <String, Object?>{
+            'qualities': <String>['lossless', 'standard', 'ultra', 'high'],
+          },
+        ),
+      );
+      final h = _Harness(runtimes: [runtime]);
+      addTearDown(h.dispose);
+      await h.install();
+      await h.manager.enablePlugin(_pluginId);
+
+      expect(h.state.entry(_pluginId)!.record.qualities, <String>[
+        'standard',
+        'high',
+        'lossless',
+      ]);
+      final saved = await h.repo.loadRecords();
+      expect(saved.single.qualities, <String>['standard', 'high', 'lossless']);
+
+      await h.manager.disablePlugin(_pluginId);
+      expect(h.state.entry(_pluginId)!.record.qualities, <String>[
+        'standard',
+        'high',
+        'lossless',
+      ]);
+    });
   });
 
   group('安装校验与版本', () {

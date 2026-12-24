@@ -1,3 +1,4 @@
+import '../../plugins/lx/lx_stream_probe.dart';
 import '../models/track.dart';
 import 'kesong_http.dart';
 import 'source_models.dart';
@@ -11,14 +12,7 @@ Future<PlayUrl> probePlayUrl(
   required Map<String, String> headers,
 }) async {
   final raw = rawUrl.trim();
-  final local = RegExp(
-    r'^http://(127\.0\.0\.1|localhost)([:/]|$)',
-    caseSensitive: false,
-  ).hasMatch(raw);
-  final url = local
-      ? raw
-      : raw.replaceFirst(RegExp(r'^http://', caseSensitive: false), 'https://');
-  final uri = Uri.tryParse(url);
+  final uri = Uri.tryParse(raw);
   if (uri == null ||
       !uri.hasScheme ||
       (uri.scheme != 'http' && uri.scheme != 'https')) {
@@ -29,12 +23,18 @@ Future<PlayUrl> probePlayUrl(
   if (!probe.ok) {
     throw SourceException('链接打不开（HTTP ${probe.statusCode}）');
   }
-  final type = probe.contentType.split(';').first.trim();
-  if (type.isNotEmpty &&
-      !RegExp(
-        r'audio|video|octet-stream|mpegurl',
-        caseSensitive: false,
-      ).hasMatch(type)) {
+  final detected = probeAudioFormat(
+    url: raw,
+    contentType: probe.contentType,
+    headBytes: probe.headBytes,
+  );
+  final resolvedFormat = detected.isNotEmpty ? detected : format;
+  if (isNonAudioStream(
+    contentType: probe.contentType,
+    headBytes: probe.headBytes,
+    format: detected,
+  )) {
+    final type = probe.contentType.split(';').first.trim();
     throw SourceException('返回的不是音频（$type）');
   }
 
@@ -46,8 +46,8 @@ Future<PlayUrl> probePlayUrl(
     partial = bitrate < 40000;
   }
   return PlayUrl(
-    url: url,
-    format: format,
+    url: raw,
+    format: resolvedFormat,
     bitrate: bitrate,
     headers: headers,
     partial: partial,

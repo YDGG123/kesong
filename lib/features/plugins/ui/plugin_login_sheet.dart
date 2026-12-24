@@ -38,7 +38,7 @@ Future<PluginAccountRecord?> showPluginLoginSheet(
   );
 }
 
-/// 通用登录弹层（§12 / P3-3）。
+/// 通用登录弹层（§12 / P3-3）：
 class PluginLoginSheet extends ConsumerStatefulWidget {
   const PluginLoginSheet({
     super.key,
@@ -957,7 +957,10 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
                 await Clipboard.setData(ClipboardData(text: text));
               },
               style: TextButton.styleFrom(
-                minimumSize: const Size(44, 36),
+                minimumSize: const Size(
+                  KesongTouch.minTarget,
+                  KesongTouch.minTarget,
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show File;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../../../app/state/app_settings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/artifacts/artifact_downloader.dart';
 import '../../../core/haptics.dart';
+import '../../../core/storage/key_value_store.dart';
 import '../../../core/widgets/kesong_background.dart';
 import '../../../core/widgets/kesong_card.dart';
 import '../../../core/widgets/kesong_mascot.dart';
@@ -23,6 +25,7 @@ import '../manager/plugin_update.dart';
 import '../models/plugin_manifest.dart';
 import '../models/plugin_record.dart';
 import 'install_confirm_sheet.dart';
+import 'lx_import_sheet.dart';
 import 'plugin_distribution_widgets.dart';
 import 'plugin_download_dialog.dart';
 import 'plugin_widgets.dart';
@@ -36,6 +39,8 @@ class PluginsPage extends ConsumerStatefulWidget {
 }
 
 class _PluginsPageState extends ConsumerState<PluginsPage> {
+  static const String _groupExpansionKey = 'kesong.plugins.group_expansion.v1';
+
   final Set<String> _busy = <String>{};
   final Set<String> _distributionBusy = <String>{};
   final Map<String, PluginUpdateCheckOutcome> _updateOutcomes =
@@ -49,6 +54,10 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
   bool _checkedUpdateUrls = false;
   bool _showUrlPanel = false;
   bool _showSourcesPanel = false;
+  bool _accountGroupExpanded = true;
+  bool _sourceGroupExpanded = false;
+  bool _lxGroupExpanded = true;
+  bool _groupExpansionTouched = false;
   String? _actionError;
   VoidCallback? _retryAction;
   final GlobalKey _actionErrorKey = GlobalKey();
@@ -60,6 +69,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
       if (!mounted) return;
       unawaited(_bootstrapSources());
     });
+    unawaited(_restoreGroupExpansion());
     ref.listenManual<PluginManagerState>(pluginManagerProvider, (_, next) {
       if (next.bootstrapped && !_checkedUpdateUrls) {
         _checkedUpdateUrls = true;
@@ -86,6 +96,75 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     await notifier.bootstrap();
     if (!mounted) return;
     await notifier.autoRefresh();
+  }
+
+  Future<void> _restoreGroupExpansion() async {
+    String? raw;
+    try {
+      raw = await ref.read(keyValueStoreProvider).getString(_groupExpansionKey);
+    } catch (_) {
+      return;
+    }
+    if (!mounted ||
+        raw == null ||
+        raw.trim().isEmpty ||
+        _groupExpansionTouched) {
+      return;
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return;
+    }
+    if (decoded is! Map) return;
+    final account = decoded['account'];
+    final source = decoded['source'];
+    final lx = decoded['lx'];
+    if (account is! bool && source is! bool && lx is! bool) return;
+    setState(() {
+      if (account is bool) _accountGroupExpanded = account;
+      if (source is bool) _sourceGroupExpanded = source;
+      if (lx is bool) _lxGroupExpanded = lx;
+    });
+  }
+
+  void _setGroupExpanded({required bool account, required bool expanded}) {
+    if (account) {
+      if (_accountGroupExpanded == expanded) return;
+      _accountGroupExpanded = expanded;
+    } else {
+      if (_sourceGroupExpanded == expanded) return;
+      _sourceGroupExpanded = expanded;
+    }
+    _groupExpansionTouched = true;
+    setState(() {});
+    unawaited(_saveGroupExpansion());
+  }
+
+  void _setLxGroupExpanded(bool expanded) {
+    if (_lxGroupExpanded == expanded) return;
+    _lxGroupExpanded = expanded;
+    _groupExpansionTouched = true;
+    setState(() {});
+    unawaited(_saveGroupExpansion());
+  }
+
+  Future<void> _saveGroupExpansion() async {
+    try {
+      await ref
+          .read(keyValueStoreProvider)
+          .setString(
+            _groupExpansionKey,
+            jsonEncode(<String, bool>{
+              'account': _accountGroupExpanded,
+              'source': _sourceGroupExpanded,
+              'lx': _lxGroupExpanded,
+            }),
+          );
+    } catch (_) {
+      // 本地持久化失败不影响当前页面的展开状态。
+    }
   }
 
   Future<void> _checkUpdateUrls() async {
@@ -421,6 +500,28 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     }
   }
 
+  Future<void> _importLxScript() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    _clearActionError();
+    try {
+      final record = await showLxImportSheet(context);
+      if (record == null || !mounted) return;
+      final entry = ref.read(pluginManagerProvider).entry(record.id);
+      final error = entry?.error;
+      final name = entry?.name ?? record.id;
+      if (error != null) {
+        _showSnack('已导入「$name」，但启动失败：$error');
+      } else {
+        _showSnack('已导入并启用「$name」');
+      }
+    } catch (error) {
+      _setActionError('导入洛雪音源失败：$error', _importLxScript);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   Future<void> _toggle(PluginEntryState entry) async {
     final id = entry.id;
     if (_busy.contains(id)) return;
@@ -557,9 +658,12 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
 
     final accountEntries = <PluginEntryState>[];
     final sourceEntries = <PluginEntryState>[];
+    final lxEntries = <PluginEntryState>[];
     for (final entry in entries) {
       if (pluginInAccountGroup(entry.manifest)) {
         accountEntries.add(entry);
+      } else if (entry.manifest?.isLxScript == true) {
+        lxEntries.add(entry);
       } else {
         sourceEntries.add(entry);
       }
@@ -567,6 +671,16 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     final reduceMotion = ref.watch(
       appSettingsProvider.select((settings) => settings.reduceMotion),
     );
+    final accountIds = <String>{for (final entry in accountEntries) entry.id};
+    final lxIds = <String>{for (final entry in lxEntries) entry.id};
+    final accountUpdateCount = updateItems
+        .where((item) => accountIds.contains(item.pluginId))
+        .length;
+    final lxUpdateCount = updateItems
+        .where((item) => lxIds.contains(item.pluginId))
+        .length;
+    final sourceUpdateCount =
+        updateItems.length - accountUpdateCount - lxUpdateCount;
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -665,12 +779,27 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                           sectionKey: const ValueKey<String>(
                             'plugins-section-account',
                           ),
+                          toggleKey: const ValueKey<String>(
+                            'plugins-group-toggle-account',
+                          ),
                           account: true,
                           title: '账号插件',
                           subtitle: '登录、会员与云端歌单，同一时间只用一个账号',
                           icon: Icons.account_circle_rounded,
                           entries: accountEntries,
                           emptyText: '还没有账号插件，账号登录与云端歌单由它提供',
+                          expanded: _accountGroupExpanded,
+                          reduceMotion: reduceMotion,
+                          runningCount: accountEntries
+                              .where(
+                                (entry) => entry.status == PluginStatus.running,
+                              )
+                              .length,
+                          updateCount: accountUpdateCount,
+                          onToggleExpanded: () => _setGroupExpanded(
+                            account: true,
+                            expanded: !_accountGroupExpanded,
+                          ),
                           busyIds: _busy,
                           onTap: (entry) =>
                               context.push('/plugins/${entry.id}'),
@@ -683,12 +812,27 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                           sectionKey: const ValueKey<String>(
                             'plugins-section-source',
                           ),
+                          toggleKey: const ValueKey<String>(
+                            'plugins-group-toggle-source',
+                          ),
                           account: false,
                           title: '音源插件',
                           subtitle: '搜索、取流和歌词，可以同时启用多个',
                           icon: Icons.library_music_rounded,
                           entries: sourceEntries,
                           emptyText: '还没有音源插件，搜索、取流与歌词由它提供',
+                          expanded: _sourceGroupExpanded,
+                          reduceMotion: reduceMotion,
+                          runningCount: sourceEntries
+                              .where(
+                                (entry) => entry.status == PluginStatus.running,
+                              )
+                              .length,
+                          updateCount: sourceUpdateCount,
+                          onToggleExpanded: () => _setGroupExpanded(
+                            account: false,
+                            expanded: !_sourceGroupExpanded,
+                          ),
                           busyIds: _busy,
                           onTap: (entry) =>
                               context.push('/plugins/${entry.id}'),
@@ -696,12 +840,67 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                           onReload: _reload,
                           onUninstall: _uninstall,
                         ),
+                        if (lxEntries.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: KesongSpace.lg),
+                          _PluginGroupSection(
+                            sectionKey: const ValueKey<String>(
+                              'plugins-section-lx',
+                            ),
+                            toggleKey: const ValueKey<String>(
+                              'plugins-group-toggle-lx',
+                            ),
+                            account: false,
+                            tone: _lxGroupTone(colors),
+                            title: '洛雪音源',
+                            subtitle: 'LX Music .js 脚本，可同时启用多个',
+                            icon: Icons.queue_music_rounded,
+                            entries: lxEntries,
+                            emptyText: '还没有洛雪音源',
+                            expanded: _lxGroupExpanded,
+                            reduceMotion: reduceMotion,
+                            runningCount: lxEntries
+                                .where(
+                                  (entry) =>
+                                      entry.status == PluginStatus.running,
+                                )
+                                .length,
+                            updateCount: lxUpdateCount,
+                            onToggleExpanded: () =>
+                                _setLxGroupExpanded(!_lxGroupExpanded),
+                            busyIds: _busy,
+                            onTap: (entry) =>
+                                context.push('/plugins/${entry.id}'),
+                            onToggle: _toggle,
+                            onReload: _reload,
+                            onUninstall: _uninstall,
+                          ),
+                        ],
                         const SizedBox(height: KesongSpace.xl),
                       ],
+                      // 添加洛雪音源独立于 .mplugin 插件安装：紧跟在分组下方上移展示，
+                      // 不依赖洛雪分组是否显示，未添加任何洛雪脚本时也能直接找到。
+                      KesongCard(
+                        key: const ValueKey<String>('plugins-lx-entry-card'),
+                        padding: EdgeInsets.zero,
+                        child: _InstallMethodRow(
+                          key: const ValueKey<String>('plugins-import-lx'),
+                          icon: Icons.music_note_rounded,
+                          title: '添加洛雪音源',
+                          subtitle: '导入 LX Music 第三方 .js 音源脚本',
+                          trailing: _picking
+                              ? const Icon(Icons.hourglass_top_rounded)
+                              : Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: colors.muted,
+                                ),
+                          onTap: _picking ? null : _importLxScript,
+                        ),
+                      ),
+                      const SizedBox(height: KesongSpace.xl),
                       _SectionHeading(
                         icon: Icons.add_rounded,
                         title: '安装与管理',
-                        subtitle: '从文件、网址安装，或用插件源发现更多',
+                        subtitle: '安装 .mplugin 插件包，或从插件源发现更多',
                         tone: PluginGroupTone(
                           background: colors.surfaceSoft,
                           foreground: colors.inkSoft,
@@ -1013,21 +1212,19 @@ class _EmptyPlugins extends StatelessWidget {
   }
 }
 
-/// 分组标题：色块图标 + 标题 + 说明 + 右侧（数量胶囊等）。
+/// 分组标题：色块图标 + 标题 + 说明。
 class _SectionHeading extends StatelessWidget {
   const _SectionHeading({
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.tone,
-    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final PluginGroupTone tone;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -1063,10 +1260,6 @@ class _SectionHeading extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: KesongSpace.xs),
-            trailing!,
-          ],
         ],
       ),
     );
@@ -1074,15 +1267,27 @@ class _SectionHeading extends StatelessWidget {
 }
 
 /// 已安装插件的分组：账号插件与音源插件分开展示，用各自色调与说明区分。
+PluginGroupTone _lxGroupTone(KesongColors colors) => PluginGroupTone(
+  background: colors.sageStart.withValues(alpha: colors.isJelly ? 0.72 : 1),
+  foreground: pluginSuccessTone(colors),
+);
+
 class _PluginGroupSection extends StatelessWidget {
   const _PluginGroupSection({
     required this.sectionKey,
+    required this.toggleKey,
     required this.account,
+    this.tone,
     required this.title,
     required this.subtitle,
     required this.icon,
     required this.entries,
     required this.emptyText,
+    required this.expanded,
+    required this.reduceMotion,
+    required this.runningCount,
+    required this.updateCount,
+    required this.onToggleExpanded,
     required this.busyIds,
     required this.onTap,
     required this.onToggle,
@@ -1091,12 +1296,19 @@ class _PluginGroupSection extends StatelessWidget {
   });
 
   final Key sectionKey;
+  final Key toggleKey;
   final bool account;
+  final PluginGroupTone? tone;
   final String title;
   final String subtitle;
   final IconData icon;
   final List<PluginEntryState> entries;
   final String emptyText;
+  final bool expanded;
+  final bool reduceMotion;
+  final int runningCount;
+  final int updateCount;
+  final VoidCallback onToggleExpanded;
   final Set<String> busyIds;
   final void Function(PluginEntryState entry) onTap;
   final void Function(PluginEntryState entry) onToggle;
@@ -1107,75 +1319,216 @@ class _PluginGroupSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    final tone = pluginGroupTone(colors, account: account);
     return Column(
       key: sectionKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _SectionHeading(
-          icon: icon,
+        _PluginGroupHeader(
+          toggleKey: toggleKey,
+          account: account,
+          tone: tone,
           title: title,
           subtitle: subtitle,
-          tone: tone,
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(
-              color: tone.background,
-              borderRadius: BorderRadius.circular(KesongRadius.pill),
-            ),
-            child: Text(
-              '${entries.length} 个',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: tone.foreground,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          icon: icon,
+          expanded: expanded,
+          reduceMotion: reduceMotion,
+          runningCount: runningCount,
+          totalCount: entries.length,
+          updateCount: updateCount,
+          onTap: onToggleExpanded,
         ),
-        const SizedBox(height: KesongSpace.xs),
-        if (entries.isEmpty)
-          KesongCard(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KesongSpace.md,
-              vertical: 14,
-            ),
-            child: Row(
-              children: <Widget>[
-                Icon(icon, size: 17, color: colors.muted),
-                const SizedBox(width: KesongSpace.xs),
-                Expanded(
-                  child: Text(
-                    emptyText,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
+        _InlineAccordionPanel(
+          expanded: expanded,
+          reduceMotion: reduceMotion,
+          padding: const EdgeInsets.only(top: KesongSpace.xs),
+          child: entries.isEmpty
+              ? KesongCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KesongSpace.md,
+                    vertical: 14,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(icon, size: 17, color: colors.muted),
+                      const SizedBox(width: KesongSpace.xs),
+                      Expanded(
+                        child: Text(
+                          emptyText,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : KesongCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: <Widget>[
+                      for (var i = 0; i < entries.length; i++) ...<Widget>[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            indent: 64,
+                            color: colors.lineSoft,
+                          ),
+                        _PluginRow(
+                          entry: entries[i],
+                          account: account,
+                          busy: busyIds.contains(entries[i].id),
+                          onTap: () => onTap(entries[i]),
+                          onToggle: () => onToggle(entries[i]),
+                          onReload: () => onReload(entries[i]),
+                          onUninstall: () => onUninstall(entries[i]),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PluginGroupHeader extends StatelessWidget {
+  const _PluginGroupHeader({
+    required this.toggleKey,
+    required this.account,
+    this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.expanded,
+    required this.reduceMotion,
+    required this.runningCount,
+    required this.totalCount,
+    required this.updateCount,
+    required this.onTap,
+  });
+
+  final Key toggleKey;
+  final bool account;
+  final PluginGroupTone? tone;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool expanded;
+  final bool reduceMotion;
+  final int runningCount;
+  final int totalCount;
+  final int updateCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final groupTone = tone ?? pluginGroupTone(colors, account: account);
+    final statusLabel = '运行中 $runningCount/$totalCount';
+    final updateLabel = updateCount > 0 ? '可更新 $updateCount' : null;
+    final semanticLabel = <String>[
+      title,
+      statusLabel,
+      ?updateLabel,
+      expanded ? '已展开，点按收起' : '已收起，点按展开',
+    ].join('，');
+    return KesongPressable(
+      key: toggleKey,
+      onTap: onTap,
+      semanticLabel: semanticLabel,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(KesongRadius.lg),
+          border: Border.all(color: colors.lineSoft),
+        ),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: groupTone.background,
+                borderRadius: BorderRadius.circular(KesongRadius.sm),
+              ),
+              child: Icon(icon, size: 19, color: groupTone.foreground),
             ),
-          )
-        else
-          KesongCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: <Widget>[
-                for (var i = 0; i < entries.length; i++) ...<Widget>[
-                  if (i > 0)
-                    Divider(height: 1, indent: 64, color: colors.lineSoft),
-                  _PluginRow(
-                    entry: entries[i],
-                    account: account,
-                    busy: busyIds.contains(entries[i].id),
-                    onTap: () => onTap(entries[i]),
-                    onToggle: () => onToggle(entries[i]),
-                    onReload: () => onReload(entries[i]),
-                    onUninstall: () => onUninstall(entries[i]),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      _GroupMetaPill(
+                        label: statusLabel,
+                        background: groupTone.background,
+                        foreground: groupTone.foreground,
+                      ),
+                      if (updateLabel != null)
+                        _GroupMetaPill(
+                          label: updateLabel,
+                          background: colors.accentSoft,
+                          foreground: colors.accentInk,
+                        ),
+                    ],
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-      ],
+            const SizedBox(width: 6),
+            _ExpandChevron(expanded: expanded, reduceMotion: reduceMotion),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupMetaPill extends StatelessWidget {
+  const _GroupMetaPill({
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: foreground,
+          fontWeight: FontWeight.w700,
+          height: 1.15,
+        ),
+      ),
     );
   }
 }
@@ -1275,11 +1628,18 @@ class _InlineAccordionPanel extends StatelessWidget {
     required this.expanded,
     required this.reduceMotion,
     required this.child,
+    this.padding = const EdgeInsets.fromLTRB(
+      KesongSpace.md,
+      0,
+      KesongSpace.md,
+      KesongSpace.md,
+    ),
   });
 
   final bool expanded;
   final bool reduceMotion;
   final Widget child;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -1289,15 +1649,7 @@ class _InlineAccordionPanel extends StatelessWidget {
         curve: KesongMotion.emphasized,
         alignment: Alignment.topCenter,
         child: expanded
-            ? Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KesongSpace.md,
-                  0,
-                  KesongSpace.md,
-                  KesongSpace.md,
-                ),
-                child: child,
-              )
+            ? Padding(padding: padding, child: child)
             : const SizedBox(width: double.infinity),
       ),
     );
@@ -1332,10 +1684,11 @@ class _PluginRow extends StatelessWidget {
     final author = manifest?.author?.trim();
     final tone = pluginGroupTone(colors, account: account);
     final roleLabel = pluginRoleLabel(manifest);
-    // 分组已经说明大类；只保留能补充信息的角色徽标（账号 · 音源 / 账号插件 / 音源补源）。
-    final showRoleBadge = account
-        ? roleLabel.contains('账号')
-        : roleLabel == '音源补源';
+    final libraryLabel = pluginLibraryLabel(manifest, pluginId: entry.id);
+    final qualityBadge = pluginQualityBadgeLabel(entry.record.qualities);
+    // 分组已经说明大类；音源分组内不再显示「音源插件 / 音源补源」角色徽标，
+    // 仅账号分组保留能补充信息的「账号 · 音源 / 账号插件」徽标。
+    final showRoleBadge = account && roleLabel.contains('账号');
     final subtitleParts = <String>[
       'v$version',
       if (author != null && author.isNotEmpty) author,
@@ -1353,7 +1706,10 @@ class _PluginRow extends StatelessWidget {
             onTap: onTap,
             haptic: false,
             scale: 0.99,
-            semanticLabel: '${entry.name}，v$version',
+            semanticLabel:
+                '${entry.name}，v$version'
+                '${libraryLabel != null ? '，支持曲库：$libraryLabel' : ''}'
+                '${qualityBadge != null ? '，最高音质：$qualityBadge' : ''}',
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
                 KesongSpace.md,
@@ -1363,18 +1719,13 @@ class _PluginRow extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: tone.background,
-                      borderRadius: BorderRadius.circular(KesongRadius.sm),
-                    ),
-                    child: Icon(
-                      pluginRoleIcon(manifest),
-                      size: 20,
-                      color: tone.foreground,
-                    ),
+                  PluginIcon(
+                    manifest: manifest,
+                    pluginId: entry.id,
+                    size: 40,
+                    iconSize: 20,
+                    background: tone.background,
+                    foreground: tone.foreground,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -1396,6 +1747,21 @@ class _PluginRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (libraryLabel != null) ...<Widget>[
+                          const SizedBox(height: 2),
+                          Text(
+                            '支持曲库：$libraryLabel',
+                            key: ValueKey<String>(
+                              'plugin-libraries-${entry.id}',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                              fontSize: 11.5,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                         const SizedBox(height: 5),
                         Wrap(
                           spacing: 6,
@@ -1403,7 +1769,20 @@ class _PluginRow extends StatelessWidget {
                           children: <Widget>[
                             if (showRoleBadge)
                               PluginRoleBadge(manifest: manifest),
+                            if (manifest?.isLxScript == true) ...<Widget>[
+                              const PluginTag(label: '洛雪兼容'),
+                              // 列表行右侧有开关，窄屏只剩约 94pt，这里用短标签避免溢出；
+                              // 详情页会展示完整的「未验证第三方脚本」说明。
+                              const PluginTag(label: '第三方脚本', warning: true),
+                            ],
                             PluginStatusBadge(entry: entry),
+                            if (qualityBadge != null)
+                              PluginQualityBadge(
+                                key: ValueKey<String>(
+                                  'plugin-quality-${entry.id}',
+                                ),
+                                label: qualityBadge,
+                              ),
                           ],
                         ),
                       ],

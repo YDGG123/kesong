@@ -37,42 +37,53 @@ class KesongPillChip extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       scale: 0.95,
-      child: AnimatedContainer(
-        duration: KesongMotion.normal,
-        curve: KesongMotion.emphasized,
-        constraints: BoxConstraints(minHeight: dense ? 34 : 38),
-        padding: EdgeInsets.symmetric(
-          horizontal: dense ? KesongSpace.sm : KesongSpace.md,
-          vertical: dense ? 6 : 8,
+      // 视觉保持紧凑胶囊，但整块触控区域始终不少于 44pt。
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: KesongTouch.minTarget,
+          minWidth: KesongTouch.minTarget,
         ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(KesongRadius.pill),
-          border: Border.all(
-            color: selected
-                ? (jelly
-                      ? colors.accent
-                      : colors.accent.withValues(alpha: 0.35))
-                : (jelly
-                      ? Color.alphaBlend(colors.line, colors.glassLine)
-                      : colors.line),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: fg,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: AnimatedContainer(
+            duration: KesongMotion.normal,
+            curve: KesongMotion.emphasized,
+            constraints: BoxConstraints(minHeight: dense ? 34 : 38),
+            padding: EdgeInsets.symmetric(
+              horizontal: dense ? KesongSpace.sm : KesongSpace.md,
+              vertical: dense ? 6 : 8,
+            ),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(KesongRadius.pill),
+              border: Border.all(
+                color: selected
+                    ? (jelly
+                          ? colors.accent
+                          : colors.accent.withValues(alpha: 0.35))
+                    : (jelly
+                          ? Color.alphaBlend(colors.line, colors.glassLine)
+                          : colors.line),
               ),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(icon, size: 15, color: fg),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

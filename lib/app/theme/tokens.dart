@@ -2,7 +2,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
-/// 全站主题风格（皮肤）。
+/// 全站主题风格（皮肤）。每套风格各自带浅色/深色色板。
 enum KesongThemeStyle {
   cream('奶油烘焙', '奶油底 · 暖乎乎'),
   jelly('琉璃果冻', '青提汽水 · 清透');

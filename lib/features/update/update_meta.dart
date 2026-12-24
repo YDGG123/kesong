@@ -7,7 +7,7 @@ import 'update_manifest.dart';
 /// 自动检查更新的本地元信息键：上次检查时间、已提醒版本、已忽略版本。
 const String kUpdateMetaKey = 'kesong.update.meta.v1';
 
-/// 内部版本标识（版本名 + 构建号）。
+/// 内部版本标识（版本名 + 构建号）。只用于记住提醒/忽略的是哪一次构建，
 String updateVersionKey({required String version, int? build}) =>
     build == null ? version : '$version+$build';
 

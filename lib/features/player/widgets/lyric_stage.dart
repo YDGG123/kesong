@@ -259,7 +259,8 @@ class _LyricStageState extends State<LyricStage> {
       _previewIndex.value = -1;
       return;
     }
-    // 松手不直接跳转：吸附到选中行并保留箭头，等用户点箭头才跳。
+    // 松手不直接跳转：吸附到选中行并保留箭头，等用户点箭头才跳；
+    // 没点箭头前不自动跟随。
     _scroll.value = layout.targetFor(index);
   }
 
@@ -324,6 +325,7 @@ class _LyricStageState extends State<LyricStage> {
                 child: CustomPaint(painter: painter, size: Size(width, height)),
               ),
               // 预览态：底部浮出「跳到 m:ss →」按钮，只有点它才会跳到对应时间点。
+              // 放在舞台底部居中而不是贴着选中行，避免长句换行时挡住歌词文字。
               Positioned(
                 left: 0,
                 right: 0,
@@ -839,6 +841,7 @@ class _LyricPainter extends CustomPainter {
           }
 
           // 逐字高亮：先画未唱底色，再按进度裁切画高亮字。
+          // 两遍普通文字绘制，不依赖 background-clip，老 iOS 也稳。
           token.normal.paint(canvas, origin);
           final start = token.time!;
           final end = token.end ?? start;

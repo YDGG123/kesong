@@ -75,7 +75,7 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
             "cachePromote" -> cachePromote(call, result)
             "cacheList" -> cacheList(result)
             "cacheDelete" -> cacheDelete(call, result)
-            "cacheClear" -> cacheClear(result)
+            "cacheClear" -> cacheClear(call, result)
             "cacheStat" -> cacheStat(result)
             else -> result.notImplemented()
         }
@@ -361,13 +361,22 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
         result.success(mapOf("removed" to removed))
     }
 
-    private fun cacheClear(result: MethodChannel.Result) {
+    private fun cacheClear(call: MethodCall, result: MethodChannel.Result) {
+        // 已下载保留的歌曲（keep）连同封面不删，只清自动缓存与其余封面。
+        val keep = (call.argument<List<*>>("keep") ?: emptyList<Any?>())
+            .mapNotNull { it as? String }
+            .map { safeName(it) }
+            .toSet()
         var removed = 0
         cacheDir.listFiles()?.forEach { item ->
-            if (item.isFile && item.delete()) removed += 1
+            if (item.isFile && !keep.contains(item.nameWithoutExtension) && item.delete()) {
+                removed += 1
+            }
         }
         coverDir.listFiles()?.forEach { item ->
-            if (item.isFile) item.delete()
+            if (item.isFile && !keep.contains(item.nameWithoutExtension)) {
+                item.delete()
+            }
         }
         result.success(mapOf("removed" to removed))
     }

@@ -63,7 +63,7 @@ class LyricDocument {
     return lo;
   }
 
-  /// 当前行里每个字的演唱进度（0~1）。
+  /// 当前行里每个字的演唱进度（0~1）。没有词级时间轴返回 null。
   static double wordProgress(LyricWord word, double cursor) {
     final span = word.end - word.time;
     if (span <= 0) return cursor >= word.time ? 1 : 0;

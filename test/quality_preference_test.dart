@@ -21,13 +21,24 @@ void main() {
       expect(qualityRankForBitrate(128000), 1);
       expect(qualityRankForBitrate(null), 0);
     });
+
+    test('声明档位兜底码率与分档阈值一致', () {
+      expect(bitrateForQualityRank(3), 700000);
+      expect(bitrateForQualityRank(2), 320000);
+      expect(bitrateForQualityRank(1), 128000);
+      expect(bitrateForQualityRank(0), 0);
+      expect(bitrateForQualityRank(null), 0);
+      expect(qualityRankForBitrate(bitrateForQualityRank(3)), 3);
+      expect(qualityLabelForBitrate(bitrateForQualityRank(2)), '高品');
+      expect(qualityLabelForBitrate(bitrateForQualityRank(1)), '标准');
+    });
   });
 
   group('音质偏好', () {
-    test('未知或缺失的存盘值回到无损优先', () {
+    test('未知或缺失的存盘值回到高品优先（320K）', () {
       expect(
-        AudioQualityPreference.fromName('high'),
-        AudioQualityPreference.high,
+        AudioQualityPreference.fromName('lossless'),
+        AudioQualityPreference.lossless,
       );
       expect(
         AudioQualityPreference.fromName('standard'),
@@ -35,11 +46,11 @@ void main() {
       );
       expect(
         AudioQualityPreference.fromName('loudness'),
-        AudioQualityPreference.lossless,
+        AudioQualityPreference.high,
       );
       expect(
         AudioQualityPreference.fromName(null),
-        AudioQualityPreference.lossless,
+        AudioQualityPreference.high,
       );
     });
 

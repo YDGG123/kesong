@@ -54,6 +54,7 @@ class PluginSourcesState {
     };
     final byId = <String, PluginSourceUpdateCandidate>{};
     for (final config in sources) {
+      if (isStaleOfficialPluginSourceForCurrentChannel(config.url)) continue;
       final index = indexes[config.url];
       if (index == null) continue;
       for (final entry in index.plugins.values) {
@@ -98,20 +99,47 @@ class PluginSourcesNotifier extends Notifier<PluginSourcesState> {
     _bootstrapped = true;
     var sources = await _store.load();
     final defaultUrl = ref.read(defaultOfficialPluginSourceUrlProvider);
-    if (defaultUrl != null &&
-        !sources.any((source) => source.url == defaultUrl)) {
-      try {
-        sources = await _store.add(
-          defaultUrl,
-          name: kDefaultOfficialPluginSourceName,
+    if (defaultUrl != null) {
+      // 升级覆盖安装 / 切换正式与开发渠道时，清掉旧渠道残留的官方源，
+      // 只保留当前渠道官方源和用户自己添加的其他插件源。
+      final cleaned = sources
+          .where(
+            (source) => !isStaleOfficialPluginSource(source.url, defaultUrl),
+          )
+          .toList();
+      var changed = cleaned.length != sources.length;
+      if (!cleaned.any((source) => source.url == defaultUrl)) {
+        cleaned.add(
+          PluginSourceConfig(
+            url: defaultUrl,
+            name: kDefaultOfficialPluginSourceName,
+            addedAt: _now,
+          ),
         );
-      } catch (_) {
-        // 默认源写入失败不阻塞其它源加载。
+        changed = true;
+      }
+      if (changed) {
+        sources = cleaned;
+        try {
+          await _store.save(sources);
+        } catch (_) {
+          // 旧渠道源清理写盘失败不阻塞启动，内存状态仍按当前渠道过滤。
+        }
+      } else {
+        sources = cleaned;
       }
     }
     final indexes = await _store.loadIndexes();
     final validUrls = sources.map((s) => s.url).toSet();
+    final hadStaleIndex = indexes.keys.any((url) => !validUrls.contains(url));
     indexes.removeWhere((url, _) => !validUrls.contains(url));
+    if (hadStaleIndex) {
+      try {
+        await _store.saveIndexes(indexes);
+      } catch (_) {
+        // 索引缓存清理失败不影响当前内存状态。
+      }
+    }
     state = PluginSourcesState(
       bootstrapped: true,
       sources: List<PluginSourceConfig>.unmodifiable(sources),
@@ -191,10 +219,14 @@ class PluginSourcesNotifier extends Notifier<PluginSourcesState> {
     return error;
   }
 
-  /// 添加插件源并立即拉取一次；地址不合法/重复时抛 [PluginSourceException]。
+  /// 添加插件源并立即拉取一次；地址不合法/重复/属于另一渠道官方源时抛 [PluginSourceException]。
   Future<String?> addSource(String rawUrl) async {
     await bootstrap();
-    final next = await _store.add(rawUrl);
+    final normalized = parsePluginSourceUrl(rawUrl).toString();
+    if (isStaleOfficialPluginSourceForCurrentChannel(normalized)) {
+      throw const PluginSourceException('当前版本不能使用其他通道的官方插件源');
+    }
+    final next = await _store.add(normalized);
     state = PluginSourcesState(
       bootstrapped: state.bootstrapped,
       sources: List<PluginSourceConfig>.unmodifiable(next),

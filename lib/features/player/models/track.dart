@@ -71,7 +71,7 @@ class KugouAuthTicket {
   }
 }
 
-/// 一首歌的元数据。
+/// 一首歌的元数据。纯数据、可序列化，便于队列持久化与测试。
 @immutable
 class Track {
   Track({

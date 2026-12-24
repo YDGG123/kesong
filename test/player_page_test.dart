@@ -2,14 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/state/app_settings.dart';
+import 'package:kesong/core/diagnostics/kesong_log.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/app/theme/tokens.dart';
+import 'package:kesong/features/player/data/community_resolvers.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
 import 'package:kesong/features/player/models/lyric.dart';
+import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/player/player_controller.dart';
@@ -24,6 +27,7 @@ class _PageHarness {
   _PageHarness({
     void Function(FakeKugouClient client)? configure,
     bool loggedIn = false,
+    List<CommunityResolver> resolvers = const <CommunityResolver>[],
   }) : store = MemoryKeyValueStore(),
        engine = FakePlayerEngine(),
        kugou = FakeKugouClient() {
@@ -34,8 +38,11 @@ class _PageHarness {
         keyValueStoreProvider.overrideWithValue(store),
         cacheNativeProvider.overrideWithValue(FakeCacheNative()),
         playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
-        musicCatalogProvider.overrideWithValue(buildTestCatalog(kugou: kugou)),
+        musicCatalogProvider.overrideWithValue(
+          buildTestCatalog(kugou: kugou, resolvers: resolvers),
+        ),
         sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
         ...pluginAccountOverrides(loggedIn: loggedIn),
       ],
@@ -101,6 +108,31 @@ class _PageHarness {
   }
 }
 
+class _NullBitrateResolver implements CommunityResolver {
+  _NullBitrateResolver({required this.name});
+
+  @override
+  String get id => 'null-bitrate-$name';
+
+  @override
+  final String name;
+
+  @override
+  Set<MusicSource> get supports => <MusicSource>{MusicSource.kugou};
+
+  @override
+  Future<PlayUrl> resolve(Track track) async =>
+      PlayUrl(url: 'https://cdn.test/${track.ref}.mp3', format: 'mp3');
+}
+
+class _NullBitrateCappedResolver extends _NullBitrateResolver
+    implements QualityCappedResolver {
+  _NullBitrateCappedResolver({required super.name, this.maxQualityRank});
+
+  @override
+  final int? maxQualityRank;
+}
+
 void _cleanup(WidgetTester tester, _PageHarness h) {
   addTearDown(() async {
     // 先卸载页面停掉逐帧 Ticker，再释放容器，避免残留帧回调访问已销毁的容器。
@@ -116,7 +148,7 @@ void main() {
     await h.pump(tester);
 
     expect(find.text('正在播放'), findsOneWidget);
-    expect(find.text('酷狗 · 高品 · 无损不可用'), findsOneWidget);
+    expect(find.text('酷狗 · 高品'), findsOneWidget);
     expect(find.text('稻香'), findsOneWidget);
     expect(find.text('周杰伦'), findsOneWidget);
     expect(find.text('魔杰座'), findsOneWidget);
@@ -767,7 +799,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: actions, matching: find.text('离线缓存')),
+      find.descendant(of: actions, matching: find.text('下载')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: actions, matching: find.text('导出歌曲')),
       findsOneWidget,
     );
     expect(
@@ -800,7 +836,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     // 未登录点喜欢：不写本地假收藏，提示启用酷狗官方插件。
-    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    expect(find.text('请先在「我的」右上角「插件」中启用账号插件'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 400));
     final container = ProviderScope.containerOf(
@@ -820,17 +856,16 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('track-actions-sheet')),
-        matching: find.text('离线缓存'),
+        matching: find.text('下载'),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('已开始缓存《青花瓷》'), findsOneWidget);
+    expect(find.textContaining('已开始下载《青花瓷》'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(
-      container.read(cacheControllerProvider).entries[kTrackC.id],
-      isNotNull,
-    );
+    final cached = container.read(cacheControllerProvider).entries[kTrackC.id];
+    expect(cached, isNotNull);
+    expect(cached!.downloaded, isTrue);
 
     // 清空待播：只留当前曲，提示清掉的数量。
     await tester.tap(find.bySemanticsLabel('清空待播'));
@@ -868,7 +903,7 @@ void main() {
     await tester.tap(find.text('去登录'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    expect(find.text('请先在「我的」右上角「插件」中启用账号插件'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1071,6 +1106,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('补源没回报码率但声明最高 320K 时，播放页标为高品并提示无损不可用', (tester) async {
+    final h = _PageHarness(
+      configure: (client) =>
+          client.onResolve = (_) async => throw const SourceException('官方失败'),
+      resolvers: <CommunityResolver>[
+        _NullBitrateCappedResolver(name: '煎饼搜', maxQualityRank: 2),
+      ],
+    );
+    _cleanup(tester, h);
+    final track = Track(
+      id: 'kugou:hashA',
+      source: MusicSource.kugou,
+      title: '아니 (Not)',
+      artist: 'PUNCH',
+      ref: 'hashA',
+      quality: 'flac',
+    );
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setQualityPreference(AudioQualityPreference.lossless);
+    await h.pump(tester, track: track);
+
+    expect(find.text('酷狗 · 高品 · 煎饼搜解析 · 无损不可用'), findsOneWidget);
+    expect(find.text('酷狗 · 无损 · 煎饼搜解析'), findsNothing);
+  });
+
+  testWidgets('补源既没码率也没声明档位时，不沿用搜索源的无损标称', (tester) async {
+    final h = _PageHarness(
+      configure: (client) =>
+          client.onResolve = (_) async => throw const SourceException('官方失败'),
+      resolvers: <CommunityResolver>[_NullBitrateResolver(name: '自装')],
+    );
+    _cleanup(tester, h);
+    final track = Track(
+      id: 'kugou:hashA',
+      source: MusicSource.kugou,
+      title: '아니 (Not)',
+      artist: 'PUNCH',
+      ref: 'hashA',
+      quality: 'flac',
+    );
+    await h.pump(tester, track: track);
+
+    expect(find.text('酷狗 · 自装解析'), findsOneWidget);
+    expect(find.text('酷狗 · 无损 · 自装解析'), findsNothing);
+  });
+
   testWidgets('歌曲更多操作面板：不喜欢当前曲会切下一首并移出队列，已不喜欢的曲可恢复推荐', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
@@ -1125,5 +1207,35 @@ void main() {
       kTrackC.id,
     ]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页创建与销毁写入导航日志', (tester) async {
+    final log = KesongLog.instance;
+    log.resetForTesting();
+    addTearDown(log.resetForTesting);
+    final h = _PageHarness();
+    addTearDown(h.dispose);
+    await h.pump(tester);
+
+    final opened = log.entries
+        .where(
+          (entry) =>
+              entry.category == 'nav' && entry.event == 'player.page.open',
+        )
+        .toList();
+    expect(opened, hasLength(1));
+    final instance = opened.single.fields['instance'];
+    expect(instance, isA<int>());
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    final disposed = log.entries
+        .where(
+          (entry) =>
+              entry.category == 'nav' && entry.event == 'player.page.dispose',
+        )
+        .toList();
+    expect(disposed, hasLength(1));
+    expect(disposed.single.fields['instance'], instance);
   });
 }

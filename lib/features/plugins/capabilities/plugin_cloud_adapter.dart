@@ -180,7 +180,7 @@ class PluginFmFeedback {
   };
 }
 
-/// 宿主侧对云端能力的统一调用入口。
+/// 宿主侧对 M-C 能力的统一调用入口。冻结契约见 `docs/plugin-system-plan.md` §6.6。
 class PluginCloudGateway {
   PluginCloudGateway(this._manager);
 
@@ -342,7 +342,7 @@ class PluginCloudGateway {
     return out;
   }
 
-  /// 支持 `recommendations@1.getRecommendationEntries` 的来源，返回发现页。
+  /// 支持 `recommendations@1.getRecommendationEntries` 的来源，返回发现页
   Future<List<PluginRecommendationEntry>> getRecommendationEntries(
     String sourceId,
   ) async {
@@ -382,7 +382,7 @@ class PluginCloudGateway {
     return out;
   }
 
-  /// 支持 `recommendations@1.getFmOptions` 的频道返回可选项目录（例如 QQ 音乐。
+  /// 支持 `recommendations@1.getFmOptions` 的频道返回可选项目录（例如 QQ 音乐
   Future<PluginFmOptionCatalog> getFmOptions(
     String sourceId,
     String channelId,

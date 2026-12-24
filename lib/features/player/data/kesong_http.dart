@@ -20,12 +20,16 @@ class HttpProbeResult {
     required this.contentLength,
     required this.contentRange,
     required this.contentType,
+    this.headBytes = const <int>[],
   });
 
   final int statusCode;
   final int contentLength;
   final String contentRange;
   final String contentType;
+
+  /// 响应头前几个字节（最多 64 字节），用于判断 `fLaC`/ID3 等文件头魔数。
+  final List<int> headBytes;
 
   bool get ok => statusCode >= 200 && statusCode < 400;
 
@@ -195,6 +199,8 @@ class KesongHttpClient {
   }) async {
     try {
       final request = await _client.getUrl(uri).timeout(timeout);
+      request.followRedirects = true;
+      request.maxRedirects = 5;
       request.headers.set(
         HttpHeaders.userAgentHeader,
         headers?['User-Agent'] ?? defaultUserAgent,
@@ -209,16 +215,42 @@ class KesongHttpClient {
         });
       }
       final response = await request.close().timeout(timeout);
-      final result = HttpProbeResult(
+      // 只读取首个数据块（最多 64 字节）识别魔数后立刻取消流，不再 drain 整文件：
+      // 避免服务器忽略 Range 返回 HTTP 200 大文件时卡到 8 秒超时，也大幅加快探测返回。
+      final magic = <int>[];
+      final firstChunk = Completer<void>();
+      late StreamSubscription<List<int>> sub;
+      sub = response.listen(
+        (chunk) {
+          final remaining = 64 - magic.length;
+          if (remaining > 0) magic.addAll(chunk.take(remaining));
+          if (magic.length >= 16 && !firstChunk.isCompleted) {
+            firstChunk.complete();
+          }
+        },
+        onError: (_) {
+          if (!firstChunk.isCompleted) firstChunk.complete();
+        },
+        onDone: () {
+          if (!firstChunk.isCompleted) firstChunk.complete();
+        },
+      );
+      final dataWait = timeout < const Duration(seconds: 2)
+          ? timeout
+          : const Duration(seconds: 2);
+      await firstChunk.future.timeout(dataWait, onTimeout: () {});
+      try {
+        await sub.cancel();
+      } catch (_) {}
+      return HttpProbeResult(
         statusCode: response.statusCode,
         contentLength: response.contentLength,
         contentRange:
             response.headers.value(HttpHeaders.contentRangeHeader) ?? '',
         contentType:
             response.headers.value(HttpHeaders.contentTypeHeader) ?? '',
+        headBytes: List<int>.unmodifiable(magic),
       );
-      await response.drain<void>().timeout(timeout);
-      return result;
     } catch (error) {
       throw _friendlyError(error);
     }

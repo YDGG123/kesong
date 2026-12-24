@@ -60,6 +60,7 @@ class _DislikeHarness {
         playbackClockProvider.overrideWithValue(
           PlaybackClock(nowMicros: () => 0),
         ),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         ...pluginAccountOverrides(loggedIn: loggedIn, gateway: this.api),
       ],
     );

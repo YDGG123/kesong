@@ -1,4 +1,4 @@
-/// 更新通道：默认正式通道；构建时传 `--dart-define=KESONG_UPDATE_CHANNEL=dev`。
+/// 更新通道：默认正式通道；构建时传 `--dart-define=KESONG_UPDATE_CHANNEL=dev`
 const String kUpdateChannel = String.fromEnvironment(
   'KESONG_UPDATE_CHANNEL',
   defaultValue: 'release',
@@ -7,7 +7,7 @@ const String kUpdateChannel = String.fromEnvironment(
 /// 是否为开发通道构建；只有开发版会检查开发清单。
 const bool kIsDevUpdateChannel = kUpdateChannel == 'dev';
 
-/// 正式通道清单地址：Gitee 正式发布仓库主清单 + GitHub 回退清单。
+/// 正式通道清单地址：Gitee 发布仓主清单 + GitHub 主仓回退清单。
 const String kReleaseUpdateManifestUrlsRaw =
     'https://gitee.com/DsgGyida/kesong/raw/main/update.json,'
     'https://raw.githubusercontent.com/YDGG123/kesong/main/update.json';
@@ -16,7 +16,7 @@ const String kReleaseUpdateManifestUrlsRaw =
 const String kDevUpdateManifestUrlsRaw =
     'https://gitee.com/DsgGyida/kesong-dev/raw/master/update-dev.json';
 
-/// 更新清单地址，支持用英文逗号分隔多个。
+/// 更新清单地址，支持用英文逗号分隔多个：
 const String kUpdateManifestUrlsRaw = String.fromEnvironment(
   'KESONG_UPDATE_MANIFEST_URL',
   defaultValue: kIsDevUpdateChannel

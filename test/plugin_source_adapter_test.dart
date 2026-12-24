@@ -13,6 +13,24 @@ import 'package:kesong/features/player/models/track.dart';
 
 import 'support/plugin_test_support.dart';
 
+class _CancellableFakeRuntime extends FakePluginRuntime
+    implements CancellablePluginRuntime {
+  String? cancelledSourceId;
+  String? cancelledCapability;
+  String? cancelledMethod;
+
+  @override
+  void cancelInvocation({
+    required String sourceId,
+    required String capability,
+    required String method,
+  }) {
+    cancelledSourceId = sourceId;
+    cancelledCapability = capability;
+    cancelledMethod = method;
+  }
+}
+
 PluginManifest _manifest({
   String id = 'hello-music',
   List<String> requires = const <String>[
@@ -674,6 +692,57 @@ void main() {
         playbackConstants: {'foreignSources': <String>[]},
       );
       expect(empty.accepts(const MusicSource('qq')), isFalse);
+    });
+
+    test('maxQualityRank 读取 playback.audio@1 声明的最高音质档位', () {
+      final runtime = FakePluginRuntime();
+      expect(buildResolver(runtime).maxQualityRank, isNull);
+      expect(
+        buildResolver(
+          runtime,
+          playbackConstants: {
+            'qualities': ['standard', 'high'],
+          },
+        ).maxQualityRank,
+        2,
+      );
+      expect(
+        buildResolver(
+          runtime,
+          playbackConstants: {
+            'qualities': ['standard', 'high', 'lossless'],
+          },
+        ).maxQualityRank,
+        3,
+      );
+      expect(
+        buildResolver(
+          runtime,
+          playbackConstants: {
+            'qualities': ['unknown', 'LOW'],
+          },
+        ).maxQualityRank,
+        isNull,
+      );
+    });
+
+    test('dynamicQuality 标记洛雪脚本实际音质随线路波动；取消会转发到可取消运行时', () {
+      final runtime = _CancellableFakeRuntime();
+      final dynamic = buildResolver(
+        runtime,
+        playbackConstants: {
+          'qualities': ['standard', 'high', 'lossless'],
+          'dynamicQuality': true,
+        },
+      );
+      expect(dynamic.qualityIsDynamic, isTrue);
+      expect(buildResolver(runtime).qualityIsDynamic, isFalse);
+      dynamic.cancelPending();
+      expect(runtime.cancelledSourceId, dynamic.declaration.id);
+      expect(runtime.cancelledCapability, 'playback.audio@1');
+      expect(runtime.cancelledMethod, 'getAudioSource');
+      // 普通 Fake 运行时没有取消能力，cancelPending 安全空操作。
+      buildResolver(FakePluginRuntime()).cancelPending();
     });
 
     test('resolve：传外来歌曲 DTO（带 source 不带 data），返回 PlayUrl；缺失能力报错', () async {

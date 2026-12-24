@@ -478,6 +478,19 @@ const String kPluginGlueJs = r'''
     },
   };
 
+  // 洛雪兼容脚本专用通道：仅 `kind: "lx-script"` 的插件可调用，宿主侧另有公网校验。
+  host.lx = {
+    fetch: function (url, opts) {
+      return __hostCall('lx.fetch', [String(url), opts === undefined ? null : opts]);
+    },
+    checkUrl: function (url) {
+      return __hostCall('lx.checkUrl', [String(url)]);
+    },
+    probeUrl: function (url, opts) {
+      return __hostCall('lx.probeUrl', [String(url), opts === undefined ? null : opts]);
+    },
+  };
+
   function __binaryCall(name, args) {
     return __hostCall(name, args);
   }
@@ -736,9 +749,13 @@ const String kPluginGlueJs = r'''
     return JSON.stringify(out);
   };
 
+  var __ks_activeCallId = null;
   globalThis.__ks_invoke_start = function (sourceId, capability, method, argsJson, callId) {
     __ks_result = null;
+    __ks_activeCallId = callId;
     function finish(obj) {
+      // 旧调用被取消/被新调用覆盖后，迟到的结果不能污染当前调用的结果槽。
+      if (callId !== __ks_activeCallId) return;
       try { __ks_result = JSON.stringify(obj); }
       catch (e) { __ks_result = JSON.stringify({ callId: callId, ok: false, error: { code: 'invalid-argument', message: '返回值无法序列化为 JSON' } }); }
     }
@@ -761,7 +778,8 @@ const String kPluginGlueJs = r'''
     }
   };
 
-  globalThis.__ks_take_result = function () {
+  globalThis.__ks_take_result = function (callId) {
+    if (callId !== undefined && callId !== null && callId !== __ks_activeCallId) return '';
     var r = __ks_result;
     if (r === null || r === undefined) return '';
     __ks_result = null;

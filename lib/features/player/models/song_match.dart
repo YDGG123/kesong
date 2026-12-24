@@ -34,7 +34,7 @@ bool sameSongFields(
   return artistKeyA.contains(artistKeyB) || artistKeyB.contains(artistKeyA);
 }
 
-/// 两首曲目是否同一首歌：同源且都有 ref 时按 ref（忽略大小写）。
+/// 两首曲目是否同一首歌：同源且都有 ref 时按 ref（忽略大小写）；
 bool sameTrack(Track a, Track b) {
   if (a.source == b.source) {
     final left = a.ref.trim().toLowerCase();

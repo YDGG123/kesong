@@ -18,9 +18,13 @@ import '../features/player/player_page.dart';
 import '../features/plugins/ui/plugin_detail_page.dart';
 import '../features/plugins/ui/plugins_page.dart';
 import '../features/search/search_page.dart';
+import '../features/settings/diagnostics_page.dart';
 import '../features/settings/disliked_page.dart';
 import '../features/settings/settings_page.dart';
+import '../features/settings/open_source_page.dart';
 import '../features/shell/app_shell.dart';
+import '../features/shell/kesong_branch_pager.dart';
+import '../core/diagnostics/kesong_navigation_log.dart';
 
 /// 全局 Navigator key：应用级弹层（如分享/打开插件时的安装确认）使用。
 final GlobalKey<NavigatorState> kesongNavigatorKey =
@@ -31,14 +35,22 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
   return GoRouter(
     navigatorKey: kesongNavigatorKey,
     initialLocation: '/search',
+    observers: <NavigatorObserver>[KesongNavigationLogObserver()],
     routes: <RouteBase>[
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (context, state, navigationShell) => AppShell(
           navigationShell: navigationShell,
           shellPopupCount: popupCount,
         ),
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            KesongBranchPager(
+              currentIndex: navigationShell.currentIndex,
+              onBranchSelected: (index) => navigationShell.goBranch(index),
+              children: children,
+            ),
         branches: <StatefulShellBranch>[
           StatefulShellBranch(
+            preload: true,
             observers: <NavigatorObserver>[_ShellPopupObserver(popupCount)],
             routes: <RouteBase>[
               GoRoute(
@@ -49,6 +61,7 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
             ],
           ),
           StatefulShellBranch(
+            preload: true,
             observers: <NavigatorObserver>[_ShellPopupObserver(popupCount)],
             routes: <RouteBase>[
               GoRoute(
@@ -64,6 +77,10 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
         path: '/player',
         name: 'player',
         pageBuilder: (context, state) {
+          logKesongPlayerRouteBuild(
+            name: state.name ?? 'player',
+            path: state.uri.path,
+          );
           // iOS 用原生推入转场，自带左侧边缘右滑返回手势。
           if (defaultTargetPlatform == TargetPlatform.iOS) {
             return CupertinoPage<void>(
@@ -151,6 +168,18 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
         ),
       ),
       GoRoute(
+        path: '/open-source',
+        name: 'openSource',
+        pageBuilder: (context, state) =>
+            _secondaryPage(state, const OpenSourcePage()),
+      ),
+      GoRoute(
+        path: '/diagnostics',
+        name: 'diagnostics',
+        pageBuilder: (context, state) =>
+            _secondaryPage(state, const DiagnosticsPage()),
+      ),
+      GoRoute(
         path: '/dislikes',
         name: 'dislikes',
         builder: (context, state) => const DislikedPage(),
@@ -166,7 +195,7 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
   );
 }
 
-/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute）。
+/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute），
 class _ShellPopupObserver extends NavigatorObserver {
   _ShellPopupObserver(this.popupCount);
 

@@ -3,13 +3,16 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:go_router/go_router.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/app.dart';
+import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/library/cache_controller.dart';
+import 'package:kesong/features/library/data/audio_export.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
@@ -23,6 +26,7 @@ import 'package:kesong/features/player/widgets/mini_player.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_store.dart';
 import 'package:kesong/features/plugins/auth/plugin_auth_models.dart';
+import 'package:kesong/features/plugins/manager/plugin_channel_config.dart';
 import 'package:kesong/features/plugins/manager/plugin_source_index.dart';
 import 'package:kesong/features/plugins/manager/plugin_sources.dart';
 import 'package:kesong/features/plugins/manager/plugin_update_notice.dart';
@@ -57,6 +61,7 @@ CacheEntry _cacheEntry(
   int? kbps = 128,
   String? lrc = '[00:00.00]离线歌词',
   String? coverPath,
+  bool downloaded = false,
 }) {
   return CacheEntry(
     id: track.id,
@@ -74,6 +79,7 @@ CacheEntry _cacheEntry(
     lrc: lrc,
     lyricV: lrc == null ? null : 2,
     bitrate: 128000,
+    downloaded: downloaded,
   );
 }
 
@@ -297,6 +303,40 @@ class _LoginSheetAccountsNotifier extends FakePluginAccountsNotifier {
   Future<void> cancelLogin(String pluginId, String sourceId) async {}
 }
 
+class _FakeAudioExportService implements AudioExportService {
+  final List<List<AudioExportFile>> calls = <List<AudioExportFile>>[];
+  int failuresRemaining = 0;
+  String errorMessage = '存储空间不足';
+
+  @override
+  Future<AudioExportReceipt> exportFiles(List<AudioExportFile> files) async {
+    calls.add(List<AudioExportFile>.of(files));
+    if (failuresRemaining > 0) {
+      failuresRemaining -= 1;
+      throw AudioExportException(errorMessage);
+    }
+    return AudioExportReceipt(count: files.length, directory: '音乐/可颂音乐');
+  }
+}
+
+Future<void> _openDownloadsPage(WidgetTester tester, _UiHarness h) async {
+  await h.goLibrary(tester);
+  await h.scrollTo(tester, find.byKey(const Key('library-downloads-overview')));
+  await tester.tap(find.byKey(const Key('library-downloads-overview')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openCacheEntryMenu(
+  WidgetTester tester,
+  _UiHarness h,
+  String id,
+) async {
+  final finder = find.byKey(Key('cache-entry-menu-$id'));
+  await h.scrollTo(tester, finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('我的页未登录：账号歌单与喜欢占主位，移除本地收藏和本地歌单入口', (tester) async {
     final h = _UiHarness();
@@ -306,7 +346,7 @@ void main() {
     await h.goLibrary(tester);
 
     expect(find.text('我的音乐'), findsOneWidget);
-    expect(find.text('账号歌单、喜欢与最近播放'), findsOneWidget);
+    expect(find.text('账号歌单、下载与最近播放'), findsOneWidget);
     expect(find.text('本地收藏'), findsNothing);
     expect(find.text('本地歌单'), findsNothing);
     expect(find.text('我喜欢'), findsOneWidget);
@@ -317,19 +357,23 @@ void main() {
     await h.scrollTo(tester, find.text('启用账号插件'));
     expect(find.text('启用账号插件'), findsOneWidget);
 
-    await h.scrollTo(tester, find.text('最近播放'));
-    expect(find.text('离线缓存'), findsOneWidget);
+    await h.scrollTo(
+      tester,
+      find.byKey(const Key('library-downloads-overview')),
+    );
+    expect(find.text('下载与缓存'), findsOneWidget);
+    expect(find.text('已下载 0 · 已缓存 1 · 占用 1.0MB'), findsOneWidget);
     expect(find.text('接着听'), findsOneWidget);
 
-    await tester.tap(find.text('最近播放'));
+    await tester.tap(find.text('接着听'));
     await tester.pumpAndSettle();
     expect(find.text('本机最近听了 2 首 · 最多保留 60 首'), findsOneWidget);
     await h.back(tester);
 
-    await tester.tap(find.text('离线缓存'));
+    await tester.tap(find.byKey(const Key('library-downloads-overview')));
     await tester.pumpAndSettle();
-    expect(find.text('边听边自动缓存 · 1 首'), findsOneWidget);
-    expect(find.text('已缓存歌曲'), findsOneWidget);
+    expect(find.text('已下载 0 首 · 自动缓存 1 首'), findsOneWidget);
+    expect(find.text('已缓存 1'), findsOneWidget);
     await h.back(tester);
 
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 1200));
@@ -337,14 +381,15 @@ void main() {
     await tester.tap(find.text('我喜欢'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    expect(find.text('请先在「我的」右上角「插件」中启用账号插件'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('我的页与 App 更新提示相同位置显示插件更新条与红点', (tester) async {
+  testWidgets('我的页右上角有独立插件入口，插件更新只亮插件红点并可进入插件页', (tester) async {
     final h = _UiHarness(
       extraOverrides: [
+        defaultOfficialPluginSourceUrlProvider.overrideWithValue(null),
         pluginUpdateNoticeProvider.overrideWithValue(
           <PluginSourceUpdateCandidate>[
             PluginSourceUpdateCandidate(
@@ -374,8 +419,19 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('插件 酷狗音乐 1.0.7 可更新'), findsOneWidget);
-    expect(find.byKey(const Key('settings-update-dot')), findsOneWidget);
+    expect(find.byKey(const Key('library-plugins-entry')), findsOneWidget);
+    expect(find.byKey(const Key('library-plugins-entry-dot')), findsOneWidget);
+    expect(find.byKey(const Key('settings-update-dot')), findsNothing);
     expect(find.byKey(const Key('library-update-banner')), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('library-plugins-entry'))).dx,
+      lessThan(tester.getTopLeft(find.byTooltip('设置与外观')).dx),
+    );
+
+    await tester.tap(find.byKey(const Key('library-plugins-entry')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('账号插件管登录与云端，音源插件管搜索与播放'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -622,6 +678,39 @@ void main() {
     }
     expect(tester.takeException(), isNull);
 
+    // 在账号切换器上横滑只滚动切换器，不触发发现 / 我的整页切换。
+    final switcher = find
+        .ancestor(
+          of: kugou,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is SingleChildScrollView &&
+                w.scrollDirection == Axis.horizontal,
+          ),
+        )
+        .first;
+    final switcherScroll = find.descendant(
+      of: switcher,
+      matching: find.byType(Scrollable),
+    );
+    final beforePixels = tester
+        .state<ScrollableState>(switcherScroll)
+        .position
+        .pixels;
+    final switcherRect = tester.getRect(switcher);
+    await tester.timedDragFrom(
+      Offset(switcherRect.left + 120, switcherRect.center.dy),
+      const Offset(-100, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(switcherScroll).position.pixels,
+      greaterThan(beforePixels),
+    );
+    expect(find.text('小萌'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsNothing);
+
     // 窄屏放不下三等分：第三个来源可以通过横向滚动看到。
     await tester.ensureVisible(netease);
     await tester.pumpAndSettle();
@@ -736,7 +825,8 @@ void main() {
     await h.seedRecents(<Track>[kTrackB, kTrackA]);
     await h.pump(tester);
     await h.goLibrary(tester);
-    await tester.tap(find.text('最近播放'));
+    await h.scrollTo(tester, find.text('接着听'));
+    await tester.tap(find.text('接着听'));
     await tester.pumpAndSettle();
     expect(find.text('本机最近听了 2 首 · 最多保留 60 首'), findsOneWidget);
     expect(find.text('晴天'), findsOneWidget);
@@ -782,14 +872,20 @@ void main() {
     await h.seedCache(<CacheEntry>[_cacheEntry(kTrackA)]);
     await h.pump(tester);
     await h.goLibrary(tester);
-    await tester.tap(find.text('离线缓存'));
+    await h.scrollTo(
+      tester,
+      find.byKey(const Key('library-downloads-overview')),
+    );
+    await tester.tap(find.byKey(const Key('library-downloads-overview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('边听边自动缓存 · 1 首'), findsOneWidget);
+    expect(find.text('下载与缓存'), findsOneWidget);
+    expect(find.text('已下载 0 首 · 自动缓存 1 首'), findsOneWidget);
     expect(find.text('10%'), findsOneWidget);
     expect(find.text('上限 10.0MB · 还能再存 9.0MB'), findsOneWidget);
-    expect(find.text('账号喜欢优先保留'), findsOneWidget);
-    expect(find.text('换源自动升级'), findsOneWidget);
+    expect(find.text('已下载 0 首'), findsOneWidget);
+    expect(find.text('已缓存 1 首'), findsOneWidget);
+    expect(find.text('总占用 1.0MB'), findsOneWidget);
     expect(find.text('稻香'), findsOneWidget);
     expect(find.text('标准'), findsOneWidget);
     expect(find.text('离线歌词'), findsOneWidget);
@@ -806,12 +902,14 @@ void main() {
     expect(h.container.read(playerControllerProvider).resolverName, '离线缓存');
     expect(find.byType(MiniPlayer), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('删除稻香的离线缓存'));
+    await tester.tap(find.byKey(const Key('cache-entry-menu-kugou:hashA')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cache-entry-delete-action')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('已删除「稻香」的离线缓存'), findsOneWidget);
-    expect(find.text('还没有缓存歌曲'), findsOneWidget);
-    expect(find.text('边听边自动缓存 · 0 首'), findsOneWidget);
+    expect(find.text('还没有歌曲'), findsOneWidget);
+    expect(find.text('已下载 0 首 · 自动缓存 0 首'), findsOneWidget);
     expect(h.native.files, isEmpty);
   });
 
@@ -820,27 +918,31 @@ void main() {
     await h.seedCache(<CacheEntry>[_cacheEntry(kTrackA)]);
     await h.pump(tester);
     await h.goLibrary(tester);
-    await tester.tap(find.text('离线缓存'));
+    await h.scrollTo(
+      tester,
+      find.byKey(const Key('library-downloads-overview')),
+    );
+    await tester.tap(find.byKey(const Key('library-downloads-overview')));
     await tester.pumpAndSettle();
     // 账号未登录时缓存页仍正常。
-    expect(find.text('账号喜欢优先保留'), findsOneWidget);
+    expect(find.text('已下载 0 首'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, '清空'));
+    await tester.tap(find.byKey(const Key('cache-clear-button')));
     await tester.pumpAndSettle();
-    expect(find.text('清空全部离线缓存？'), findsOneWidget);
+    expect(find.text('清空自动缓存？'), findsOneWidget);
     expect(find.textContaining('约 1.0MB'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '取消'));
     await tester.pumpAndSettle();
     expect(find.text('稻香'), findsOneWidget);
     expect(h.native.cleared, isFalse);
 
-    await tester.tap(find.widgetWithText(TextButton, '清空'));
+    await tester.tap(find.byKey(const Key('cache-clear-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, '清空缓存'));
+    await tester.tap(find.widgetWithText(TextButton, '清空缓存').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('已清空离线缓存'), findsOneWidget);
-    expect(find.text('还没有缓存歌曲'), findsOneWidget);
+    expect(find.text('已清空自动缓存'), findsOneWidget);
+    expect(find.text('还没有歌曲'), findsOneWidget);
     expect(h.native.cleared, isTrue);
     expect(h.native.files, isEmpty);
   });
@@ -896,23 +998,27 @@ void main() {
     await tester.pump();
 
     await h.goLibrary(tester);
-    await tester.tap(find.text('离线缓存'));
+    await h.scrollTo(
+      tester,
+      find.byKey(const Key('library-downloads-overview')),
+    );
+    await tester.tap(find.byKey(const Key('library-downloads-overview')));
     await tester.pumpAndSettle();
-    expect(find.text('正在缓存'), findsOneWidget);
+    expect(find.text('正在下载与缓存'), findsOneWidget);
     expect(find.text('D1'), findsOneWidget);
     expect(find.text('50%'), findsOneWidget);
     expect(find.text('512KB / 1.0MB'), findsOneWidget);
-    expect(find.text('没能缓存'), findsOneWidget);
+    expect(find.text('没能完成'), findsOneWidget);
     expect(find.text('FAIL'), findsOneWidget);
     expect(find.text('模拟下载失败'), findsOneWidget);
 
     await tester.tap(find.byTooltip('忽略这条失败记录'));
     await tester.pumpAndSettle();
-    expect(find.text('没能缓存'), findsNothing);
+    expect(find.text('没能完成'), findsNothing);
 
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.text('正在缓存'), findsNothing);
+    expect(find.text('正在下载与缓存'), findsNothing);
     expect(find.text('正在下的歌'), findsOneWidget);
   });
 
@@ -923,15 +1029,19 @@ void main() {
       ..unavailableMessage = '安卓端离线缓存还在路上';
     await h.pump(tester);
     await h.goLibrary(tester);
-    await tester.tap(find.text('离线缓存'));
+    await h.scrollTo(
+      tester,
+      find.byKey(const Key('library-downloads-overview')),
+    );
+    await tester.tap(find.byKey(const Key('library-downloads-overview')));
     await tester.pumpAndSettle();
-    expect(find.text('这台设备还没接入离线缓存'), findsOneWidget);
+    expect(find.text('这台设备还没接入下载与缓存'), findsOneWidget);
     expect(find.text('安卓端离线缓存还在路上'), findsOneWidget);
     expect(find.text('重新检查'), findsOneWidget);
 
     await tester.tap(find.text('重新检查'));
     await tester.pumpAndSettle();
-    expect(find.text('这台设备还没接入离线缓存'), findsOneWidget);
+    expect(find.text('这台设备还没接入下载与缓存'), findsOneWidget);
   });
 
   testWidgets('播放页操作药丸：账号喜欢/取消、加入账号歌单、离线缓存入口与状态', (tester) async {
@@ -994,8 +1104,8 @@ void main() {
     await tester.tap(find.text('已离线 · 高品'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('边听边自动缓存 · 1 首'), findsOneWidget);
-    expect(find.text('已缓存歌曲'), findsOneWidget);
+    expect(find.text('下载与缓存'), findsOneWidget);
+    expect(find.text('已下载 0 首 · 自动缓存 1 首'), findsOneWidget);
   });
 
   testWidgets('播放页不喜欢与喜欢互斥：已喜欢时点不喜欢先取消喜欢，点喜欢会恢复推荐', (tester) async {
@@ -1063,6 +1173,444 @@ void main() {
       isFalse,
     );
     expect(find.byTooltip('不喜欢'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('下载与缓存页：清空自动缓存保留已下载，单曲删除下载需确认', (tester) async {
+    final h = _UiHarness();
+    await h.seedCache(<CacheEntry>[
+      _cacheEntry(kTrackA, downloaded: true),
+      _cacheEntry(kTrackB),
+    ]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+
+    expect(find.text('已下载 1 首 · 自动缓存 1 首'), findsOneWidget);
+    expect(find.text('全部 2'), findsOneWidget);
+    expect(find.text('已下载 1'), findsOneWidget);
+    expect(find.text('已缓存 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cache-clear-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('清空自动缓存？'), findsOneWidget);
+    expect(find.textContaining('已下载保留的 1 首歌不会受影响'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '清空缓存').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('已清空自动缓存，保留 1 首已下载'), findsOneWidget);
+    expect(h.native.clearKeepCalls.last, <String>[kTrackA.id]);
+    expect(find.text('晴天'), findsNothing);
+    expect(find.text('稻香'), findsOneWidget);
+    expect(find.text('已下载 1 首 · 自动缓存 0 首'), findsOneWidget);
+    expect(find.text('全部 1'), findsOneWidget);
+    expect(find.text('已缓存 0'), findsOneWidget);
+
+    await _openCacheEntryMenu(tester, h, kTrackA.id);
+    expect(find.byKey(const Key('cache-entry-action-sheet')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cache-entry-delete-action')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除已下载歌曲？'), findsOneWidget);
+    expect(find.textContaining('清缓存也不会保留它了'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('稻香'), findsOneWidget);
+    expect(
+      h.container.read(cacheControllerProvider).entries.containsKey(kTrackA.id),
+      isTrue,
+    );
+
+    await _openCacheEntryMenu(tester, h, kTrackA.id);
+    await tester.tap(find.byKey(const Key('cache-entry-delete-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '删除'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('已删除《稻香》的下载'), findsOneWidget);
+    expect(find.text('还没有歌曲'), findsOneWidget);
+    expect(find.text('已下载 0 首 · 自动缓存 0 首'), findsOneWidget);
+    expect(h.native.files, isEmpty);
+    expect(h.native.deletedKeys, contains(_safeName(kTrackA.id)));
+  });
+
+  testWidgets('下载与缓存页：筛选后全部删除仅删已下载，自动缓存不受影响', (tester) async {
+    final h = _UiHarness();
+    await h.seedCache(<CacheEntry>[
+      _cacheEntry(kTrackA, downloaded: true),
+      _cacheEntry(kTrackB, downloaded: true),
+      _cacheEntry(kTrackC),
+    ]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+
+    expect(find.text('全部 3'), findsOneWidget);
+    expect(find.text('已下载 2'), findsOneWidget);
+    expect(find.text('已缓存 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cache-filter-downloaded')));
+    await tester.pumpAndSettle();
+    expect(find.text('清缓存也不会删，可随时导出'), findsOneWidget);
+    expect(find.text('稻香'), findsOneWidget);
+    expect(find.text('晴天'), findsOneWidget);
+    expect(find.text('青花瓷'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('cache-delete-all-downloads')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除全部已下载歌曲？'), findsOneWidget);
+    expect(find.textContaining('全部 2 首已下载歌曲'), findsOneWidget);
+    expect(find.textContaining('自动缓存不受影响'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '全部删除').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('已删除全部 2 首已下载歌曲'), findsOneWidget);
+    expect(find.text('还没有下载歌曲'), findsOneWidget);
+    expect(find.text('已下载 0 首 · 自动缓存 1 首'), findsOneWidget);
+    expect(find.text('全部 1'), findsOneWidget);
+    expect(find.text('已下载 0'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cache-filter-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('青花瓷'), findsOneWidget);
+    expect(find.text('稻香'), findsNothing);
+    expect(find.text('晴天'), findsNothing);
+    expect(
+      h.container.read(cacheControllerProvider).entries.keys.toList(),
+      <String>[kTrackC.id],
+    );
+  });
+
+  testWidgets('下载与缓存页：多选混合删除已下载与自动缓存需确认，完成后退出选择', (tester) async {
+    final h = _UiHarness();
+    await h.seedCache(<CacheEntry>[
+      _cacheEntry(kTrackA, downloaded: true),
+      _cacheEntry(kTrackB),
+    ]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+
+    await tester.tap(find.byKey(const Key('cache-select-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('完成'), findsOneWidget);
+    await h.scrollTo(tester, find.byKey(const Key('cache-entry-kugou:hashA')));
+    await tester.tap(find.byKey(const Key('cache-entry-kugou:hashA')));
+    await tester.pump();
+    await h.scrollTo(tester, find.byKey(const Key('cache-entry-kugou:hashB')));
+    await tester.tap(find.byKey(const Key('cache-entry-kugou:hashB')));
+    await tester.pump();
+    expect(find.text('已选 2 首'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cache-selection-delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('删除选中的 2 首歌曲？'), findsOneWidget);
+    expect(find.textContaining('1 首已下载歌曲'), findsOneWidget);
+    expect(find.textContaining('1 首自动缓存'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 2 首'), findsOneWidget);
+    expect(find.text('稻香'), findsOneWidget);
+    expect(find.text('晴天'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cache-selection-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '删除'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('已删除1 首已下载和1 首自动缓存'), findsOneWidget);
+    expect(find.text('已选 2 首'), findsNothing);
+    expect(find.text('还没有歌曲'), findsOneWidget);
+    expect(h.native.files, isEmpty);
+  });
+
+  testWidgets('下载与缓存页：导出可复用达标缓存并转为已下载，不重新取流', (tester) async {
+    final service = _FakeAudioExportService();
+    final h = _UiHarness(
+      extraOverrides: [audioExportServiceProvider.overrideWithValue(service)],
+    );
+    var resolves = 0;
+    h.kugou.onResolve = (track) async {
+      resolves += 1;
+      return const PlayUrl(url: 'https://example.test/should-not.mp3');
+    };
+    await h.seedCache(<CacheEntry>[_cacheEntry(kTrackA, downloaded: true)]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+    await _openCacheEntryMenu(tester, h, kTrackA.id);
+
+    await tester.tap(find.byKey(const Key('cache-entry-export-action')));
+    await tester.pumpAndSettle();
+    expect(find.text('导出原始音频，不转码、不压缩'), findsOneWidget);
+    expect(find.textContaining('当前缓存标准，低于所选音质'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('audio-export-quality-standard')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已有标准缓存'), findsOneWidget);
+    expect(find.textContaining('可直接导出'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('audio-export-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(resolves, 0);
+    expect(service.calls, hasLength(1));
+    expect(service.calls.single.single.name, '周杰伦 - 稻香.m4a');
+    expect(service.calls.single.single.path, '/fake/audio/kugou_hashA.m4a');
+    expect(find.text('已导出《稻香》，已保存到「音乐/可颂音乐」'), findsOneWidget);
+    expect(
+      h.container.read(cacheControllerProvider).entries[kTrackA.id]!.downloaded,
+      isTrue,
+    );
+  });
+
+  testWidgets('下载与缓存页：导出服务失败给出重试并可再次导出', (tester) async {
+    final service = _FakeAudioExportService()..failuresRemaining = 1;
+    final h = _UiHarness(
+      extraOverrides: [audioExportServiceProvider.overrideWithValue(service)],
+    );
+    await h.seedCache(<CacheEntry>[_cacheEntry(kTrackA, downloaded: true)]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+    await _openCacheEntryMenu(tester, h, kTrackA.id);
+    await tester.tap(find.byKey(const Key('cache-entry-export-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('audio-export-quality-standard')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('audio-export-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(service.calls, hasLength(1));
+    expect(find.text('导出失败：存储空间不足'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(service.calls, hasLength(2));
+    expect(service.calls.last.single.name, '周杰伦 - 稻香.m4a');
+    expect(find.textContaining('已导出《稻香》'), findsOneWidget);
+  });
+
+  testWidgets('下载与缓存页：多选批量导出，降级音质给出提示并保留下载', (tester) async {
+    final service = _FakeAudioExportService();
+    final h = _UiHarness(
+      extraOverrides: [audioExportServiceProvider.overrideWithValue(service)],
+    );
+    h.native.onSize = (url, key) => 2 * 1024 * 1024;
+    h.kugou.onResolve = (track) async => const PlayUrl(
+      url: 'https://example.test/std.mp3',
+      format: 'mp3',
+      bitrate: 128000,
+    );
+    await h.seedCache(<CacheEntry>[
+      _cacheEntry(kTrackA, downloaded: true),
+      _cacheEntry(kTrackB),
+    ]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+
+    await tester.tap(find.byKey(const Key('cache-select-toggle')));
+    await tester.pumpAndSettle();
+    await h.scrollTo(tester, find.byKey(const Key('cache-entry-kugou:hashA')));
+    await tester.tap(find.byKey(const Key('cache-entry-kugou:hashA')));
+    await tester.pump();
+    await h.scrollTo(tester, find.byKey(const Key('cache-entry-kugou:hashB')));
+    await tester.tap(find.byKey(const Key('cache-entry-kugou:hashB')));
+    await tester.pump();
+    expect(find.text('已选 2 首'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('cache-selection-export')));
+    await tester.pumpAndSettle();
+    expect(find.text('导出 2 首歌曲'), findsOneWidget);
+    expect(find.textContaining('《稻香》《晴天》'), findsOneWidget);
+    expect(find.textContaining('共 2 首'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('audio-export-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(service.calls, hasLength(1));
+    expect(service.calls.single.map((file) => file.name).toList(), <String>[
+      '周杰伦 - 稻香.m4a',
+      '周杰伦 - 晴天.m4a',
+    ]);
+    expect(find.textContaining('已导出 2 首'), findsOneWidget);
+    expect(find.textContaining('2 首未达到所选音质'), findsOneWidget);
+    final cache = h.container.read(cacheControllerProvider);
+    expect(cache.entries[kTrackA.id]!.downloaded, isTrue);
+    expect(cache.entries[kTrackB.id]!.downloaded, isTrue);
+    expect(cache.downloadedCount, 2);
+    expect(cache.entries[kTrackA.id]!.bitrate, 128000);
+  });
+
+  testWidgets('我的页顶栏下载入口：有下载任务时显示进度环，结束后隐藏', (tester) async {
+    final h = _UiHarness();
+    final gate = Completer<void>();
+    h.native.gate = gate;
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    expect(find.byKey(const Key('library-downloads-entry')), findsOneWidget);
+    expect(find.byKey(const Key('library-downloads-progress')), findsNothing);
+
+    final pending = h.container
+        .read(cacheControllerProvider.notifier)
+        .cachePlayback(
+          track: kTrackB,
+          url: const PlayUrl(url: 'https://example.test/ring.mp3'),
+          via: kTrackB,
+        );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('library-downloads-progress')), findsOneWidget);
+
+    gate.complete();
+    await pending;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('library-downloads-progress')), findsNothing);
+  });
+
+  testWidgets('下载与缓存页在 360dp 大字体琉璃深色下：触控目标够大且多选栏不溢出', (tester) async {
+    final h = _UiHarness(cacheLimit: 10 * 1024 * 1024);
+    h.store.values[kAppSettingsKey] = jsonEncode(<String, Object?>{
+      'themeMode': 'dark',
+      'themeStyle': 'jelly',
+    });
+    await h.seedCache(<CacheEntry>[
+      _cacheEntry(kTrackA, downloaded: true, size: 3 * 1024 * 1024),
+      _cacheEntry(kTrackB, size: 2 * 1024 * 1024),
+    ]);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await h.pump(tester, logicalSize: const Size(360, 800));
+    await _openDownloadsPage(tester, h);
+
+    expect(find.text('下载与缓存'), findsOneWidget);
+    for (final key in <String>[
+      'cache-filter-all',
+      'cache-select-toggle',
+      'cache-clear-button',
+    ]) {
+      final size = tester.getSize(find.byKey(Key(key)));
+      expect(size.height, greaterThanOrEqualTo(44), reason: key);
+    }
+
+    await tester.tap(find.byKey(const Key('cache-select-toggle')));
+    await tester.pumpAndSettle();
+    for (final key in <String>[
+      'cache-select-all',
+      'cache-selection-export',
+      'cache-selection-delete',
+    ]) {
+      final size = tester.getSize(find.byKey(Key(key)));
+      expect(size.height, greaterThanOrEqualTo(44), reason: key);
+      expect(size.width, greaterThanOrEqualTo(44), reason: key);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('加入歌单弹层在账号歌单加载中显示骨架，加载完成后正常列出歌单', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    final gate = Completer<void>();
+    h.api.playlistsGate = gate;
+    await h.pump(tester);
+
+    await h.container
+        .read(playerControllerProvider.notifier)
+        .playTrack(kTrackA);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MiniPlayer));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('加入歌单').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('加入账号歌单'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('playlist-pick-skeleton')),
+      findsOneWidget,
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    gate.complete();
+    // 播放状态下迷你播放条有循环动效，用显式 pump 等弹层刷新。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const ValueKey<String>('playlist-pick-skeleton')),
+      findsNothing,
+    );
+    expect(find.text('通勤'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('每日推荐进入即自动补拉：加载中显示骨架屏，完成后展示歌曲与 44pt 管理入口', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    final gate = Completer<void>();
+    h.api
+      ..dailyGate = gate
+      ..dailyTracks = <Track>[kTrackA, kTrackB];
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await h.pump(tester, logicalSize: const Size(360, 800));
+    expect(h.api.fetchDailyCalls, 0);
+
+    // 进入每日推荐页时自动按天补拉，不需要手点刷新。
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/daily');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.api.fetchDailyCalls, greaterThanOrEqualTo(1));
+
+    expect(
+      find.byKey(const ValueKey<String>('daily-loading-skeleton')),
+      findsOneWidget,
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('每日推荐'), findsOneWidget);
+    expect(find.text('稻香'), findsOneWidget);
+
+    await h.container.read(dislikeControllerProvider.notifier).dislike(kTrackA);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('已隐藏 1 首不喜欢的歌'), findsOneWidget);
+    final manage = tester.getSize(
+      find.byKey(const ValueKey<String>('daily-manage-dislikes')),
+    );
+    expect(manage.height, greaterThanOrEqualTo(44));
+    expect(manage.width, greaterThanOrEqualTo(44));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('收藏歌单详情：短歌单一屏不满也能下拉刷新，刷新中保留歌曲且窄屏大字体不溢出', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    h.store.values[kAppSettingsKey] = jsonEncode(<String, Object?>{
+      'themeMode': 'dark',
+      'themeStyle': 'jelly',
+    });
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await h.pump(tester, logicalSize: const Size(360, 800));
+    await h.goLibrary(tester);
+    await h.scrollTo(tester, find.text('雨天'));
+    await tester.tap(find.text('雨天'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('收藏歌单 · 1 首'), findsOneWidget);
+    expect(find.text('稻香'), findsOneWidget);
+    final callsBefore = h.api.fetchTracksCalls;
+
+    await tester.drag(find.byType(ListView), const Offset(0, 320));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    // 刷新过程中不清空列表。
+    expect(find.text('稻香'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(h.api.fetchTracksCalls, greaterThan(callsBefore));
+    expect(find.text('稻香'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

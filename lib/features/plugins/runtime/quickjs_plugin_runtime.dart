@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../../../core/diagnostics/kesong_log.dart';
+
 import '../models/plugin_error.dart';
 import 'plugin_js_glue.dart';
 import 'plugin_runtime.dart';
 
-/// 低层 JS 引擎通道（Plan B：原生 quickjs-ng）。
+/// 低层 JS 引擎通道（Plan B：原生 quickjs-ng）。每次 create 返回一个独立 runtime id。
 abstract interface class JsEngine {
   Future<int> create({int memoryLimitMb = 64});
   Future<String> eval(int runtimeId, String code, String filename);
@@ -200,8 +202,30 @@ class _HostOutcome {
   final String payload;
 }
 
+class _InvocationToken {
+  _InvocationToken({
+    required this.sourceId,
+    required this.capability,
+    required this.method,
+  });
+
+  final String sourceId;
+  final String capability;
+  final String method;
+  bool cancelled = false;
+  final Completer<void> _cancelSignal = Completer<void>();
+
+  Future<void> get onCancel => _cancelSignal.future;
+
+  void cancel() {
+    if (cancelled) return;
+    cancelled = true;
+    if (!_cancelSignal.isCompleted) _cancelSignal.complete();
+  }
+}
+
 /// Plan B 实现：Dart 侧驱动 glue 事件循环，原生侧只负责 eval / pump / 请求队列。
-class QuickJsPluginRuntime implements PluginRuntime {
+class QuickJsPluginRuntime implements PluginRuntime, CancellablePluginRuntime {
   QuickJsPluginRuntime({JsEngine Function()? engineFactory})
     : _engineFactory = engineFactory ?? MethodChannelJsEngine.new;
 
@@ -210,8 +234,29 @@ class QuickJsPluginRuntime implements PluginRuntime {
   int? _runtimeId;
   int _callSeq = 1;
   bool _destroyed = false;
+  String? _pluginId;
   PluginHostRequestHandler? _onHostRequest;
   Future<void> _serial = Future<void>.value();
+  final Set<_InvocationToken> _invocations = <_InvocationToken>{};
+
+  @override
+  void cancelInvocation({
+    required String sourceId,
+    required String capability,
+    required String method,
+  }) {
+    final targets = _invocations
+        .where(
+          (token) =>
+              token.sourceId == sourceId &&
+              token.capability == capability &&
+              token.method == method,
+        )
+        .toList(growable: false);
+    for (final token in targets) {
+      token.cancel();
+    }
+  }
 
   Future<T> _exclusive<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -236,6 +281,7 @@ class QuickJsPluginRuntime implements PluginRuntime {
         throw const PluginException(PluginErrorCodes.pluginStopped, '插件已停止');
       }
       _onHostRequest = onHostRequest;
+      _pluginId = environment.pluginId;
       final engine = _engine ??= _engineFactory();
       final runtimeId = _runtimeId ??= await engine.create();
       try {
@@ -301,49 +347,67 @@ class QuickJsPluginRuntime implements PluginRuntime {
     required List<Object?> args,
     Duration timeout = const Duration(seconds: 20),
   }) {
+    final token = _InvocationToken(
+      sourceId: sourceId,
+      capability: capability,
+      method: method,
+    );
+    final stopwatch = Stopwatch()..start();
+    final log = KesongLog.instance;
+    _invocations.add(token);
     final future = _exclusive(() async {
-      final engine = _engine;
-      final runtimeId = _runtimeId;
-      if (_destroyed || engine == null || runtimeId == null) {
-        throw const PluginException(PluginErrorCodes.pluginStopped, '插件已停止');
+      if (token.cancelled) {
+        _invocations.remove(token);
+        throw const PluginException(PluginErrorCodes.timeout, '请求已取消');
       }
-      final callId = _callSeq++;
-      final argsJson = jsonEncode(encodeHostWire(args));
-      await _eval(
-        engine,
-        runtimeId,
-        '__ks_invoke_start(${jsonEncode(sourceId)}, ${jsonEncode(capability)}, '
-            '${jsonEncode(method)}, ${jsonEncode(argsJson)}, $callId);',
-        'invoke.js',
-      );
-      final resultJson = await _runLoop<String?>(
-        engine,
-        runtimeId,
-        () async {
-          final value = await _evalValue(
-            engine,
-            runtimeId,
-            '__ks_take_result()',
-          );
-          if (value is String && value.isNotEmpty) return value;
-          return null;
-        },
-        timeout: timeout,
-        timeoutMessage: '插件响应超时',
-      );
-      final decoded = jsonDecode(resultJson ?? '{}');
-      if (decoded is! Map) {
-        throw const PluginException(PluginErrorCodes.script, '插件返回了无法识别的结果');
+      try {
+        final engine = _engine;
+        final runtimeId = _runtimeId;
+        if (_destroyed || engine == null || runtimeId == null) {
+          throw const PluginException(PluginErrorCodes.pluginStopped, '插件已停止');
+        }
+        final callId = _callSeq++;
+        final argsJson = jsonEncode(encodeHostWire(args));
+        await _eval(
+          engine,
+          runtimeId,
+          '__ks_invoke_start(${jsonEncode(sourceId)}, ${jsonEncode(capability)}, '
+              '${jsonEncode(method)}, ${jsonEncode(argsJson)}, $callId);',
+          'invoke.js',
+        );
+        final resultJson = await _runLoop<String?>(
+          engine,
+          runtimeId,
+          () async {
+            final value = await _evalValue(
+              engine,
+              runtimeId,
+              '__ks_take_result($callId)',
+            );
+            if (value is String && value.isNotEmpty) return value;
+            return null;
+          },
+          timeout: timeout,
+          timeoutMessage: '插件响应超时',
+          token: token,
+        );
+        final decoded = jsonDecode(resultJson ?? '{}');
+        if (decoded is! Map) {
+          throw const PluginException(PluginErrorCodes.script, '插件返回了无法识别的结果');
+        }
+        if (decoded['callId'] != null && decoded['callId'] != callId) {
+          throw const PluginException(PluginErrorCodes.script, '插件返回结果错位，请重试');
+        }
+        if (decoded['ok'] == true) return decoded['value'];
+        throw _errorFromInvoke(decoded['error']);
+      } finally {
+        _invocations.remove(token);
       }
-      if (decoded['callId'] != null && decoded['callId'] != callId) {
-        throw const PluginException(PluginErrorCodes.script, '插件返回结果错位，请重试');
-      }
-      if (decoded['ok'] == true) return decoded['value'];
-      throw _errorFromInvoke(decoded['error']);
     });
-    return future.timeout(
+    final bounded = future.timeout(
       timeout + const Duration(seconds: 1),
       onTimeout: () {
+        token.cancel();
         final engine = _engine;
         final runtimeId = _runtimeId;
         if (engine != null && runtimeId != null) {
@@ -352,6 +416,104 @@ class QuickJsPluginRuntime implements PluginRuntime {
         throw const PluginException(PluginErrorCodes.timeout, '插件响应超时');
       },
     );
+    return _observeInvoke(
+      bounded,
+      sourceId: sourceId,
+      capability: capability,
+      method: method,
+      args: args,
+      stopwatch: stopwatch,
+      log: log,
+    );
+  }
+
+  Future<Object?> _observeInvoke(
+    Future<Object?> future, {
+    required String sourceId,
+    required String capability,
+    required String method,
+    required List<Object?> args,
+    required Stopwatch stopwatch,
+    required KesongLog log,
+  }) async {
+    final trackTag = _trackTagFromArgs(method, args);
+    // 注意 elapsedMs 必须在 future 完成、写日志这一刻读取；若在 await 前放入
+    // baseFields，Map 会存死启动时的 0ms。
+    final baseFields = <String, Object?>{
+      'pluginId': _pluginId,
+      'sourceId': sourceId,
+      'capability': capability,
+      'method': method,
+      'track': ?trackTag,
+    };
+    try {
+      final result = await future;
+      log.debug(
+        'plugin',
+        'plugin.invoke',
+        message: '$sourceId · $method 完成',
+        fields: <String, Object?>{
+          ...baseFields,
+          'elapsedMs': stopwatch.elapsedMilliseconds,
+          'status': 'ok',
+        },
+      );
+      return result;
+    } on PluginException catch (error) {
+      final cancelled = error.message.contains('请求已取消');
+      log.log(
+        cancelled ? KesongLogLevel.info : KesongLogLevel.warn,
+        'plugin',
+        'plugin.invoke',
+        message: '$sourceId · $method：${error.message}',
+        fields: <String, Object?>{
+          ...baseFields,
+          'elapsedMs': stopwatch.elapsedMilliseconds,
+          'status': cancelled ? 'cancelled' : 'failed',
+          'code': error.code,
+          'error': error.message,
+        },
+      );
+      rethrow;
+    } catch (error) {
+      log.warn(
+        'plugin',
+        'plugin.invoke',
+        message: '$sourceId · $method：$error',
+        fields: <String, Object?>{
+          ...baseFields,
+          'elapsedMs': stopwatch.elapsedMilliseconds,
+          'status': 'failed',
+          'error': '$error',
+        },
+      );
+      rethrow;
+    }
+  }
+
+  /// 从 getAudioSource 的歌曲入参里提取短标签（歌名+ref），方便在插件日志里
+  static String? _trackTagFromArgs(String method, List<Object?> args) {
+    if (method != 'getAudioSource' || args.isEmpty) return null;
+    final first = args.first;
+    if (first is! Map) return null;
+    String? ref;
+    for (final key in const <String>['ref', 'id', 'songmid', 'mid', 'hash']) {
+      final value = first[key];
+      if (value != null && '$value'.trim().isNotEmpty) {
+        ref = '$value'.trim();
+        break;
+      }
+    }
+    final rawTitle = first['title'] ?? first['name'];
+    final title = rawTitle is String && rawTitle.trim().isNotEmpty
+        ? rawTitle.trim()
+        : null;
+    String cut(String value) =>
+        value.length > 24 ? value.substring(0, 24) : value;
+    if (title != null && ref != null) return '${cut(title)}(${cut(ref)})';
+    if (title != null) return cut(title);
+    if (ref != null) return cut(ref);
+    return null;
   }
 
   PluginException _errorFromInvoke(Object? raw) {
@@ -515,12 +677,17 @@ class QuickJsPluginRuntime implements PluginRuntime {
     required Duration timeout,
     required String timeoutMessage,
     bool swallowErrors = false,
+    _InvocationToken? token,
   }) async {
     final stopwatch = Stopwatch()..start();
     final inbox = <_HostOutcome>[];
+    final pendingRequestIds = <int>{};
+    final cancelledRequestIds = <int>{};
     var pendingHandlers = 0;
     Completer<void>? wake;
     var idleRounds = 0;
+    var cancelHandled = false;
+    Duration? cancelDeadline;
 
     void notify() {
       final current = wake;
@@ -551,6 +718,8 @@ class QuickJsPluginRuntime implements PluginRuntime {
           ),
         );
       }
+      if (cancelledRequestIds.contains(request.id)) return;
+      pendingRequestIds.remove(request.id);
       inbox.add(outcome);
       notify();
     }
@@ -560,12 +729,35 @@ class QuickJsPluginRuntime implements PluginRuntime {
         if (_destroyed && !swallowErrors) {
           throw const PluginException(PluginErrorCodes.pluginStopped, '插件已停止');
         }
+        final cancelled = token?.cancelled ?? false;
+        if (cancelled) {
+          if (!cancelHandled) {
+            cancelHandled = true;
+            cancelDeadline =
+                stopwatch.elapsed + const Duration(milliseconds: 350);
+            final payload = jsonEncode(<String, Object?>{
+              'code': PluginErrorCodes.timeout,
+              'message': '请求已取消',
+            });
+            for (final id in pendingRequestIds.toList(growable: false)) {
+              pendingRequestIds.remove(id);
+              cancelledRequestIds.add(id);
+              await engine.resolve(runtimeId, id, false, payload);
+            }
+            await _checkPumpError(engine, runtimeId);
+          }
+          if (stopwatch.elapsed > cancelDeadline!) {
+            await engine.interrupt(runtimeId);
+            throw const PluginException(PluginErrorCodes.timeout, '请求已取消');
+          }
+        }
         if (stopwatch.elapsed > timeout) {
           await engine.interrupt(runtimeId);
           throw PluginException(PluginErrorCodes.timeout, timeoutMessage);
         }
         while (inbox.isNotEmpty) {
           final outcome = inbox.removeAt(0);
+          pendingRequestIds.remove(outcome.id);
           await engine.resolve(
             runtimeId,
             outcome.id,
@@ -576,6 +768,21 @@ class QuickJsPluginRuntime implements PluginRuntime {
         }
         final requests = _decodeRequests(await engine.takeRequests(runtimeId));
         for (final request in requests) {
+          if (cancelled) {
+            cancelledRequestIds.add(request.id);
+            inbox.add(
+              _HostOutcome(
+                request.id,
+                false,
+                jsonEncode(<String, Object?>{
+                  'code': PluginErrorCodes.timeout,
+                  'message': '请求已取消',
+                }),
+              ),
+            );
+            continue;
+          }
+          pendingRequestIds.add(request.id);
           pendingHandlers++;
           unawaited(
             handle(request).whenComplete(() {
@@ -586,18 +793,27 @@ class QuickJsPluginRuntime implements PluginRuntime {
         }
         await _checkPumpError(engine, runtimeId);
         final result = await read();
-        if (result != null) return result;
+        if (result != null) {
+          if (cancelled) {
+            throw const PluginException(PluginErrorCodes.timeout, '请求已取消');
+          }
+          return result;
+        }
         if (requests.isNotEmpty || inbox.isNotEmpty) {
           idleRounds = 0;
           continue;
         }
         if (pendingHandlers == 0) {
-          idleRounds++;
-          if (idleRounds >= 3) {
-            throw const PluginException(
-              PluginErrorCodes.script,
-              '插件没有返回结果（可能卡在等待中）',
-            );
+          if (cancelled) {
+            idleRounds = 0;
+          } else {
+            idleRounds++;
+            if (idleRounds >= 3) {
+              throw const PluginException(
+                PluginErrorCodes.script,
+                '插件没有返回结果（可能卡在等待中）',
+              );
+            }
           }
         } else {
           idleRounds = 0;
@@ -607,6 +823,7 @@ class QuickJsPluginRuntime implements PluginRuntime {
         await Future.any<void>(<Future<void>>[
           waiter.future,
           Future<void>.delayed(const Duration(milliseconds: 8)),
+          if (token != null) token.onCancel,
         ]);
       }
     } on PluginException {

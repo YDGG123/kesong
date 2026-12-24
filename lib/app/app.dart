@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/diagnostics/kesong_log.dart';
 import '../features/plugins/manager/plugin_manager.dart';
 import '../features/plugins/models/plugin_record.dart';
 import '../features/plugins/ui/install_confirm_sheet.dart';
@@ -24,7 +25,8 @@ class KesongApp extends ConsumerStatefulWidget {
   ConsumerState<KesongApp> createState() => _KesongAppState();
 }
 
-class _KesongAppState extends ConsumerState<KesongApp> {
+class _KesongAppState extends ConsumerState<KesongApp>
+    with WidgetsBindingObserver {
   final ValueNotifier<int> _shellPopupCount = ValueNotifier<int>(0);
   late final GoRouter _router = createKesongRouter(
     shellPopupCount: _shellPopupCount,
@@ -35,6 +37,7 @@ class _KesongAppState extends ConsumerState<KesongApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // 首帧预读如果超时，等本地设置真正读出来后再补挂，避免每次都回退默认皮肤。
     final pending = ref.read(initialAppSettingsLoadProvider);
     if (pending != null) {
@@ -121,7 +124,18 @@ class _KesongAppState extends ConsumerState<KesongApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    KesongLog.instance.info(
+      'app',
+      'app.lifecycle',
+      message: '应用生命周期：${state.name}',
+    );
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pluginImportSub?.cancel();
     _router.dispose();
     _shellPopupCount.dispose();
@@ -136,6 +150,9 @@ class _KesongAppState extends ConsumerState<KesongApp> {
       scaffoldMessengerKey: kesongScaffoldMessengerKey,
       title: '可颂音乐',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const <Locale>[Locale('zh', 'CN'), Locale('en', 'US')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: kesongThemeFor(settings.themeStyle, Brightness.light),
       darkTheme: kesongThemeFor(settings.themeStyle, Brightness.dark),
       themeMode: settings.themeMode,

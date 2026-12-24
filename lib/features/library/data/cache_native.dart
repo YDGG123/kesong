@@ -61,7 +61,9 @@ abstract interface class CacheNative {
   });
   Future<String> promote({required String from, required String to});
   Future<void> deleteKey(String key);
-  Future<void> clear();
+
+  /// 清空缓存；[keepKeys] 里的条目（已下载保留）与它们的封面不删。
+  Future<void> clear({List<String> keepKeys = const <String>[]});
   Future<String> cacheCover({required String url, required String key});
   Stream<Map<String, dynamic>> get events;
 }
@@ -185,8 +187,11 @@ class KesongCacheNative implements CacheNative {
   }
 
   @override
-  Future<void> clear() async {
-    await _invoke<dynamic>('cacheClear');
+  Future<void> clear({List<String> keepKeys = const <String>[]}) async {
+    await _invoke<dynamic>(
+      'cacheClear',
+      keepKeys.isEmpty ? null : <String, Object?>{'keep': keepKeys},
+    );
   }
 
   @override

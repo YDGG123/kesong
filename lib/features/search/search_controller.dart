@@ -254,7 +254,8 @@ class KesongSearchController extends Notifier<SearchState> {
         if (seenKeys.add(mergeKey(track))) added.add(track);
       }
       if (result.failed.isNotEmpty) {
-        // 这一页有源失败：先收下成功源的新内容，但不推进页码。
+        // 这一页有源失败：先收下成功源的新内容，但不推进页码，
+        // 底部提示重试；重试会重新请求这一页，靠去重避免重复歌曲。
         state = state.copyWith(
           tracks: List<Track>.unmodifiable(<Track>[...state.tracks, ...added]),
           states: result.states,

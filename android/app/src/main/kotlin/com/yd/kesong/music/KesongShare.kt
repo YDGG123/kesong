@@ -26,10 +26,16 @@ class KesongShare(
 ) : MethodChannel.MethodCallHandler {
   private val channel = MethodChannel(messenger, "com.yd.kesong.music/share")
   private var pendingSave: PendingSave? = null
+  private var pendingExport: PendingExport? = null
 
   private data class PendingSave(
     val bytes: ByteArray,
     val name: String,
+    val result: MethodChannel.Result,
+  )
+
+  private data class PendingExport(
+    val files: List<Pair<String, String>>,
     val result: MethodChannel.Result,
   )
 
@@ -68,6 +74,37 @@ class KesongShare(
           return
         }
         shareImage(bytes, name, result)
+      }
+      "exportAudio" -> {
+        val files = mutableListOf<Pair<String, String>>()
+        val rawFiles = call.argument<List<*>>("files")
+        if (rawFiles != null) {
+          for (raw in rawFiles) {
+            val map = raw as? Map<*, *> ?: continue
+            val path = map["path"] as? String
+            val name = map["name"] as? String
+            if (!path.isNullOrBlank() && !name.isNullOrBlank()) {
+              files.add(path to name)
+            }
+          }
+        }
+        if (files.isEmpty()) {
+          result.error("BAD_ARGS", "没有可导出的歌曲", null)
+          return
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+          activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+          PackageManager.PERMISSION_GRANTED
+        ) {
+          pendingExport?.result?.error("CANCELLED", "有新的导出请求", null)
+          pendingExport = PendingExport(files, result)
+          activity.requestPermissions(
+            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+            REQUEST_EXPORT,
+          )
+          return
+        }
+        exportAudio(files, result)
       }
       "getAppVersion" -> {
         try {
@@ -185,6 +222,18 @@ class KesongShare(
   }
 
   fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray) {
+    if (requestCode == REQUEST_EXPORT) {
+      val pending = pendingExport ?: return
+      pendingExport = null
+      if (grantResults.isNotEmpty() &&
+        grantResults[0] == PackageManager.PERMISSION_GRANTED
+      ) {
+        exportAudio(pending.files, pending.result)
+      } else {
+        pending.result.error("PERMISSION_DENIED", "没有存储权限，无法导出到音乐目录", null)
+      }
+      return
+    }
     if (requestCode != REQUEST_STORAGE) return
     val pending = pendingSave ?: return
     pendingSave = null
@@ -306,6 +355,171 @@ class KesongShare(
     }
   }
 
+  /// 导出歌曲：Android 10+ 写入公共音乐目录 MediaStore，老系统写文件后通知扫描。
+  private fun exportAudio(
+    files: List<Pair<String, String>>,
+    result: MethodChannel.Result,
+  ) {
+    Thread {
+      try {
+        var exported = 0
+        val insertedUris = mutableListOf<Uri>()
+        val legacyFiles = mutableListOf<File>()
+        try {
+          for ((path, rawName) in files) {
+            val source = File(path)
+            if (!source.exists() || source.length() <= 0) {
+              throw IOException("歌曲文件不存在，请重新下载后再导出")
+            }
+            val name = safeAudioName(rawName, source)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              insertedUris.add(saveAudioToMediaStore(source, name))
+            } else {
+              legacyFiles.add(saveAudioToLegacy(source, name))
+            }
+            exported += 1
+          }
+        } catch (error: Exception) {
+          insertedUris.forEach {
+            runCatching { activity.contentResolver.delete(it, null, null) }
+          }
+          legacyFiles.forEach { runCatching { it.delete() } }
+          throw error
+        }
+        val dir = "音乐/可颂音乐"
+        activity.runOnUiThread {
+          result.success(mapOf("count" to exported, "dir" to dir))
+        }
+      } catch (error: Exception) {
+        activity.runOnUiThread {
+          result.error("EXPORT_FAILED", error.message ?: "导出失败，请稍后再试", null)
+        }
+      }
+    }.start()
+  }
+
+  private fun safeAudioName(raw: String, source: File): String {
+    var cleaned = raw
+      .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), " ")
+      .replace(Regex("\\s+"), " ")
+      .trim()
+      .trimEnd('.', ' ')
+    val rawExt = source.extension.lowercase()
+    val ext = if (Regex("^[a-z0-9]{1,5}$").matches(rawExt)) rawExt else "m4a"
+    if (cleaned.isEmpty()) cleaned = "可颂音乐"
+    if (cleaned.lowercase().endsWith(".$ext")) return cleaned
+    return "$cleaned.$ext"
+  }
+
+  private fun audioMime(name: String): String =
+    when (name.substringAfterLast('.', "").lowercase()) {
+      "mp3" -> "audio/mpeg"
+      "m4a" -> "audio/mp4"
+      "flac" -> "audio/flac"
+      "aac" -> "audio/aac"
+      "ogg" -> "audio/ogg"
+      "wav" -> "audio/wav"
+      else -> "audio/*"
+    }
+
+  private fun saveAudioToMediaStore(source: File, name: String): Uri {
+    val resolver = activity.contentResolver
+    val relative = "${Environment.DIRECTORY_MUSIC}/可颂音乐"
+    val unique = uniqueAudioName(resolver, relative, name)
+    val values = ContentValues().apply {
+      put(MediaStore.Audio.Media.DISPLAY_NAME, unique)
+      put(MediaStore.Audio.Media.MIME_TYPE, audioMime(unique))
+      put(MediaStore.Audio.Media.RELATIVE_PATH, relative)
+      put(MediaStore.Audio.Media.IS_PENDING, 1)
+    }
+    val collection = MediaStore.Audio.Media.getContentUri(
+      MediaStore.VOLUME_EXTERNAL_PRIMARY,
+    )
+    val uri = resolver.insert(collection, values)
+      ?: throw IOException("无法写入音乐目录")
+    try {
+      val stream = resolver.openOutputStream(uri)
+        ?: throw IOException("无法写入音乐目录")
+      stream.use { out ->
+        source.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
+      }
+      val done = ContentValues().apply {
+        put(MediaStore.Audio.Media.IS_PENDING, 0)
+      }
+      resolver.update(uri, done, null, null)
+      return uri
+    } catch (error: Exception) {
+      runCatching { resolver.delete(uri, null, null) }
+      throw error
+    }
+  }
+
+  private fun uniqueAudioName(
+    resolver: android.content.ContentResolver,
+    relativePath: String,
+    desired: String,
+  ): String {
+    val dot = desired.lastIndexOf('.')
+    val stem = if (dot > 0) desired.substring(0, dot) else desired
+    val ext = if (dot > 0) desired.substring(dot) else ""
+    var candidate = desired
+    var index = 2
+    while (audioNameExists(resolver, relativePath, candidate)) {
+      candidate = "$stem ($index)$ext"
+      index += 1
+    }
+    return candidate
+  }
+
+  private fun audioNameExists(
+    resolver: android.content.ContentResolver,
+    relativePath: String,
+    name: String,
+  ): Boolean {
+    return try {
+      val selection =
+        "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND " +
+          "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
+      resolver.query(
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+        arrayOf(MediaStore.Audio.Media._ID),
+        selection,
+        arrayOf(name, "$relativePath%"),
+        null,
+      )?.use { cursor -> cursor.moveToFirst() } ?: false
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun saveAudioToLegacy(source: File, name: String): File {
+    val base = Environment.getExternalStoragePublicDirectory(
+      Environment.DIRECTORY_MUSIC,
+    )
+    val dir = File(base, "可颂音乐")
+    if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建音乐目录")
+    val dot = name.lastIndexOf('.')
+    val stem = if (dot > 0) name.substring(0, dot) else name
+    val ext = if (dot > 0) name.substring(dot) else ""
+    var target = File(dir, name)
+    var index = 2
+    while (target.exists()) {
+      target = File(dir, "$stem ($index)$ext")
+      index += 1
+    }
+    source.inputStream().use { input ->
+      target.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+    }
+    MediaScannerConnection.scanFile(
+      activity,
+      arrayOf(target.absolutePath),
+      arrayOf(audioMime(name)),
+      null,
+    )
+    return target
+  }
+
   private fun safeName(raw: String): String {
     val cleaned = raw.replace(Regex("[\\\\/:*?\"<>|\\u0000]"), "").trim()
     if (cleaned.isEmpty()) return "kesong-poster.png"
@@ -314,5 +528,6 @@ class KesongShare(
 
   companion object {
     private const val REQUEST_STORAGE = 9012
+    private const val REQUEST_EXPORT = 9013
   }
 }

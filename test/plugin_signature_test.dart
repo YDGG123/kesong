@@ -280,6 +280,41 @@ void main() {
       expect(legacyRestored.isSigned, isFalse);
     });
 
+    test('qualities 清洗排序写入 JSON 并可还原，旧记录缺省为空', () {
+      final record = InstalledPluginRecord(
+        id: 'hello-music',
+        version: '1.0.0',
+        digest: 'a' * 64,
+        approvedDigest: 'a' * 64,
+        enabled: true,
+        approved: const PluginApprovalSnapshot(
+          permissions: <String>[],
+          hosts: <String>[],
+          secrets: <String>[],
+          requires: <String>[],
+        ),
+        origin: const PluginOrigin.file(),
+        installedAt: 1,
+        approvedAt: 1,
+        qualities: normalizePlaybackQualities(const <String>[
+          'lossless',
+          'unknown',
+          'standard',
+          'high',
+        ]),
+      );
+      expect(record.qualities, <String>['standard', 'high', 'lossless']);
+      final restored = InstalledPluginRecord.fromJson(
+        jsonDecode(jsonEncode(record.toJson())),
+      )!;
+      expect(restored.qualities, record.qualities);
+
+      final legacy = record.toJson()..remove('qualities');
+      final legacyRestored = InstalledPluginRecord.fromJson(legacy)!;
+      expect(legacyRestored.qualities, isEmpty);
+      expect(record.copyWith(enabled: false).qualities, record.qualities);
+    });
+
     test('copyWith 可将 signer 设为 null 或保持不变', () {
       final signer = PluginSignerInfo(
         keyId: kOfficialPluginKeyId,

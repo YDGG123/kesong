@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
@@ -7,6 +8,10 @@ import 'package:kesong/features/plugins/capabilities/plugin_http_transport.dart'
 import 'package:kesong/features/plugins/capabilities/plugin_secrets.dart';
 import 'package:kesong/features/plugins/manager/bundled_plugins.dart';
 import 'package:kesong/features/plugins/manager/plugin_manager.dart';
+import 'package:kesong/features/plugins/manager/plugin_package.dart';
+import 'package:kesong/features/plugins/models/plugin_manifest.dart';
+import 'package:kesong/features/plugins/models/plugin_record.dart';
+import 'package:kesong/features/plugins/models/plugin_signature.dart';
 import 'package:kesong/features/plugins/runtime/fake_plugin_runtime.dart';
 import 'package:kesong/features/plugins/runtime/plugin_runtime.dart';
 
@@ -35,11 +40,13 @@ PluginActivation _activation(String id) => PluginActivation(
 );
 
 class _Harness {
-  _Harness() {
+  _Harness({MemoryKeyValueStore? kv, MemoryPluginStorageFs? fs}) {
     container = ProviderContainer(
       overrides: [
-        keyValueStoreProvider.overrideWithValue(MemoryKeyValueStore()),
-        pluginStorageFsProvider.overrideWithValue(MemoryPluginStorageFs()),
+        keyValueStoreProvider.overrideWithValue(kv ?? MemoryKeyValueStore()),
+        pluginStorageFsProvider.overrideWithValue(
+          fs ?? MemoryPluginStorageFs(),
+        ),
         pluginSecretsStoreProvider.overrideWithValue(MemoryPluginSecrets()),
         pluginDeviceInfoProvider.overrideWithValue(
           const PluginDeviceInfo(
@@ -96,6 +103,39 @@ Uint8List _bytes(String version) => packTestPlugin(
 
 void main() {
   group('内置官方插件自动安装', () {
+    test('内置官方插件资源齐全且全部通过官方验签', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const expected = <String, String>{
+        'kesong-qq': '1.4.0',
+        'kesong-vkeys': '1.0.2',
+        'kesong-kugou': '1.1.3',
+        'kesong-jbsou': '1.0.2',
+        'kesong-buguyy': '1.0.2',
+        'kesong-mitu': '1.0.3',
+      };
+      expect(kBundledOfficialPluginAssets, hasLength(expected.length));
+      final seen = <String>{};
+      for (final asset in kBundledOfficialPluginAssets) {
+        final data = await rootBundle.load(asset);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        final pkg = parsePluginPackage(bytes);
+        final manifest = PluginManifest.parse(
+          pkg.manifestJson,
+          allowReservedSourceIds: true,
+        );
+        final signature = PluginSignatureFile.parseBytes(
+          pkg.files[kPluginSignatureFileName]!,
+        );
+        expect(signature.signer.isOfficial, isTrue, reason: asset);
+        await signature.verifyAgainstDigest(contentDigestFromFiles(pkg.files));
+        expect(expected[manifest.id], manifest.version, reason: asset);
+        seen.add(manifest.id);
+      }
+      expect(seen, expected.keys.toSet());
+    });
     test('首次启动：验签安装并自动启用，来源标记为内置', () async {
       final h = _Harness();
       addTearDown(h.dispose);
@@ -156,6 +196,61 @@ void main() {
       expect(entry.record.enabled, isTrue);
       expect(entry.record.origin.type, 'bundled');
       expect(entry.status, PluginStatus.running);
+    });
+
+    test('升级启动时自动卸载旧的内置酷我/海棠插件，非内置来源保留', () async {
+      for (final retiredId in <String>['kesong-kuwo', 'kesong-haitang']) {
+        final bytes = packTestPlugin(
+          samplePluginFiles(
+            manifest: sampleManifestMap(id: retiredId, version: '1.0.1'),
+          ),
+        );
+
+        Future<void> install({
+          required MemoryKeyValueStore kv,
+          required MemoryPluginStorageFs fs,
+          required PluginOrigin origin,
+        }) async {
+          final h = _Harness(kv: kv, fs: fs);
+          final staged = await h.manager.stageFromBytes(bytes);
+          await h.manager.installStaged(staged, origin: origin);
+          await h.manager.enablePlugin(retiredId);
+          expect(h.state.entry(retiredId), isNotNull);
+          h.dispose();
+        }
+
+        final bundledKv = MemoryKeyValueStore();
+        final bundledFs = MemoryPluginStorageFs();
+        await install(
+          kv: bundledKv,
+          fs: bundledFs,
+          origin: const PluginOrigin.bundled(),
+        );
+        final bundledReload = _Harness(kv: bundledKv, fs: bundledFs);
+        await bundledReload.manager.bootstrap();
+        expect(
+          bundledReload.state.entry(retiredId),
+          isNull,
+          reason: '$retiredId bundled 旧安装应在 bootstrap 清掉',
+        );
+        bundledReload.dispose();
+
+        final fileKv = MemoryKeyValueStore();
+        final fileFs = MemoryPluginStorageFs();
+        await install(
+          kv: fileKv,
+          fs: fileFs,
+          origin: const PluginOrigin.file(),
+        );
+        final fileReload = _Harness(kv: fileKv, fs: fileFs);
+        await fileReload.manager.bootstrap();
+        expect(
+          fileReload.state.entry(retiredId),
+          isNotNull,
+          reason: '$retiredId 手动安装的不应被退休清理误删',
+        );
+        fileReload.dispose();
+      }
     });
 
     test('资源缺失或损坏包：跳过且不影响后面的内置插件', () async {

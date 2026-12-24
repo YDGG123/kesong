@@ -84,7 +84,8 @@ Future<Uint8List> capturePosterPng(
   if (logicalWidth <= 0 || renderObject.size.height <= 0) {
     throw const PosterExportException('海报还没准备好，请稍后再试');
   }
-  // 目标宽高为 1080×1440；toImage 会向上取整像素，这里留极小余量避免。
+  // 目标宽高为 1080×1440；toImage 会向上取整像素，这里留极小余量避免
+  // 浮点误差把 1440 撑成 1441（或把宽度撑成 1081）。
   final logicalHeight = renderObject.size.height;
   final targetHeight = targetWidth * 4 / 3;
   final ratio =

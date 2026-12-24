@@ -78,6 +78,7 @@ String formatPluginLogTime(int ms) {
 /// 插件角色标签：账号插件 / 音源插件 / 音源补源 / 账号 · 音源。
 String pluginRoleLabel(PluginManifest? manifest) {
   if (manifest == null) return '插件';
+  if (manifest.isLxScript) return '洛雪兼容脚本';
   if (manifest.sources.isEmpty) return '插件';
   final requirements = manifest.sources
       .expand((source) => source.requires)
@@ -102,7 +103,7 @@ String pluginRoleLabel(PluginManifest? manifest) {
 bool pluginInAccountGroup(PluginManifest? manifest) =>
     pluginRoleLabel(manifest).contains('账号');
 
-/// 成功状态（运行中）用的前景色：把浅色 sage 往正文色方向压一压。
+/// 成功状态（运行中）用的前景色：把浅色 sage 往正文色方向压一压，
 Color pluginSuccessTone(KesongColors colors) =>
     Color.lerp(colors.sage, colors.ink, 0.55)!;
 
@@ -137,6 +138,135 @@ IconData pluginRoleIcon(PluginManifest? manifest) {
   return Icons.library_music_rounded;
 }
 
+/// 各插件对应的图标资源；未收录的插件回退到角色图标。
+const Map<String, String> _kPluginIconAssets = <String, String>{
+  'kugou': 'assets/branding/accounts/kugou.png',
+  'qq': 'assets/branding/accounts/qq.png',
+  'netease': 'assets/branding/accounts/netease.png',
+  'kuwo': 'assets/branding/plugins/kuwo.png',
+  'haitang': 'assets/branding/plugins/haitang.png',
+  'vkeys': 'assets/branding/plugins/vkeys.png',
+  'jbsou': 'assets/branding/plugins/jbsou.png',
+  'buguyy': 'assets/branding/plugins/buguyy.png',
+  'mitu': 'assets/branding/plugins/mitu.png',
+};
+
+const Map<String, String> _kPluginLibraryLabels = <String, String>{
+  'kugou': '酷狗',
+  'qq': 'QQ 音乐',
+  'netease': '网易云',
+  'kuwo': '酷我',
+  'haitang': '酷我',
+  'vkeys': 'QQ 音乐',
+  'jbsou': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
+  'buguyy': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
+  'mitu': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
+};
+
+Iterable<String> _pluginLookupKeys(
+  PluginManifest? manifest, {
+  String? pluginId,
+}) sync* {
+  if (pluginId != null && pluginId.trim().isNotEmpty) {
+    yield pluginId.trim().toLowerCase();
+  }
+  if (manifest != null) {
+    for (final source in manifest.sources) {
+      yield source.id.trim().toLowerCase();
+    }
+    yield manifest.id.trim().toLowerCase();
+  }
+}
+
+String? pluginIconAsset(PluginManifest? manifest, {String? pluginId}) {
+  for (final key in _pluginLookupKeys(manifest, pluginId: pluginId)) {
+    final direct = _kPluginIconAssets[key];
+    if (direct != null) return direct;
+    if (key.startsWith('kesong-')) {
+      final stripped = _kPluginIconAssets[key.substring('kesong-'.length)];
+      if (stripped != null) return stripped;
+    }
+  }
+  return null;
+}
+
+/// 官方插件支持的曲库说明（只列曲库，不展开用途）；未知插件不显示。
+String? pluginLibraryLabel(PluginManifest? manifest, {String? pluginId}) {
+  for (final key in _pluginLookupKeys(manifest, pluginId: pluginId)) {
+    final direct = _kPluginLibraryLabels[key];
+    if (direct != null) return direct;
+    if (key.startsWith('kesong-')) {
+      final stripped = _kPluginLibraryLabels[key.substring('kesong-'.length)];
+      if (stripped != null) return stripped;
+    }
+  }
+  return null;
+}
+
+/// 最高音质徽标文案；没有声明或只声明了未知档位时返回 null（不显示）。
+String? pluginQualityBadgeLabel(Iterable<String> qualities) {
+  if (qualities.contains('lossless')) return '最高无损';
+  if (qualities.contains('high')) return '最高 320K';
+  if (qualities.contains('standard')) return '最高标准';
+  return null;
+}
+
+/// 插件图标：有专属图标时铺满圆角图标位，否则显示按角色兜底的图标块。
+class PluginIcon extends StatelessWidget {
+  const PluginIcon({
+    super.key,
+    required this.manifest,
+    this.pluginId,
+    this.size = 40,
+    this.radius = KesongRadius.sm,
+    this.iconSize = 20,
+    this.background,
+    this.foreground,
+    this.fallbackIcon,
+  });
+
+  final PluginManifest? manifest;
+  final String? pluginId;
+  final double size;
+  final double radius;
+  final double iconSize;
+  final Color? background;
+  final Color? foreground;
+  final IconData? fallbackIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final fallback = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: background ?? colors.accentSoft,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(
+        fallbackIcon ?? pluginRoleIcon(manifest),
+        size: iconSize,
+        color: foreground ?? colors.accentInk,
+      ),
+    );
+    final asset = pluginIconAsset(manifest, pluginId: pluginId);
+    if (asset == null) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        semanticLabel: manifest?.name,
+        errorBuilder: (context, error, stackTrace) => fallback,
+      ),
+    );
+  }
+}
+
 /// 插件角色徽标：一眼分辨账号插件与音源插件。
 class PluginRoleBadge extends StatelessWidget {
   const PluginRoleBadge({super.key, required this.manifest});
@@ -162,6 +292,50 @@ class PluginRoleBadge extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(pluginRoleIcon(manifest), size: 12, color: tone),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: tone,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 最高音质徽标：按插件自己声明的音质档位自动生成。
+class PluginQualityBadge extends StatelessWidget {
+  const PluginQualityBadge({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final tone = switch (label) {
+      '最高无损' => colors.accentInk,
+      '最高 320K' => colors.coolInk,
+      _ => colors.muted,
+    };
+    return Semantics(
+      label: '插件最高音质：$label',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: tone.withValues(alpha: colors.isJelly ? 0.16 : 0.11),
+          borderRadius: BorderRadius.circular(KesongRadius.pill),
+          border: Border.all(color: tone.withValues(alpha: 0.28)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.graphic_eq_rounded, size: 12, color: tone),
             const SizedBox(width: 4),
             Text(
               label,
@@ -293,11 +467,15 @@ class PluginTag extends StatelessWidget {
             Icon(icon, size: 13, color: warning ? colors.danger : colors.muted),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: tone,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: tone,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

@@ -30,6 +30,7 @@ final class KesongPluginHost: NSObject, UIDocumentPickerDelegate {
   private static weak var activeHost: KesongPluginHost?
   private let channel: FlutterMethodChannel
   private var pendingPickResult: FlutterResult?
+  private var pendingPickDefaultName = "plugin.mplugin"
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(
@@ -100,24 +101,39 @@ final class KesongPluginHost: NSObject, UIDocumentPickerDelegate {
     case "takePendingPluginImports":
       result(PluginImportInbox.shared.drain())
     case "pickPluginFile":
-      if pendingPickResult != nil {
-        result(FlutterError(code: "busy", message: "文件选择器已打开", details: nil))
-        return
-      }
-      guard let presenter = Self.topViewController() else {
-        result(FlutterError(code: "no-ui", message: "当前没有可用的界面", details: nil))
-        return
-      }
-      pendingPickResult = result
-      let picker = UIDocumentPickerViewController(
-        forOpeningContentTypes: [UTType.data], asCopy: true)
-      picker.delegate = self
-      picker.allowsMultipleSelection = false
-      picker.modalPresentationStyle = .formSheet
-      presenter.present(picker, animated: true)
+      presentPicker(
+        result: result, types: [UTType.data], defaultName: "plugin.mplugin")
+    case "pickLxScriptFile":
+      presentPicker(
+        result: result,
+        types: [UTType.plainText, UTType.sourceCode, UTType.data],
+        defaultName: "source.js")
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func presentPicker(
+    result: @escaping FlutterResult,
+    types: [UTType],
+    defaultName: String
+  ) {
+    if pendingPickResult != nil {
+      result(FlutterError(code: "busy", message: "文件选择器已打开", details: nil))
+      return
+    }
+    guard let presenter = Self.topViewController() else {
+      result(FlutterError(code: "no-ui", message: "当前没有可用的界面", details: nil))
+      return
+    }
+    pendingPickResult = result
+    pendingPickDefaultName = defaultName
+    let picker = UIDocumentPickerViewController(
+      forOpeningContentTypes: types, asCopy: true)
+    picker.delegate = self
+    picker.allowsMultipleSelection = false
+    picker.modalPresentationStyle = .formSheet
+    presenter.present(picker, animated: true)
   }
 
   private static func pluginDirs() throws -> [String: String] {
@@ -167,7 +183,7 @@ final class KesongPluginHost: NSObject, UIDocumentPickerDelegate {
     }
     do {
       let fm = FileManager.default
-      let name = url.lastPathComponent.isEmpty ? "plugin.mplugin" : url.lastPathComponent
+      let name = url.lastPathComponent.isEmpty ? pendingPickDefaultName : url.lastPathComponent
       let tempDir = fm.temporaryDirectory.appendingPathComponent(
         "kesong-plugin-pick-\(UUID().uuidString)", isDirectory: true)
       try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)

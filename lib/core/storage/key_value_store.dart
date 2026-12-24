@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'legacy_keys.dart';
 
-/// 持久化存储抽象。
+/// 持久化存储抽象。生产环境走原生键值通道（不引第三方插件），
 abstract class KeyValueStore {
   Future<String?> getString(String key);
   Future<void> setString(String key, String value);

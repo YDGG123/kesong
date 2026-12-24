@@ -58,10 +58,18 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = '$error';
-      });
+      if (_tracks.isEmpty) {
+        setState(() {
+          _loading = false;
+          _error = '$error';
+        });
+      } else {
+        // 刷新失败时保留已经读到的歌，只用轻提示告知，不把整页切成错误态。
+        setState(() => _loading = false);
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('刷新失败：$error')));
+      }
     }
   }
 
@@ -116,9 +124,9 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                 ),
               ),
               Expanded(
-                child: _loading
+                child: _loading && _tracks.isEmpty
                     ? const _PlaylistSkeleton()
-                    : _error != null
+                    : _error != null && _tracks.isEmpty
                     ? KesongStateView(
                         icon: Icons.cloud_off_rounded,
                         mascot: KesongMascotPose.sad,
@@ -138,6 +146,8 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView(
+                          // 短歌单不足一屏时也保留下拉刷新。
+                          physics: const AlwaysScrollableScrollPhysics(),
                           padding: EdgeInsets.fromLTRB(
                             12,
                             KesongSpace.sm,
@@ -149,21 +159,19 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: KesongSpace.xs,
                               ),
-                              child: Row(
+                              // 用 Wrap：窄屏或系统大字体时「播放全部」自动换行，不挤压排序标签。
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: KesongSpace.sm,
+                                runSpacing: 6,
                                 children: <Widget>[
-                                  Flexible(
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: KesongPillChip(
-                                        label: '排序：${_sort.label}',
-                                        icon: Icons.swap_vert_rounded,
-                                        selected: false,
-                                        dense: true,
-                                        onTap: _openSortSheet,
-                                      ),
-                                    ),
+                                  KesongPillChip(
+                                    label: '排序：${_sort.label}',
+                                    icon: Icons.swap_vert_rounded,
+                                    selected: false,
+                                    dense: true,
+                                    onTap: _openSortSheet,
                                   ),
-                                  const SizedBox(width: KesongSpace.sm),
                                   KesongGhostButton(
                                     label: '播放全部',
                                     icon: Icons.play_arrow_rounded,
@@ -226,82 +234,84 @@ class _SortSheet extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.line,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '歌单排序',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          for (final option in CloudPlaylistSort.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: KesongPressable(
-                onTap: () => Navigator.of(context).pop(option),
-                scale: 0.98,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: option == selected
-                        ? colors.accentSoft
-                        : colors.surfaceSoft,
-                    borderRadius: BorderRadius.circular(KesongRadius.lg),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              option.label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: option == selected
-                                    ? colors.accentInk
-                                    : colors.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _hints[option] ?? '',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (option == selected)
-                        Icon(
-                          Icons.check_circle_rounded,
-                          size: 20,
-                          color: colors.accentInk,
-                        ),
-                    ],
-                  ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.line,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-        ],
+            const SizedBox(height: 14),
+            Text(
+              '歌单排序',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final option in CloudPlaylistSort.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: KesongPressable(
+                  onTap: () => Navigator.of(context).pop(option),
+                  scale: 0.98,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: option == selected
+                          ? colors.accentSoft
+                          : colors.surfaceSoft,
+                      borderRadius: BorderRadius.circular(KesongRadius.lg),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                option.label,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: option == selected
+                                      ? colors.accentInk
+                                      : colors.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _hints[option] ?? '',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (option == selected)
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 20,
+                            color: colors.accentInk,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

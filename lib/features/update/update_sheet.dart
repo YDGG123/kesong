@@ -45,7 +45,8 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
     if (state.phase == UpdatePhase.downloaded && state.filePath != null) {
       return;
     }
-    // 已经拿到可更新的清单与安装包信息时直接用当前状态展示（例如从更新条进入）。
+    // 已经拿到可更新的清单与安装包信息时直接用当前状态展示（例如从更新条进入），
+    // 不再重复请求清单；这样点「查看」更快，也不会因临时断网把已发现的更新盖成错误。
     if (state.phase == UpdatePhase.available &&
         state.manifest != null &&
         state.artifact != null) {

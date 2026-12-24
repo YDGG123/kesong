@@ -123,6 +123,43 @@ class PluginApprovalSnapshot {
   }
 }
 
+/// 音质档位从低到高；插件在 `playback.audio@1` 里声明 `qualities` 时使用这套值。
+const List<String> kPlaybackQualityOrder = <String>[
+  'standard',
+  'high',
+  'lossless',
+];
+
+/// 清洗并排序插件声明的音质档位（忽略未知值，去重，由低到高）。
+List<String> normalizePlaybackQualities(Iterable<Object?> values) {
+  final set = <String>{};
+  for (final value in values) {
+    if (value is! String) continue;
+    final normalized = value.trim().toLowerCase();
+    if (kPlaybackQualityOrder.contains(normalized)) set.add(normalized);
+  }
+  final result = set.toList()
+    ..sort(
+      (a, b) => kPlaybackQualityOrder
+          .indexOf(a)
+          .compareTo(kPlaybackQualityOrder.indexOf(b)),
+    );
+  return List<String>.unmodifiable(result);
+}
+
+/// 已下架的内置官方插件：升级启动时自动卸载旧的 bundled 安装。
+const Set<String> kRetiredBundledPluginIds = <String>{
+  'kesong-kuwo',
+  'kesong-haitang',
+};
+
+int normalizeLxPriority(Object? raw) {
+  final value = raw is num ? raw.round() : 0;
+  if (value > 1) return 1;
+  if (value < -1) return -1;
+  return value;
+}
+
 /// 已安装插件记录（KV `kesong.plugins.v1` 的数组元素）。
 class InstalledPluginRecord {
   const InstalledPluginRecord({
@@ -138,6 +175,9 @@ class InstalledPluginRecord {
     this.starting = false,
     this.lastError,
     this.signer,
+    this.qualities = const <String>[],
+    this.lxAllowHttp = false,
+    this.lxPriority = 0,
   });
 
   final String id;
@@ -159,6 +199,15 @@ class InstalledPluginRecord {
   /// 首次安装/更新时固定的插件签名者（TOFU）；未签名插件为 null。
   final PluginSignerInfo? signer;
 
+  /// 最近一次成功启用时从插件注册的音质声明里收集到的档位（由低到高）。
+  final List<String> qualities;
+
+  /// 仅洛雪兼容脚本生效：是否允许脚本的网络请求与播放地址使用 HTTP 明文。
+  final bool lxAllowHttp;
+
+  /// 仅洛雪兼容脚本生效：取流优先级（1 优先 / 0 普通 / -1 后置）。
+  final int lxPriority;
+
   bool get digestMatches => digest.isNotEmpty && digest == approvedDigest;
   bool get isSigned => signer != null;
   bool get isOfficialSigned => signer?.isOfficial ?? false;
@@ -175,6 +224,9 @@ class InstalledPluginRecord {
     bool? starting,
     Object? lastError = _unset,
     Object? signer = _unset,
+    List<String>? qualities,
+    bool? lxAllowHttp,
+    int? lxPriority,
   }) {
     return InstalledPluginRecord(
       id: id,
@@ -193,6 +245,11 @@ class InstalledPluginRecord {
       signer: identical(signer, _unset)
           ? this.signer
           : signer as PluginSignerInfo?,
+      qualities: qualities == null
+          ? this.qualities
+          : List<String>.unmodifiable(qualities),
+      lxAllowHttp: lxAllowHttp ?? this.lxAllowHttp,
+      lxPriority: lxPriority ?? this.lxPriority,
     );
   }
 
@@ -209,6 +266,9 @@ class InstalledPluginRecord {
     'starting': starting,
     if (lastError != null) 'lastError': lastError,
     if (signer != null) 'signer': signer!.toJson(),
+    if (qualities.isNotEmpty) 'qualities': qualities,
+    if (lxAllowHttp) 'lxAllowHttp': true,
+    if (lxPriority != 0) 'lxPriority': lxPriority,
   };
 
   static InstalledPluginRecord? fromJson(Object? raw) {
@@ -240,6 +300,11 @@ class InstalledPluginRecord {
       starting: raw['starting'] == true,
       lastError: raw['lastError'] is String ? raw['lastError'] as String : null,
       signer: PluginSignerInfo.fromJson(raw['signer']),
+      qualities: normalizePlaybackQualities(
+        raw['qualities'] is List ? raw['qualities'] as List : const <Object?>[],
+      ),
+      lxAllowHttp: raw['lxAllowHttp'] == true,
+      lxPriority: normalizeLxPriority(raw['lxPriority']),
     );
   }
 

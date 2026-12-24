@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../../core/widgets/kesong_icon_button.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_page_header.dart';
 import '../../core/widgets/kesong_pressable.dart';
+import '../../core/widgets/kesong_skeleton.dart';
 import '../../core/widgets/kesong_state_view.dart';
 import '../player/dislike_controller.dart';
 import '../player/models/track.dart';
@@ -17,26 +20,45 @@ import '../player/player_controller.dart';
 import '../player/widgets/mini_player.dart';
 import 'cloud_library_controller.dart';
 import 'widgets/account_track_tile.dart';
+import '../../core/diagnostics/kesong_navigation_log.dart';
 
 /// 每日推荐：按天缓存，下拉刷新；点歌从该位置起播整组推荐。
-class DailyPage extends ConsumerWidget {
+class DailyPage extends ConsumerStatefulWidget {
   const DailyPage({super.key});
+
+  @override
+  ConsumerState<DailyPage> createState() => _DailyPageState();
+}
+
+class _DailyPageState extends ConsumerState<DailyPage> {
+  @override
+  void initState() {
+    super.initState();
+    // 进入页面时按天检查：当天还没拉到或已经跨天就自动补拉，不用手动点刷新。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(ref.read(cloudLibraryControllerProvider.notifier).loadDaily());
+    });
+  }
 
   Future<void> _play(
     BuildContext context,
-    WidgetRef ref,
     List<Track> tracks,
     int index,
   ) async {
     if (index < 0 || index >= tracks.length) return;
-    await ref
-        .read(playerControllerProvider.notifier)
-        .playTrack(tracks[index], queue: tracks, index: index);
-    if (context.mounted) context.push('/player');
+    unawaited(
+      ref
+          .read(playerControllerProvider.notifier)
+          .playTrack(tracks[index], queue: tracks, index: index),
+    );
+    if (context.mounted) {
+      await openKesongPlayer<void>(context, 'daily_page');
+    }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final state = ref.watch(cloudLibraryControllerProvider);
@@ -82,7 +104,7 @@ class DailyPage extends ConsumerWidget {
               ),
               Expanded(
                 child: state.dailyLoading && allTracks.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const _DailySkeleton()
                     : state.dailyError != null && allTracks.isEmpty
                     ? KesongStateView(
                         icon: Icons.cloud_off_rounded,
@@ -115,6 +137,7 @@ class DailyPage extends ConsumerWidget {
                     : RefreshIndicator(
                         onRefresh: () => controller.loadDaily(force: true),
                         child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
                           padding: EdgeInsets.fromLTRB(
                             12,
                             KesongSpace.sm,
@@ -175,7 +198,7 @@ class DailyPage extends ConsumerWidget {
                                             icon: Icons.play_arrow_rounded,
                                             expand: false,
                                             onTap: () =>
-                                                _play(context, ref, tracks, 0),
+                                                _play(context, tracks, 0),
                                           ),
                                         ],
                                       ),
@@ -222,20 +245,25 @@ class DailyPage extends ConsumerWidget {
                                       ),
                                     ),
                                     KesongPressable(
+                                      key: const ValueKey<String>(
+                                        'daily-manage-dislikes',
+                                      ),
                                       onTap: () => context.push('/dislikes'),
                                       haptic: false,
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 4,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minWidth: KesongTouch.minTarget,
+                                          minHeight: KesongTouch.minTarget,
                                         ),
-                                        child: Text(
-                                          '管理',
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                                color: colors.accentInk,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                        child: Center(
+                                          child: Text(
+                                            '管理',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: colors.accentInk,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -250,8 +278,7 @@ class DailyPage extends ConsumerWidget {
                                     AccountTrackTile(
                                       track: tracks[i],
                                       index: i,
-                                      onTap: () =>
-                                          _play(context, ref, tracks, i),
+                                      onTap: () => _play(context, tracks, i),
                                     ),
                                 ],
                               ),
@@ -273,6 +300,87 @@ class DailyPage extends ConsumerWidget {
               ),
             )
           : null,
+    );
+  }
+}
+
+/// 每日推荐首次加载时的骨架屏：顶部推荐概览卡 + 歌曲列表占位。
+class _DailySkeleton extends StatelessWidget {
+  const _DailySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      key: const ValueKey<String>('daily-loading-skeleton'),
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        12,
+        KesongSpace.sm,
+        12,
+        KesongSpace.xxl,
+      ),
+      children: <Widget>[
+        KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.md),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const <Widget>[
+                    KesongSkeleton(width: 150, height: 18),
+                    SizedBox(height: 8),
+                    KesongSkeleton(width: 186, height: 12),
+                    SizedBox(height: 14),
+                    KesongSkeleton(
+                      width: 96,
+                      height: KesongTouch.minTarget,
+                      radius: KesongRadius.pill,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: KesongSpace.xs),
+              const KesongSkeleton(
+                width: 78,
+                height: 78,
+                shape: BoxShape.circle,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: KesongSpace.sm),
+        KesongCard(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: <Widget>[
+              for (var i = 0; i < 6; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KesongSpace.sm,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const KesongSkeleton(width: 46, height: 46, radius: 12),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: const <Widget>[
+                            KesongSkeleton(width: 140, height: 14),
+                            SizedBox(height: 6),
+                            KesongSkeleton(width: 92, height: 11),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

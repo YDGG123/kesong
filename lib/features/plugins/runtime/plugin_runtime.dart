@@ -142,3 +142,12 @@ abstract class PluginRuntime {
   /// 调用 dispose（若插件返回了）并销毁引擎；重复调用安全。
   Future<void> dispose({Duration timeout = const Duration(seconds: 3)});
 }
+
+/// 可选能力：运行时支持取消某类仍在排队或执行中的调用（洛雪取流竞速结束时用）。
+abstract interface class CancellablePluginRuntime {
+  void cancelInvocation({
+    required String sourceId,
+    required String capability,
+    required String method,
+  });
+}

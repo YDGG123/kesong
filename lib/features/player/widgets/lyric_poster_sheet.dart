@@ -7,6 +7,7 @@ import '../../../app/state/app_settings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
 import '../../../core/widgets/kesong_buttons.dart';
+import '../../../core/widgets/kesong_responsive.dart';
 import '../../../core/widgets/kesong_icon_button.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../data/poster_share.dart';
@@ -34,6 +35,7 @@ Future<void> showLyricPosterSheet(
   final safeIndex = posterMappedInitialIndex(lyric.lines, lines, initialIndex);
   return showKesongSheet<void>(
     context: context,
+    landscapeRightDrawer: false,
     builder: (sheetContext) => _LyricPosterSheet(
       track: track,
       lines: lines,
@@ -87,6 +89,191 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
     if (_lines.isEmpty) return kPosterFallbackLyric;
     final index = posterLyricIndex(_lineIndex, _lines.length);
     return _lines[index].text;
+  }
+
+  /// 手机横屏海报弹层：左侧海报按高度自适应，右侧风格与换行控件可滚动，
+  Widget _buildLandscapeLayout(
+    ThemeData theme,
+    KesongColors colors,
+    bool canStep,
+  ) {
+    final lineCount = _lines.length;
+    return FractionallySizedBox(
+      key: const Key('lyric-poster-sheet-landscape'),
+      heightFactor: 1.0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          KesongSpace.lg,
+          KesongSpace.xs,
+          KesongSpace.lg,
+          KesongSpace.sm,
+        ),
+        child: Column(
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '歌词海报 · 选一句歌词，做成此刻的纪念',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (_notice != null)
+                  Flexible(
+                    child: Text(
+                      _notice!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: _noticeIsError
+                            ? colors.danger
+                            : colors.accentInk,
+                      ),
+                    ),
+                  ),
+                KesongIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: '关闭',
+                  size: 36,
+                  onTap: _busy ? null : () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            Expanded(
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    flex: 5,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final byHeight = constraints.maxHeight * 3 / 4;
+                        final previewWidth = math
+                            .min(constraints.maxWidth - 16, byHeight)
+                            .clamp(24.0, 286.0)
+                            .toDouble();
+                        return Center(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(22),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: colors.shadowCard,
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: Semantics(
+                              container: true,
+                              image: true,
+                              label: '歌词海报预览：${_style.label}',
+                              excludeSemantics: true,
+                              child: RepaintBoundary(
+                                key: _boundaryKey,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: SizedBox(
+                                    width: previewWidth,
+                                    child: LyricPoster(
+                                      style: _style,
+                                      track: widget.track,
+                                      lyric: _lyricText,
+                                      palette: widget.palette,
+                                      localCoverPath: widget.localCoverPath,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: KesongSpace.md),
+                  Expanded(
+                    flex: 5,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '海报风格',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.inkSoft,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: KesongSpace.xs,
+                            runSpacing: KesongSpace.xs,
+                            children: <Widget>[
+                              for (final style in PosterStyle.values)
+                                SizedBox(
+                                  width: 108,
+                                  child: _StyleCard(
+                                    style: style,
+                                    palette: widget.palette,
+                                    selected: _style == style,
+                                    onTap: () => _selectStyle(style),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (canStep) ...<Widget>[
+                            const SizedBox(height: 8),
+                            _LinePicker(
+                              index: posterLyricIndex(_lineIndex, lineCount),
+                              count: lineCount,
+                              line: _lyricText,
+                              onPrevious: _lineIndex > 0
+                                  ? () => _stepLine(-1)
+                                  : null,
+                              onNext: _lineIndex < lineCount - 1
+                                  ? () => _stepLine(1)
+                                  : null,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: KesongSpace.xs),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  flex: 3,
+                  child: KesongPrimaryButton(
+                    label: _saving ? '保存中…' : '保存到相册',
+                    icon: _saving
+                        ? Icons.hourglass_top_rounded
+                        : Icons.download_rounded,
+                    onTap: _busy ? null : () => _run(share: false),
+                  ),
+                ),
+                const SizedBox(width: KesongSpace.xs),
+                Expanded(
+                  flex: 2,
+                  child: KesongGhostButton(
+                    label: _sharing ? '准备中…' : '分享',
+                    icon: Icons.ios_share_rounded,
+                    expand: true,
+                    onTap: _busy ? null : () => _run(share: true),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _selectStyle(PosterStyle style) {
@@ -169,6 +356,9 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
     final lineCount = _lines.length;
     final canStep = lineCount > 1;
 
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscapeLayout(theme, colors, canStep);
+    }
     return FractionallySizedBox(
       heightFactor: 0.9,
       child: Padding(
@@ -632,8 +822,8 @@ class _StepButton extends StatelessWidget {
       scale: 0.9,
       semanticLabel: semanticLabel,
       child: SizedBox(
-        width: 40,
-        height: 40,
+        width: KesongTouch.minTarget,
+        height: KesongTouch.minTarget,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: enabled ? colors.surface : colors.surfaceAt(0.42),

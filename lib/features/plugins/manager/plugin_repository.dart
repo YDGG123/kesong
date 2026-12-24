@@ -166,6 +166,9 @@ class PluginRepository {
     Set<String> otherSourceIds = const <String>{},
   }) async {
     final parsed = parsePluginPackage(packageBytes);
+    if (parsed.manifestJson['kind'] == kLxScriptKind) {
+      throw const PluginException('invalid-package', '洛雪兼容脚本请通过「导入洛雪音源」导入');
+    }
     // 更新同一个插件时，它自己旧版本占用的来源 id 不算冲突（不能拦住升级）。
     final rawId = parsed.manifestJson['id'];
     final conflicts = rawId is String
@@ -223,7 +226,64 @@ class PluginRepository {
     );
   }
 
-  /// 对已解包/安装文件做签名校验（阶段校验与运行期校验共用同一套规则）。
+  /// 洛雪兼容脚本：宿主已生成合成清单与入口脚本，直接写入 staging 等待确认。
+  Future<StagedPlugin> stageLxFiles({
+    required Map<String, Object?> manifestJson,
+    required Map<String, Uint8List> files,
+    required List<InstalledPluginRecord> records,
+  }) async {
+    final rawId = manifestJson['id'];
+    final conflicts = rawId is String
+        ? await sourceIdsOfOthers(records, exceptPluginId: rawId)
+        : const <String>{};
+    final manifest = PluginManifest.parse(
+      manifestJson,
+      appVersion: appVersion,
+      hostCapabilities: hostCapabilities,
+      allowedPermissions: allowedPermissions,
+      installedSourceIds: conflicts,
+      allowReservedSourceIds: false,
+    );
+    if (manifest.kind != kLxScriptKind) {
+      throw const PluginException('invalid-package', '不是洛雪兼容脚本');
+    }
+    if (!files.containsKey(manifest.main)) {
+      throw PluginException('invalid-package', '插件包缺少入口脚本：${manifest.main}');
+    }
+    final existing = records.where((r) => r.id == manifest.id).firstOrNull;
+    if (existing != null) {
+      final cmp = comparePluginVersions(manifest.version, existing.version);
+      if (cmp < 0) {
+        throw PluginException(
+          'version-conflict',
+          '已安装更新的版本 ${existing.version}，不能降级到 ${manifest.version}',
+        );
+      }
+      if (cmp == 0) {
+        throw PluginException(
+          'version-conflict',
+          '已安装相同版本 ${existing.version}，请重新导入更新的脚本',
+        );
+      }
+    }
+    final digest = contentDigestFromFiles(files);
+    final stagingDir = '${await stagingRoot()}/${_newUuid()}';
+    var total = 0;
+    for (final entry in files.entries) {
+      await fs.writeBytes('$stagingDir/${entry.key}', entry.value);
+      total += entry.value.length;
+    }
+    return StagedPlugin(
+      manifest: manifest,
+      digest: digest,
+      stagingDir: stagingDir,
+      fileCount: files.length,
+      totalBytes: total,
+      replaces: existing,
+    );
+  }
+
+  /// 对已解包/安装文件做签名校验（阶段校验与运行期校验共用同一套规则）：
   Future<PluginSignerInfo?> verifyPackageSignature({
     required Uint8List? signatureBytes,
     required String contentDigest,
@@ -309,6 +369,8 @@ class PluginRepository {
     List<InstalledPluginRecord> records, {
     required PluginApprovalSnapshot approved,
     required PluginOrigin origin,
+    bool lxAllowHttp = false,
+    int lxPriority = 0,
     int Function()? nowMs,
   }) async {
     final now = nowMs?.call() ?? DateTime.now().millisecondsSinceEpoch;
@@ -327,6 +389,8 @@ class PluginRepository {
       installedAt: old?.installedAt ?? now,
       approvedAt: now,
       signer: staged.signer,
+      lxAllowHttp: lxAllowHttp,
+      lxPriority: lxPriority,
     );
     final next = records.where((r) => r.id != record.id).toList()..add(record);
     next.sort((a, b) => a.installedAt.compareTo(b.installedAt));

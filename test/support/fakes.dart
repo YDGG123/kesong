@@ -102,6 +102,11 @@ class FakePlayerEngine implements PlayerEngine {
       StreamController<EngineEvent>.broadcast();
 
   final List<LoadRequest> loads = <LoadRequest>[];
+  final List<LoadRequest> preloadSwitches = <LoadRequest>[];
+
+  /// 自定义 `switchWithPreload` 行为（模拟原生预加载完成/超时/用户干预等）。
+  FutureOr<SeamlessSwitchResult> Function(LoadRequest request)?
+  onSwitchWithPreload;
   final List<double> seeks = <double>[];
   final List<double> rates = <double>[];
   final List<String> calls = <String>[];
@@ -131,6 +136,19 @@ class FakePlayerEngine implements PlayerEngine {
   }
 
   @override
+  Future<SeamlessSwitchResult> switchWithPreload(
+    LoadRequest request, {
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    calls.add('switchWithPreload');
+    preloadSwitches.add(request);
+    final handler = onSwitchWithPreload;
+    if (handler != null) return handler(request);
+    // 默认模拟无缝切换成功，保持歌词与播放状态不被 load 清空。
+    return SeamlessSwitchResult(switched: true, position: 0, reason: '');
+  }
+
+  @override
   Future<void> play() async {
     calls.add('play');
     if (playError != null) throw PlayerEngineException(playError!);
@@ -146,11 +164,21 @@ class FakePlayerEngine implements PlayerEngine {
     calls.add('toggle');
   }
 
+  /// 可注入模拟流不支持 Range 等异常落点；默认返回目标位置。
+  PlayerSeekOutcome Function(double target)? onSeekOutcome;
+
   @override
-  Future<void> seek(double seconds) async {
+  Future<PlayerSeekOutcome> seek(double seconds) async {
     calls.add('seek');
     seeks.add(seconds);
     if (seekError != null) throw PlayerEngineException(seekError!);
+    return onSeekOutcome?.call(seconds) ??
+        PlayerSeekOutcome(
+          target: seconds,
+          position: seconds,
+          finished: true,
+          elapsedMs: 10,
+        );
   }
 
   @override
@@ -338,6 +366,7 @@ class FakeCacheNative implements CacheNative {
   int activeDownloads = 0;
   int maxConcurrent = 0;
   bool cleared = false;
+  final List<List<String>> clearKeepCalls = <List<String>>[];
   String? clearError;
   int _mtime = 1000;
 
@@ -435,10 +464,16 @@ class FakeCacheNative implements CacheNative {
   }
 
   @override
-  Future<void> clear() async {
+  Future<void> clear({List<String> keepKeys = const <String>[]}) async {
     _guard();
     if (clearError != null) throw CacheNativeException(clearError!);
-    files.clear();
+    clearKeepCalls.add(List<String>.of(keepKeys));
+    if (keepKeys.isEmpty) {
+      files.clear();
+    } else {
+      final keep = keepKeys.map(safeName).toSet();
+      files.removeWhere((name, _) => !keep.contains(name));
+    }
     cleared = true;
   }
 

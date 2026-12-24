@@ -115,7 +115,8 @@ class DislikeController extends Notifier<DislikeState> {
   DislikeState build() {
     _store = ref.read(keyValueStoreProvider);
     _loadFuture = _restoreLocal();
-    // 只订阅用户 id：token 续期/资料刷新会换 session 对象，盯着整个 session 会。
+    // 只订阅用户 id：token 续期/资料刷新会换 session 对象，盯着整个 session 会
+    // 把当前列表重置成空再异步恢复，出现闪空。
     final key = ref.watch(
       activeAccountProvider.select(
         (value) => value.state.isLoggedIn
@@ -441,7 +442,8 @@ class DislikeController extends Notifier<DislikeState> {
       final pending = <DislikedTrack>[];
       for (final local in state.items) {
         if (local.synced) {
-          // 已同步但官方列表里已经没有：说明别的设备恢复了推荐，以官方为准。
+          // 已同步但官方列表里已经没有：说明别的设备恢复了推荐，以官方为准；
+          // 但拉取期间刚同步的条目保留，等下次同步再对齐。
           if (changedDuringFetch &&
               !merged.any((item) => item.sameEntry(local))) {
             merged.add(local);

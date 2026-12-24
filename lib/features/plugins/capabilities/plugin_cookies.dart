@@ -207,7 +207,8 @@ class PluginCookieJar {
   static int? _parseHttpDate(String text) {
     final ms = DateTime.tryParse(text)?.millisecondsSinceEpoch;
     if (ms != null) return ms;
-    // 常见格式：Wed, 21 Oct 2015 07:28:00 GMT（RFC 1123）DateTime.tryParse 已覆盖。
+    // 常见格式：Wed, 21 Oct 2015 07:28:00 GMT（RFC 1123）DateTime.tryParse 已覆盖；
+    // 其余格式解析失败时忽略（会按会话 Cookie 处理）。
     return null;
   }
 
@@ -234,7 +235,7 @@ class PluginCookieJar {
     return cookie;
   }
 
-  /// 设 Cookie 时如果只有 name（无 domain），尽量沿用该名字已有 Cookie 的 domain。
+  /// 设 Cookie 时如果只有 name（无 domain），尽量沿用该名字已有 Cookie 的 domain；
   bool setByName(String name, String value, {String? domain, String? path}) {
     if (domain == null || domain.isEmpty) {
       final existing = _cookies.where((c) => c.name == name).toList();

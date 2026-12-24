@@ -103,6 +103,10 @@ class FakeCloudGateway implements PluginCloudGateway {
   List<DislikedTrack> remoteDislikes = <DislikedTrack>[];
   Completer<void>? dislikeFetchGate;
 
+  /// 歌单列表 / 每日推荐请求的延迟门：用于验证加载骨架屏。
+  Completer<void>? playlistsGate;
+  Completer<void>? dailyGate;
+
   // recommendations@1 FM
   List<PluginFmChannel> fmChannels = <PluginFmChannel>[
     const PluginFmChannel(id: 'normal', name: '智能红心'),
@@ -166,6 +170,8 @@ class FakeCloudGateway implements PluginCloudGateway {
     fetchPlaylistsCalls++;
     requestedPlaylistSources.add(sourceId);
     if (failFetchPlaylists) throw const AccountHttpException('歌单接口挂了');
+    final gate = playlistsGate;
+    if (gate != null) await gate.future;
     return List<CloudPlaylist>.of(
       fetchPlaylistsResult ?? playlistsBySource[sourceId] ?? playlists,
     );
@@ -210,6 +216,8 @@ class FakeCloudGateway implements PluginCloudGateway {
   Future<List<Track>> getDailySongs(String sourceId) async {
     fetchDailyCalls++;
     if (failDaily) throw const AccountHttpException('每日推荐接口异常');
+    final gate = dailyGate;
+    if (gate != null) await gate.future;
     return List<Track>.of(dailyTracks);
   }
 

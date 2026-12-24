@@ -85,7 +85,7 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
     case "cacheDelete":
       cacheDelete(args, result: result)
     case "cacheClear":
-      cacheClear(result: result)
+      cacheClear(args, result: result)
     case "cacheStat":
       cacheStat(result: result)
     default:
@@ -260,15 +260,21 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
     result(["removed": removed])
   }
 
-  private func cacheClear(result: @escaping FlutterResult) {
+  private func cacheClear(_ args: [String: Any], result: @escaping FlutterResult) {
+    // 已下载保留的歌曲（keep）连同封面不删，只清自动缓存与其余封面。
+    let keepKeys = Set((args["keep"] as? [String] ?? []).map { safeName($0) })
     var removed = 0
     if let items = try? FileManager.default.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: nil) {
       for item in items {
+        let base = item.deletingPathExtension().lastPathComponent
+        if keepKeys.contains(base) { continue }
         if (try? FileManager.default.removeItem(at: item)) != nil { removed += 1 }
       }
     }
     if let covers = try? FileManager.default.contentsOfDirectory(at: coverDir, includingPropertiesForKeys: nil) {
       for item in covers {
+        let base = item.deletingPathExtension().lastPathComponent
+        if keepKeys.contains(base) { continue }
         try? FileManager.default.removeItem(at: item)
       }
     }

@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
@@ -15,6 +14,7 @@ import '../player/widgets/mini_player.dart';
 import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import 'active_account.dart';
 import 'fm_controller.dart';
+import '../../core/diagnostics/kesong_navigation_log.dart';
 
 /// 私人 FM：先选频道、再开播；开播后自动续队列，所有推荐都过最近听过窗口。
 class FmPage extends ConsumerWidget {
@@ -385,7 +385,7 @@ class _HeroCard extends ConsumerWidget {
                       ? null
                       : () async {
                           if (fm.active && player.queueOrigin == 'fm') {
-                            context.push('/player');
+                            await openKesongPlayer<void>(context, 'fm_page');
                           } else {
                             await controller.start();
                           }

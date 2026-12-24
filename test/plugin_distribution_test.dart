@@ -16,6 +16,7 @@ import 'package:kesong/features/plugins/manager/plugin_update.dart';
 import 'package:kesong/features/plugins/models/plugin_error.dart';
 import 'package:kesong/features/plugins/models/plugin_manifest.dart';
 import 'package:kesong/features/plugins/models/plugin_record.dart';
+import 'package:kesong/features/update/update_config.dart';
 
 import 'support/plugin_test_support.dart';
 
@@ -851,6 +852,187 @@ void main() {
       final sources = container.read(pluginSourcesProvider).sources;
       expect(sources, hasLength(1));
       expect(sources.single.name, '用户手动添加的官方源');
+    });
+
+    test('渠道切换只清理另一渠道内置官方源，不误伤自定义地址', () {
+      expect(
+        isStaleOfficialPluginSource(
+          kDevPluginSourceIndexUrl,
+          kReleasePluginSourceIndexUrl,
+        ),
+        isTrue,
+      );
+      expect(
+        isStaleOfficialPluginSource(
+          kReleasePluginSourceIndexUrl,
+          kDevPluginSourceIndexUrl,
+        ),
+        isTrue,
+      );
+      expect(
+        isStaleOfficialPluginSource(
+          kReleasePluginSourceIndexUrl,
+          kReleasePluginSourceIndexUrl,
+        ),
+        isFalse,
+      );
+      expect(
+        isStaleOfficialPluginSource(
+          kDevPluginSourceIndexUrl,
+          kDevPluginSourceIndexUrl,
+        ),
+        isFalse,
+      );
+      const custom = 'https://example.com/kesong-plugins-dev/index-dev.json';
+      expect(
+        isStaleOfficialPluginSource(custom, kReleasePluginSourceIndexUrl),
+        isFalse,
+      );
+      final otherCurrent = kIsDevUpdateChannel
+          ? kReleasePluginSourceIndexUrl
+          : kDevPluginSourceIndexUrl;
+      expect(
+        isStaleOfficialPluginSourceForCurrentChannel(otherCurrent),
+        isTrue,
+      );
+      expect(
+        isStaleOfficialPluginSourceForCurrentChannel(
+          kDefaultOfficialPluginSourceUrl,
+        ),
+        isFalse,
+      );
+    });
+
+    test('覆盖安装切换渠道后清掉旧渠道官方源与缓存索引，保留自定义源并补当前官方源', () async {
+      const custom = 'https://example.com/custom/index.json';
+      const lookalike = 'https://example.com/kesong-plugins-dev/index-dev.json';
+      final currentOfficial = kDefaultOfficialPluginSourceUrl;
+      final otherOfficial = kIsDevUpdateChannel
+          ? kReleasePluginSourceIndexUrl
+          : kDevPluginSourceIndexUrl;
+      final store = MemoryKeyValueStore();
+      final repository = PluginSourceStore(store: store, nowMs: () => 1);
+      await repository.add(otherOfficial, name: '可颂官方插件（旧渠道）');
+      await repository.add(custom, name: '自定义源');
+      await repository.add(lookalike, name: '自定义相似地址');
+      final cachedIndex = jsonEncode(<String, Object?>{
+        'schema': 1,
+        'name': '测试源',
+        'plugins': <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'hello-music',
+            'version': '1.0.1',
+            'url': 'https://example.com/hello-music-1.0.1.mplugin',
+            'sha256': 'a' * 64,
+          },
+        ],
+      });
+      await store.setString(
+        kPluginSourceIndexesKey,
+        jsonEncode(<String, String>{
+          otherOfficial: cachedIndex,
+          custom: cachedIndex,
+          lookalike: cachedIndex,
+        }),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(store),
+          defaultOfficialPluginSourceUrlProvider.overrideWithValue(
+            currentOfficial,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(pluginSourcesProvider, (_, _) {});
+      final notifier = container.read(pluginSourcesProvider.notifier);
+      await notifier.bootstrap();
+      final state = container.read(pluginSourcesProvider);
+      expect(state.sources.map((source) => source.url).toList(), <String>[
+        custom,
+        lookalike,
+        currentOfficial,
+      ]);
+      expect(state.sources.last.name, kDefaultOfficialPluginSourceName);
+      expect(state.indexFor(otherOfficial), isNull);
+      expect(state.indexFor(custom), isNotNull);
+      expect(state.indexFor(lookalike), isNotNull);
+      expect(store.values[kPluginSourcesKey], isNot(contains(otherOfficial)));
+      expect(
+        store.values[kPluginSourceIndexesKey],
+        isNot(contains(otherOfficial)),
+      );
+      expect(store.values[kPluginSourcesKey], contains(custom));
+      expect(store.values[kPluginSourcesKey], contains(lookalike));
+
+      await expectLater(
+        notifier.addSource(otherOfficial),
+        throwsA(
+          isA<PluginSourceException>().having(
+            (error) => error.message,
+            'message',
+            contains('其他通道'),
+          ),
+        ),
+      );
+    });
+
+    test('旧渠道官方源残留在状态里也不会参与插件更新候选', () {
+      final manifestV1 = PluginManifest.parse(
+        sampleManifestMap(version: '1.0.0'),
+      );
+      final record = InstalledPluginRecord(
+        id: 'hello-music',
+        version: '1.0.0',
+        enabled: true,
+        digest: 'a' * 64,
+        approvedDigest: 'a' * 64,
+        approved: PluginApprovalSnapshot.fromManifest(manifestV1),
+        origin: const PluginOrigin.file(),
+        installedAt: 1,
+        approvedAt: 1,
+      );
+      final entry = PluginEntryState(
+        record: record,
+        manifest: manifestV1,
+        status: PluginStatus.running,
+      );
+      final staleOfficial = kIsDevUpdateChannel
+          ? kReleasePluginSourceIndexUrl
+          : kDevPluginSourceIndexUrl;
+      const custom = 'https://example.com/custom/index.json';
+      String indexJson(String version, String sha) =>
+          jsonEncode(<String, Object?>{
+            'schema': 1,
+            'name': '插件源',
+            'plugins': <Map<String, Object?>>[
+              _entry(version: version, sha256: sha * 64),
+            ],
+          });
+      final staleIndex = parsePluginSourceIndex(
+        indexJson('9.9.9', 'b'),
+        sourceUrl: staleOfficial,
+      );
+      final customIndex = parsePluginSourceIndex(
+        indexJson('1.1.0', 'c'),
+        sourceUrl: custom,
+      );
+      final state = PluginSourcesState(
+        bootstrapped: true,
+        sources: <PluginSourceConfig>[
+          PluginSourceConfig(url: staleOfficial, addedAt: 1),
+          const PluginSourceConfig(url: custom, addedAt: 1),
+        ],
+        indexes: <String, PluginSourceIndex>{
+          staleOfficial: staleIndex,
+          custom: customIndex,
+        },
+      );
+
+      final updates = state.availableUpdates(<PluginEntryState>[entry]);
+      expect(updates, hasLength(1));
+      expect(updates.single.config.url, custom);
+      expect(updates.single.entry.version, '1.1.0');
     });
   });
 }

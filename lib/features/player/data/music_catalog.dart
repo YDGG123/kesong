@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import '../../../core/diagnostics/kesong_log.dart';
 import '../models/quality_preference.dart';
 import '../models/track.dart';
 import 'aggregate_search.dart';
 import 'community_resolvers.dart';
 import 'lyric_fallback.dart';
 import 'kesong_http.dart';
+import 'resolver_health.dart';
 import 'source_models.dart';
 
 /// 取流成功的结果：实际用的是哪个源/解析器，以及一路试过的步骤。
@@ -31,11 +35,35 @@ class MusicCatalog {
     required this.clients,
     this.resolvers = const <CommunityResolver>[],
     this.lyricFallback,
-  });
+    this.raceTimeout = const Duration(seconds: 18),
+    this.highFallbackGrace = const Duration(seconds: 7),
+    this.losslessFirstWindow = const Duration(milliseconds: 2000),
+    this.resolverWaveSize = 2,
+    this.resolverWaveDelay = const Duration(milliseconds: 1500),
+    ResolverHealthTracker? resolverHealth,
+  }) : resolverHealth = resolverHealth ?? ResolverHealthTracker();
 
   final Map<MusicSource, MusicSourceClient> clients;
   final List<CommunityResolver> resolvers;
   final LyricFallbackProvider? lyricFallback;
+
+  /// 多路并发补源的总预算；与洛雪脚本内部 14 秒降级预算对齐，超时后取已拿到的最好结果。
+  final Duration raceTimeout;
+
+  /// 无损偏好首轮竞速里，出现 ≥320K 的完整流后最多再等多久的无损窗口（默认 7 秒）。
+  final Duration? highFallbackGrace;
+
+  /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，
+  final Duration losslessFirstWindow;
+
+  /// 首轮最多同时启动的脚本解析器数量（官方源不占名额）。
+  final int resolverWaveSize;
+
+  /// 首轮未达标时，补发其余脚本前的等待时间；首轮全部提前失败会立即补发。
+  final Duration resolverWaveDelay;
+
+  /// 记录各脚本近况：失败后短暂降权，冷却结束后恢复优先级排序。
+  final ResolverHealthTracker resolverHealth;
 
   Future<AggregateSearchResult> search(
     String keyword, {
@@ -52,16 +80,66 @@ class MusicCatalog {
     );
   }
 
-  /// 顺着「主源 → alts → 现场搜索其他源」依次试。
+  /// 顺着「主源 → alts → 现场搜索其他源」依次试：
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
     AudioQualityPreference preference = AudioQualityPreference.lossless,
+    bool Function(MusicSource source)? preferOfficialFor,
+    void Function(MusicSource source)? onPreferredOfficialFailed,
+    String? attemptId,
+    bool enableCrossSourceLossless = false,
   }) async {
+    final log = KesongLog.instance;
+    final stopwatch = Stopwatch()..start();
+    log.info(
+      'resolve',
+      'resolve.start',
+      message: '${track.title} · ${track.artist}',
+      fields: <String, Object?>{
+        'source': track.source.id,
+        'ref': track.ref,
+        'title': track.title,
+        'artist': track.artist,
+        'preference': preference.name,
+        'alts': track.alts.length,
+        'resolvers': resolvers.length,
+        'skip': skip.map((source) => source.id).toList(growable: false),
+      },
+      attemptId: attemptId,
+    );
     final tried = <MusicSource>{...skip};
     final trace = <String>[];
     final errors = <String>[];
     ResolvedPlay? partial;
+
+    if (preference == AudioQualityPreference.lossless &&
+        enableCrossSourceLossless &&
+        clients[MusicSource.kugou] != null &&
+        losslessFirstWindow > Duration.zero) {
+      final fast = await _resolveLosslessFirst(
+        track,
+        initialTried: tried,
+        errors: errors,
+        preferOfficialFor: preferOfficialFor,
+        onPreferredOfficialFailed: onPreferredOfficialFailed,
+        attemptId: attemptId,
+      );
+      tried.addAll(fast.triedSources);
+      trace.addAll(fast.trace);
+      if (fast.full != null) {
+        _logResolveSuccess(
+          log,
+          stopwatch,
+          fast.full!,
+          track,
+          preference,
+          attemptId,
+        );
+        return fast.full!;
+      }
+      partial ??= fast.partial;
+    }
 
     final first = await _tryChain(
       <Track>[track, ...track.alts],
@@ -69,30 +147,102 @@ class MusicCatalog {
       trace: trace,
       errors: errors,
       preference: preference,
+      preferOfficialFor: preferOfficialFor,
+      onPreferredOfficialFailed: onPreferredOfficialFailed,
+      attemptId: attemptId,
     );
-    if (first.full != null) return first.full!;
+    if (first.full != null) {
+      _logResolveSuccess(
+        log,
+        stopwatch,
+        first.full!,
+        track,
+        preference,
+        attemptId,
+      );
+      return first.full!;
+    }
     partial = first.partial;
 
     // 单源搜索/旧会话里的歌没有 alts，失败后现场去其他源按歌名+歌手找同一首。
-    final discoveries = await _discoverAlternatives(track, tried);
+    final discoveries = await _discoverAlternatives(
+      track,
+      tried,
+      attemptId: attemptId,
+    );
     if (discoveries.isNotEmpty) {
+      log.info(
+        'resolve',
+        'resolve.alternatives',
+        message: '现场找到 ${discoveries.length} 个其他来源的同曲',
+        fields: <String, Object?>{
+          'count': discoveries.length,
+          'sources': discoveries
+              .map((item) => item.source.id)
+              .toList(growable: false),
+        },
+        attemptId: attemptId,
+      );
       final second = await _tryChain(
         discoveries,
         tried: tried,
         trace: trace,
         errors: errors,
         preference: preference,
+        preferOfficialFor: preferOfficialFor,
+        onPreferredOfficialFailed: onPreferredOfficialFailed,
+        attemptId: attemptId,
       );
-      if (second.full != null) return second.full!;
+      if (second.full != null) {
+        _logResolveSuccess(
+          log,
+          stopwatch,
+          second.full!,
+          track,
+          preference,
+          attemptId,
+        );
+        return second.full!;
+      }
       partial ??= second.partial;
     }
 
-    if (partial != null) return partial;
-    final message = errors.isEmpty ? '所有音源都放不了' : errors.join('；');
+    if (partial != null) {
+      log.warn(
+        'resolve',
+        'resolve.partial',
+        message: '只拿到试听片段',
+        fields: <String, Object?>{
+          'via': partial.via.source.id,
+          'resolver': partial.resolverName ?? 'official',
+          'bitrate': partial.url.bitrate,
+          'elapsedMs': stopwatch.elapsedMilliseconds,
+        },
+        attemptId: attemptId,
+      );
+      return partial;
+    }
+    final message = errors.isEmpty ? '所有音源都放不了' : errors.toSet().join('；');
+    log.error(
+      'resolve',
+      'resolve.failed',
+      message: message,
+      fields: <String, Object?>{
+        'source': track.source.id,
+        'ref': track.ref,
+        'title': track.title,
+        'artist': track.artist,
+        'preference': preference.name,
+        'elapsedMs': stopwatch.elapsedMilliseconds,
+        'errors': errors,
+        'trace': trace,
+      },
+      attemptId: attemptId,
+    );
     throw SourceException(message, trace: List<String>.unmodifiable(trace));
   }
 
-  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源。
+  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源；
   Future<LyricFetch?> resolveLyric(Track track, {Track? via}) async {
     final attempts = <Track>[
       track,
@@ -163,18 +313,216 @@ class MusicCatalog {
     return null;
   }
 
+  /// 方案 B 起播无损优先：同源链与跨源酷狗无损快探并行一个短窗口。
+  Future<_LosslessFirstOutcome> _resolveLosslessFirst(
+    Track track, {
+    required Set<MusicSource> initialTried,
+    required List<String> errors,
+    bool Function(MusicSource source)? preferOfficialFor,
+    void Function(MusicSource source)? onPreferredOfficialFailed,
+    String? attemptId,
+  }) async {
+    final sw = Stopwatch()..start();
+    final window = losslessFirstWindow;
+    final completer = Completer<_LosslessFirstOutcome>();
+    final triedSources = <MusicSource>{...initialTried};
+    final trace = <String>[];
+    final completedFulls = <ResolvedPlay>[];
+    final partials = <ResolvedPlay>[];
+    var sameDone = false;
+    var kugouDone = false;
+    var kugouSearchCount = 0;
+    Timer? windowTimer;
+
+    bool isLossless(ResolvedPlay item) =>
+        !item.url.partial &&
+        qualityRankForBitrate(item.url.bitrate, format: item.url.format) >=
+            AudioQualityPreference.lossless.expectedRank;
+
+    void finishWithBest(String reason) {
+      if (completer.isCompleted) return;
+      ResolvedPlay? best;
+      for (final candidate in completedFulls) {
+        final rank = qualityRankForBitrate(
+          candidate.url.bitrate,
+          format: candidate.url.format,
+        );
+        final bestRank = best == null
+            ? -1
+            : qualityRankForBitrate(best.url.bitrate, format: best.url.format);
+        if (best == null ||
+            rank > bestRank ||
+            (rank == bestRank &&
+                (candidate.url.bitrate ?? 0) > (best.url.bitrate ?? 0))) {
+          best = candidate;
+        }
+      }
+      best ??= partials.isEmpty ? null : partials.first;
+      final localBest = best;
+      if (localBest != null && isLossless(localBest)) {
+        trace.addAll(localBest.trace);
+      }
+      KesongLog.instance.info(
+        'resolve',
+        'resolve.lossless_first',
+        message: localBest == null
+            ? '无损首发窗口内无完整流，继续走其他源兜底'
+            : isLossless(localBest)
+            ? '起播直接命中无损，整首不再换流'
+            : '无损首发窗口内未出无损，采用最佳已出码率稳播到底',
+        fields: <String, Object?>{
+          'reason': reason,
+          'bitrate': localBest?.url.bitrate,
+          'format': localBest?.url.format,
+          'isLossless': localBest != null && isLossless(localBest),
+          'viaSource': localBest?.via.source.id,
+          'kugouSearch': kugouSearchCount,
+          'elapsedMs': sw.elapsedMilliseconds,
+        },
+        attemptId: attemptId,
+      );
+      windowTimer?.cancel();
+      completer.complete(
+        _LosslessFirstOutcome(
+          full: localBest,
+          partial: partials.isEmpty ? null : partials.first,
+          trace: List<String>.unmodifiable(trace),
+          triedSources: Set<MusicSource>.unmodifiable(triedSources),
+        ),
+      );
+    }
+
+    void maybeFinishIfAllDone() {
+      if (sameDone && kugouDone) finishWithBest('both_done');
+    }
+
+    // 1) 同源链：保留原有同源竞速与会员官方优先逻辑，最长受窗口超时约束。
+    final sameFuture =
+        _tryChain(
+              <Track>[track, ...track.alts],
+              tried: triedSources,
+              trace: trace,
+              errors: errors,
+              preference: AudioQualityPreference.lossless,
+              preferOfficialFor: preferOfficialFor,
+              onPreferredOfficialFailed: onPreferredOfficialFailed,
+              attemptId: attemptId,
+            )
+            .then((outcome) {
+              if (outcome.full != null && !outcome.full!.url.partial) {
+                completedFulls.add(outcome.full!);
+              }
+              if (outcome.partial != null) partials.add(outcome.partial!);
+              sameDone = true;
+              if (outcome.full != null && isLossless(outcome.full!)) {
+                finishWithBest('same_source_lossless');
+                return;
+              }
+              maybeFinishIfAllDone();
+            })
+            .catchError((Object e) {
+              errors.add('$e');
+              sameDone = true;
+              maybeFinishIfAllDone();
+            });
+
+    // 2) 跨源酷狗快探：复用已验证的后台补源路径（搜酷狗 + 酷狗官方及高权重补源最多 2 个）。
+    final kugouClient = clients[MusicSource.kugou]!;
+    final kugouFuture = (() async {
+      try {
+        if (track.source != MusicSource.kugou) {
+          final searchBudgetMs = (window.inMilliseconds * 0.55).round().clamp(
+            400,
+            1500,
+          );
+          final search = await kugouClient
+              .search(track.title, page: 1, pageSize: 10)
+              .timeout(Duration(milliseconds: searchBudgetMs));
+          kugouSearchCount = search.tracks.length;
+          Track? match;
+          for (final candidate in search.tracks) {
+            if (_matches(track, candidate)) {
+              match = candidate.copyWith(alts: const <Track>[]);
+              break;
+            }
+          }
+          if (match != null) {
+            final remainingMs = window.inMilliseconds - sw.elapsedMilliseconds;
+            if (remainingMs > 120) {
+              final attempt = await _attemptTrack(
+                match,
+                AudioQualityPreference.lossless,
+                preferOfficial: false,
+                maxResolvers: 2,
+                raceTimeoutOverride: raceTimeout,
+                attemptId: attemptId,
+              );
+              if (attempt.full != null) {
+                completedFulls.add(attempt.full!);
+              }
+              if (attempt.partial != null) partials.add(attempt.partial!);
+              kugouDone = true;
+              if (attempt.full != null && isLossless(attempt.full!)) {
+                finishWithBest('kugou_cross_lossless');
+                return;
+              }
+            } else {
+              kugouDone = true;
+            }
+          } else {
+            kugouDone = true;
+          }
+        } else {
+          kugouDone = true;
+        }
+      } catch (e) {
+        errors.add('酷狗跨源快探失败：$e');
+        kugouDone = true;
+      }
+      maybeFinishIfAllDone();
+    })();
+
+    windowTimer = Timer(window, () {
+      if (completer.isCompleted) return;
+      if (completedFulls.isNotEmpty || partials.isNotEmpty) {
+        finishWithBest('window_timeout');
+        return;
+      }
+      // 窗口内连完整流/片段都还没出来（如慢网）：不放弃同源链，继续等其最终结果兜底。
+      () async {
+        try {
+          await Future.wait<void>(<Future<void>>[sameFuture, kugouFuture])
+              .timeout(const Duration(seconds: 6));
+        } catch (_) {}
+        finishWithBest('late_chain_done');
+      }();
+    });
+    return completer.future;
+  }
+
   Future<_ChainOutcome> _tryChain(
     List<Track> chain, {
     required Set<MusicSource> tried,
     required List<String> trace,
     required List<String> errors,
     required AudioQualityPreference preference,
+    bool Function(MusicSource source)? preferOfficialFor,
+    void Function(MusicSource source)? onPreferredOfficialFailed,
+    String? attemptId,
+    Duration? raceTimeoutOverride,
   }) async {
     ResolvedPlay? partial;
     for (final target in chain) {
       if (tried.contains(target.source)) continue;
       tried.add(target.source);
-      final attempt = await _attemptTrack(target, preference);
+      final attempt = await _attemptTrack(
+        target,
+        preference,
+        preferOfficial: preferOfficialFor?.call(target.source) ?? false,
+        onPreferredOfficialFailed: onPreferredOfficialFailed,
+        attemptId: attemptId,
+        raceTimeoutOverride: raceTimeoutOverride,
+      );
       if (attempt.error != null) errors.add(attempt.error!);
       if (attempt.full != null) {
         final full = attempt.full!;
@@ -197,106 +545,1034 @@ class MusicCatalog {
 
   Future<_TrackAttempt> _attemptTrack(
     Track target,
-    AudioQualityPreference preference,
-  ) async {
+    AudioQualityPreference preference, {
+    required bool preferOfficial,
+    void Function(MusicSource source)? onPreferredOfficialFailed,
+    String? attemptId,
+    int? maxResolvers,
+    Duration? raceTimeoutOverride,
+    bool includeOfficial = true,
+    bool losslessCapableResolversOnly = false,
+  }) async {
+    final log = KesongLog.instance;
     final label = target.source.label;
     final client = clients[target.source];
-    if (client == null) {
-      return _TrackAttempt(error: '还没有接入$label');
+    final matchedIndices = <int>[];
+    for (var i = 0; i < resolvers.length; i++) {
+      final resolver = resolvers[i];
+      final accepts = resolver is OpenCommunityResolver
+          ? (resolver as OpenCommunityResolver).accepts(target.source)
+          : resolver.supports.contains(target.source);
+      if (accepts) matchedIndices.add(i);
     }
-    final trace = <String>[];
-    final errors = <String>[];
-    PlayUrl? partial;
-    String? partialResolver;
+    matchedIndices.sort(
+      (a, b) => _compareResolverOrder(resolvers[a], a, resolvers[b], b),
+    );
+    final matchedResolvers = <CommunityResolver>[
+      for (final i in matchedIndices) resolvers[i],
+    ];
+    if (losslessCapableResolversOnly) {
+      matchedResolvers.removeWhere(
+        (resolver) => !_isLosslessCapableResolver(resolver),
+      );
+    }
+    bool isCooling(CommunityResolver resolver) => switch (resolver) {
+      UpstreamCooldownAwareResolver aware => aware.isUpstreamCoolingDown,
+      _ => false,
+    };
+    final coolingSkipped = <String>[];
+    matchedResolvers.removeWhere((resolver) {
+      final cooling = isCooling(resolver);
+      if (cooling) coolingSkipped.add(resolver.name);
+      return cooling;
+    });
+    if (coolingSkipped.isNotEmpty) {
+      log.info(
+        'resolve',
+        'resolve.cooldown_skip',
+        message: '上游风控冷却中的补源本轮跳过：${coolingSkipped.join('、')}',
+        fields: <String, Object?>{
+          'source': target.source.id,
+          'skipped': coolingSkipped,
+          'remainingResolvers': matchedResolvers.length,
+        },
+        attemptId: attemptId,
+      );
+    }
+    if (maxResolvers != null && matchedResolvers.length > maxResolvers) {
+      matchedResolvers.removeRange(maxResolvers, matchedResolvers.length);
+    }
 
-    try {
-      final url = client is QualityAwareSourceClient
-          ? await (client as QualityAwareSourceClient).resolveWithQuality(
-              target,
-              preference,
-            )
-          : await client.resolve(target);
-      final clientTrace = client.resolveTrace;
-      if (clientTrace.isNotEmpty) trace.addAll(clientTrace);
-      if (!url.partial) {
+    final officialCancel = _CancelState();
+    final officialSpec = _CandidateSpec(
+      order: 0,
+      resolverName: null,
+      timeoutLine: '$label官方：超时',
+      cancelState: officialCancel,
+      run: () async {
+        final stopwatch = Stopwatch()..start();
+        if (client == null) {
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$label官方：还没有接入',
+            fields: <String, Object?>{
+              'candidate': '$label官方',
+              'source': target.source.id,
+              'status': 'missing',
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          return _CandidateResult(
+            order: 0,
+            traceName: '$label官方',
+            error: '还没有接入$label',
+            traceLines: <String>['$label官方：还没有接入'],
+          );
+        }
+        try {
+          final url = client is QualityAwareSourceClient
+              ? await (client as QualityAwareSourceClient).resolveWithQuality(
+                  target,
+                  preference,
+                )
+              : await client.resolve(target);
+          final clientTrace = List<String>.from(client.resolveTrace);
+          if (officialCancel.cancelled) {
+            return _CandidateResult(
+              order: 0,
+              traceName: '$label官方',
+              error: '已取消',
+            );
+          }
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$label官方：${url.partial ? '只给到试听片段' : '成功'}',
+            fields: <String, Object?>{
+              'candidate': '$label官方',
+              'source': target.source.id,
+              'status': url.partial ? 'partial' : 'ok',
+              'bitrate': url.bitrate,
+              'format': url.format,
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          if (url.partial) {
+            return _CandidateResult(
+              order: 0,
+              traceName: '$label官方',
+              url: url,
+              traceLines: <String>[...clientTrace, '$label官方：只给到试听片段'],
+            );
+          }
+          return _CandidateResult(
+            order: 0,
+            traceName: '$label官方',
+            url: url,
+            traceLines: clientTrace,
+          );
+        } catch (error) {
+          if (officialCancel.cancelled) {
+            return _CandidateResult(
+              order: 0,
+              traceName: '$label官方',
+              error: '已取消',
+            );
+          }
+          final message = _message(error);
+          final clientTrace = List<String>.from(client.resolveTrace);
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$label官方：$message',
+            fields: <String, Object?>{
+              'candidate': '$label官方',
+              'source': target.source.id,
+              'status': 'failed',
+              'error': message,
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          return _CandidateResult(
+            order: 0,
+            traceName: '$label官方',
+            error: message,
+            traceLines: clientTrace.isEmpty
+                ? <String>['$label官方：$message']
+                : clientTrace,
+          );
+        }
+      },
+    );
+
+    _CandidateSpec resolverSpec(int order, CommunityResolver resolver) {
+      final dynamicQuality =
+          resolver is DynamicQualityResolver &&
+          (resolver as DynamicQualityResolver).qualityIsDynamic;
+      final ceilingRank = !dynamicQuality && resolver is QualityCappedResolver
+          ? (resolver as QualityCappedResolver).maxQualityRank
+          : null;
+      final fallbackBitrate = bitrateForQualityRank(ceilingRank);
+      final cancel = _CancelState();
+      return _CandidateSpec(
+        order: order,
+        resolverId: resolver.id,
+        resolverName: resolver.name,
+        timeoutLine: '${resolver.name}解析：超时',
+        cancelState: cancel,
+        onCancel: resolver is CancellableResolver
+            ? (resolver as CancellableResolver).cancelPending
+            : null,
+        run: () async {
+          final stopwatch = Stopwatch()..start();
+          try {
+            final url = resolver is QualityAwareResolver
+                ? await (resolver as QualityAwareResolver).resolveWithQuality(
+                    target,
+                    preference,
+                  )
+                : await resolver.resolve(target);
+            if (cancel.cancelled) {
+              return _CandidateResult(
+                order: order,
+                traceName: '${resolver.name}解析',
+                resolverName: resolver.name,
+                error: '已取消',
+              );
+            }
+            log.info(
+              'resolve',
+              'resolve.candidate',
+              message: '${resolver.name}解析：${url.partial ? '只给到试听片段' : '成功'}',
+              fields: <String, Object?>{
+                'candidate': resolver.name,
+                'resolverId': resolver.id,
+                'source': target.source.id,
+                'status': url.partial ? 'partial' : 'ok',
+                'bitrate': url.bitrate,
+                'format': url.format,
+                'elapsedMs': stopwatch.elapsedMilliseconds,
+              },
+              attemptId: attemptId,
+            );
+            if (!url.partial) {
+              return _CandidateResult(
+                order: order,
+                traceName: '${resolver.name}解析',
+                resolverName: resolver.name,
+                url: url,
+                fallbackBitrate: fallbackBitrate > 0 ? fallbackBitrate : null,
+                traceLines: <String>['${resolver.name}解析：成功'],
+              );
+            }
+            return _CandidateResult(
+              order: order,
+              traceName: '${resolver.name}解析',
+              resolverName: resolver.name,
+              url: url,
+              traceLines: <String>['${resolver.name}解析：只给到试听片段'],
+            );
+          } catch (error) {
+            if (cancel.cancelled) {
+              return _CandidateResult(
+                order: order,
+                traceName: '${resolver.name}解析',
+                resolverName: resolver.name,
+                error: '已取消',
+              );
+            }
+            final message = _message(error);
+            log.info(
+              'resolve',
+              'resolve.candidate',
+              message: '${resolver.name}解析：$message',
+              fields: <String, Object?>{
+                'candidate': resolver.name,
+                'resolverId': resolver.id,
+                'source': target.source.id,
+                'status': 'failed',
+                'error': message,
+                'elapsedMs': stopwatch.elapsedMilliseconds,
+              },
+              attemptId: attemptId,
+            );
+            return _CandidateResult(
+              order: order,
+              traceName: '${resolver.name}解析',
+              resolverName: resolver.name,
+              error: message,
+              traceLines: <String>['${resolver.name}解析：$message'],
+            );
+          }
+        },
+      );
+    }
+
+    // 会员（活跃且未过期）：官方优先，不为正常播放主动给补源加压；
+    // 官方失败、只给片段或明确低于设定音质时，再并发补源并保留官方兜底。
+    if (includeOfficial && preferOfficial && client != null) {
+      final official = await officialSpec.run();
+      if (official.isFull &&
+          _officialResultAcceptable(official.url!, preference)) {
         return _TrackAttempt(
           full: ResolvedPlay(
-            url: url,
+            url: official.url!,
             via: target,
-            trace: List<String>.unmodifiable(trace),
+            trace: List<String>.unmodifiable(official.traceLines),
           ),
           trace: const <String>[],
         );
       }
-      partial = url;
-      trace.add('$label官方：只给到试听片段');
-    } catch (error) {
-      errors.add(_message(error));
-      final clientTrace = client.resolveTrace;
-      trace.addAll(
-        clientTrace.isEmpty
-            ? <String>['$label官方：${_message(error)}']
-            : clientTrace,
+      if (official.error != null || official.url?.partial == true) {
+        onPreferredOfficialFailed?.call(target.source);
+      }
+      if (matchedResolvers.isEmpty) {
+        final trace = _traceLines(
+          <_CandidateSpec>[officialSpec],
+          <int, _CandidateResult>{0: official},
+        );
+        return _attemptOutcome(
+          target: target,
+          results: <_CandidateResult>[official],
+          trace: trace,
+          clientMissing: false,
+          resolverAttempts: 0,
+        );
+      }
+      final resolverSpecs = <_CandidateSpec>[
+        for (var index = 0; index < matchedResolvers.length; index++)
+          resolverSpec(index + 1, matchedResolvers[index]),
+      ];
+      final race = await _race(
+        resolverSpecs,
+        preference,
+        attemptId: attemptId,
+        timeout: raceTimeoutOverride,
+      );
+      final trace = <String>[
+        ...official.traceLines,
+        ..._traceLines(resolverSpecs, race.results, timedOut: race.timedOut),
+      ];
+      final results = <_CandidateResult>[
+        official,
+        for (final spec in resolverSpecs)
+          if (race.results[spec.order] != null) race.results[spec.order]!,
+      ];
+      return _attemptOutcome(
+        target: target,
+        results: results,
+        trace: List<String>.unmodifiable(trace),
+        clientMissing: false,
+        resolverAttempts: resolverSpecs.length,
       );
     }
 
-    for (final resolver in resolvers) {
-      final accepts = resolver is OpenCommunityResolver
-          ? (resolver as OpenCommunityResolver).accepts(target.source)
-          : resolver.supports.contains(target.source);
-      if (!accepts) continue;
-      try {
-        final url = resolver is QualityAwareResolver
-            ? await (resolver as QualityAwareResolver).resolveWithQuality(
-                target,
-                preference,
-              )
-            : await resolver.resolve(target);
-        if (!url.partial) {
-          trace.add('${resolver.name}解析：成功');
-          return _TrackAttempt(
-            full: ResolvedPlay(
-              url: url,
-              via: target,
-              resolverName: resolver.name,
-              trace: List<String>.unmodifiable(trace),
-            ),
-            trace: const <String>[],
-          );
-        }
-        partial ??= url;
-        partialResolver ??= resolver.name;
-        trace.add('${resolver.name}解析：只给到试听片段');
-      } catch (error) {
-        trace.add('${resolver.name}解析：${_message(error)}');
+    // 非会员或会员状态未知：官方与补源直接并发，不等待官方失败再补源。
+    final specs = <_CandidateSpec>[
+      if (includeOfficial) officialSpec,
+      for (var index = 0; index < matchedResolvers.length; index++)
+        resolverSpec(index + 1, matchedResolvers[index]),
+    ];
+    final race = await _race(
+      specs,
+      preference,
+      attemptId: attemptId,
+      timeout: raceTimeoutOverride,
+    );
+    final trace = _traceLines(specs, race.results, timedOut: race.timedOut);
+    final results = <_CandidateResult>[
+      for (final spec in specs)
+        if (race.results[spec.order] != null) race.results[spec.order]!,
+    ];
+    return _attemptOutcome(
+      target: target,
+      results: results,
+      trace: trace,
+      clientMissing: client == null,
+      resolverAttempts: matchedResolvers.length,
+    );
+  }
+
+  bool _officialResultAcceptable(
+    PlayUrl url,
+    AudioQualityPreference preference,
+  ) {
+    if (url.partial) return false;
+    final rank = qualityRankForBitrate(url.bitrate, format: url.format);
+    // 官方没回报码率时无法判定降级，先当作可用，避免会员正常播放被无谓补源。
+    return rank == 0 || rank >= preference.expectedRank;
+  }
+
+  static int? _effectiveBitrate(_CandidateResult result) {
+    final measured = result.url?.bitrate;
+    if (measured != null && measured > 0) return measured;
+    final fallback = result.fallbackBitrate;
+    return fallback != null && fallback > 0 ? fallback : null;
+  }
+
+  static bool _isLosslessCapableResolver(CommunityResolver resolver) {
+    final dynamicQuality =
+        resolver is DynamicQualityResolver &&
+        (resolver as DynamicQualityResolver).qualityIsDynamic;
+    if (dynamicQuality || resolver is! QualityCappedResolver) return true;
+    final cap = (resolver as QualityCappedResolver).maxQualityRank;
+    return cap == null || cap >= AudioQualityPreference.lossless.expectedRank;
+  }
+
+  bool _meetsPreference(
+    _CandidateResult result,
+    AudioQualityPreference preference,
+  ) {
+    final url = result.url;
+    if (url == null || url.partial) return false;
+    return qualityRankForBitrate(
+          _effectiveBitrate(result),
+          format: url.format,
+        ) >=
+        preference.expectedRank;
+  }
+
+  void _recordResolverHealth(
+    String? resolverId,
+    _CandidateResult result,
+    AudioQualityPreference preference,
+  ) {
+    if (resolverId == null) return;
+    if (result.url != null) {
+      resolverHealth.recordSuccess(resolverId);
+      if (_meetsPreference(result, preference)) {
+        resolverHealth.recordPreferredHit(resolverId);
       }
+    } else {
+      resolverHealth.recordFailure(resolverId);
+    }
+  }
+
+  int _compareResolverOrder(
+    CommunityResolver a,
+    int indexA,
+    CommunityResolver b,
+    int indexB,
+  ) {
+    final coolingA = resolverHealth.isCooling(a.id) ? 1 : 0;
+    final coolingB = resolverHealth.isCooling(b.id) ? 1 : 0;
+    if (coolingA != coolingB) return coolingA.compareTo(coolingB);
+    final priorityA = a is PrioritizedResolver
+        ? (a as PrioritizedResolver).priority
+        : 0;
+    final priorityB = b is PrioritizedResolver
+        ? (b as PrioritizedResolver).priority
+        : 0;
+    if (priorityA != priorityB) return priorityB.compareTo(priorityA);
+    final hitsA = resolverHealth.preferredHitsOf(a.id);
+    final hitsB = resolverHealth.preferredHitsOf(b.id);
+    if (hitsA != hitsB) return hitsB.compareTo(hitsA);
+    final failuresA = resolverHealth.failuresOf(a.id);
+    final failuresB = resolverHealth.failuresOf(b.id);
+    if (failuresA != failuresB) return failuresA.compareTo(failuresB);
+    return indexA.compareTo(indexB);
+  }
+
+  Future<_RaceOutcome> _race(
+    List<_CandidateSpec> specs,
+    AudioQualityPreference preference, {
+    String? attemptId,
+    Duration? timeout,
+  }) async {
+    final log = KesongLog.instance;
+    final effectiveTimeout = timeout ?? raceTimeout;
+    String specName(_CandidateSpec spec) =>
+        spec.resolverName ?? spec.timeoutLine.replaceAll('：超时', '');
+    final raceStopwatch = Stopwatch()..start();
+    if (specs.length > 1) {
+      log.info(
+        'resolve',
+        'resolve.race.start',
+        message: '开始竞速 ${specs.length} 个候选',
+        fields: <String, Object?>{
+          'candidates': specs.map(specName).toList(growable: false),
+          'timeoutMs': effectiveTimeout.inMilliseconds,
+          'waveSize': resolverWaveSize,
+          'waveDelayMs': resolverWaveDelay.inMilliseconds,
+        },
+        attemptId: attemptId,
+      );
+    }
+    if (specs.length == 1) {
+      final spec = specs.single;
+      _CandidateResult result;
+      try {
+        result = timeout != null
+            ? await spec.run().timeout(timeout)
+            : await spec.run();
+      } catch (error) {
+        final message = _message(error);
+        final name = spec.timeoutLine.replaceAll('：超时', '');
+        result = _CandidateResult(
+          order: spec.order,
+          traceName: name,
+          resolverName: spec.resolverName,
+          error: message,
+          traceLines: <String>['$name：$message'],
+        );
+      }
+      _recordResolverHealth(spec.resolverId, result, preference);
+      return _RaceOutcome(
+        results: <int, _CandidateResult>{result.order: result},
+      );
     }
 
-    if (partial != null) {
-      return _TrackAttempt(
-        partial: ResolvedPlay(
-          url: partial,
-          via: target,
-          resolverName: partialResolver,
-          trace: List<String>.unmodifiable(trace),
+    final results = <int, _CandidateResult>{};
+    final startedOrders = <int>{};
+    final done = Completer<_RaceOutcome>();
+    Timer? timer;
+    Timer? waveTimer;
+    Timer? highFallbackTimer;
+    var timedOut = false;
+    var launched = 0;
+    var pending = 0;
+
+    void finish() {
+      if (done.isCompleted) return;
+      timer?.cancel();
+      waveTimer?.cancel();
+      highFallbackTimer?.cancel();
+      highFallbackTimer = null;
+      waveTimer = null;
+      // 已分出胜负/超时后取消仍在跑或排队的解析器调用，避免慢脚本占住 QuickJS
+      // 运行时，把下一首的请求堵在队列里造成连续跳歌。
+      final cancelled = <String>[];
+      final unstarted = <String>[];
+      for (final spec in specs) {
+        if (!results.containsKey(spec.order)) {
+          if (!startedOrders.contains(spec.order)) {
+            unstarted.add(specName(spec));
+            continue;
+          }
+          cancelled.add(specName(spec));
+          spec.cancelState.cancelled = true;
+          spec.onCancel?.call();
+        }
+      }
+      if (specs.length > 1) {
+        log.info(
+          'resolve',
+          'resolve.race.finish',
+          message: timedOut ? '竞速超时' : '竞速分出结果',
+          fields: <String, Object?>{
+            'timedOut': timedOut,
+            'launched': launched,
+            'completed': results.length,
+            'cancelled': cancelled,
+            'unstarted': unstarted,
+            'results': <String>[
+              for (final spec in specs)
+                if (results[spec.order] case final result?)
+                  '${specName(spec)}:${result.error != null ? 'failed' : (result.url?.partial == true ? 'partial' : 'ok')}:${result.url?.bitrate ?? '-'}'
+                else if (!startedOrders.contains(spec.order))
+                  '${specName(spec)}:unstarted'
+                else
+                  '${specName(spec)}:${timedOut ? 'timeout' : 'cancelled'}',
+            ],
+            'elapsedMs': raceStopwatch.elapsedMilliseconds,
+          },
+          attemptId: attemptId,
+        );
+      }
+      done.complete(
+        _RaceOutcome(
+          results: Map<int, _CandidateResult>.unmodifiable(results),
+          timedOut: timedOut,
         ),
       );
     }
-    return _TrackAttempt(
-      error: errors.isEmpty ? '$label放不了' : errors.join('；'),
-      trace: trace,
+
+    void check() {
+      if (done.isCompleted) return;
+      final hasTarget = results.values.any(
+        (result) => result.isFull && _meetsPreference(result, preference),
+      );
+      if (hasTarget) {
+        finish();
+        return;
+      }
+      if (results.length == specs.length) finish();
+    }
+
+    final scriptWindow = resolverWaveSize < 1 ? 1 : resolverWaveSize;
+    var runningScripts = 0;
+
+    void startNext() {
+      if (launched >= specs.length) return;
+      final spec = specs[launched++];
+      startedOrders.add(spec.order);
+      pending++;
+      final isScript = spec.order != 0;
+      if (isScript) runningScripts++;
+      unawaited(() async {
+        _CandidateResult result;
+        try {
+          result = await spec.run();
+        } catch (error) {
+          final message = _message(error);
+          final name = spec.timeoutLine.replaceAll('：超时', '');
+          result = _CandidateResult(
+            order: spec.order,
+            traceName: name,
+            resolverName: spec.resolverName,
+            error: message,
+            traceLines: <String>['$name：$message'],
+          );
+        }
+        if (done.isCompleted) return;
+        results[spec.order] = result;
+        pending--;
+        if (isScript) runningScripts--;
+        _recordResolverHealth(spec.resolverId, result, preference);
+        check();
+        if (done.isCompleted) return;
+        // 首轮全部提前结束且仍未达标时，无需干等补发计时器，直接启动后续脚本。
+        if (pending == 0 && launched < specs.length) {
+          waveTimer?.cancel();
+          waveTimer = null;
+          while (launched < specs.length) {
+            startNext();
+          }
+          return;
+        }
+        // 首发窗口内出现空位（如脚本快速失败或只出了 128K 不满足无损）时立即补位，
+        // 不让后续能出无损的脚本死等 1.5s 波次计时器；慢候选仍由 waveTimer 兜底放行。
+        if (launched < specs.length && runningScripts < scriptWindow) {
+          while (launched < specs.length && runningScripts < scriptWindow) {
+            startNext();
+          }
+        }
+      }());
+    }
+
+    final fallbackGrace = highFallbackGrace;
+    if (fallbackGrace != null &&
+        fallbackGrace > Duration.zero &&
+        preference == AudioQualityPreference.lossless &&
+        specs.length > 1) {
+      highFallbackTimer = Timer(fallbackGrace, () {
+        if (done.isCompleted) return;
+        final hasHighFallback = results.values.any(
+          (result) =>
+              result.isFull &&
+              qualityRankForBitrate(
+                    _effectiveBitrate(result),
+                    format: result.url!.format,
+                  ) >=
+                  AudioQualityPreference.high.expectedRank,
+        );
+        if (!hasHighFallback) return;
+        log.info(
+          'resolve',
+          'resolve.race.high_fallback',
+          message: '竞速宽限内已有高品完整流，提前开播稳播到底',
+          fields: <String, Object?>{
+            'elapsedMs': raceStopwatch.elapsedMilliseconds,
+            'graceMs': fallbackGrace.inMilliseconds,
+          },
+          attemptId: attemptId,
+        );
+        finish();
+      });
+    }
+
+    timer = Timer(effectiveTimeout, () {
+      timedOut = true;
+      for (final spec in specs) {
+        if (startedOrders.contains(spec.order) &&
+            !results.containsKey(spec.order)) {
+          _recordResolverHealth(
+            spec.resolverId,
+            _CandidateResult(
+              order: spec.order,
+              traceName: spec.timeoutLine.replaceAll('：超时', ''),
+              resolverName: spec.resolverName,
+              error: '超时',
+            ),
+            preference,
+          );
+        }
+      }
+      finish();
+    });
+
+    // 非会员并发路径：官方源不占脚本名额；会员补源路径没有 order=0 的官方源。
+    final hasOfficial = specs.first.order == 0;
+    final initialLimit =
+        (hasOfficial ? 1 : 0) + (resolverWaveSize < 1 ? 1 : resolverWaveSize);
+    final initial = initialLimit < specs.length ? initialLimit : specs.length;
+    while (launched < initial) {
+      startNext();
+    }
+    if (initial < specs.length) {
+      waveTimer = Timer(resolverWaveDelay, () {
+        if (done.isCompleted) return;
+        waveTimer = null;
+        while (launched < specs.length) {
+          startNext();
+        }
+      });
+    }
+    return done.future;
+  }
+
+  void _logResolveSuccess(
+    KesongLog log,
+    Stopwatch stopwatch,
+    ResolvedPlay play,
+    Track track,
+    AudioQualityPreference preference,
+    String? attemptId,
+  ) {
+    log.info(
+      'resolve',
+      'resolve.success',
+      message: '${track.title} · ${track.artist}',
+      fields: <String, Object?>{
+        'via': play.via.source.id,
+        'ref': play.via.ref,
+        'resolver': play.resolverName ?? 'official',
+        'bitrate': play.url.bitrate,
+        'format': play.url.format,
+        'partial': play.url.partial,
+        'preference': preference.name,
+        'elapsedMs': stopwatch.elapsedMilliseconds,
+        'trace': play.trace,
+      },
+      attemptId: attemptId,
     );
+  }
+
+  List<String> _traceLines(
+    List<_CandidateSpec> specs,
+    Map<int, _CandidateResult> results, {
+    bool timedOut = false,
+  }) {
+    final lines = <String>[];
+    for (final spec in specs) {
+      final result = results[spec.order];
+      if (result != null) {
+        lines.addAll(result.traceLines);
+      } else if (timedOut) {
+        lines.add(spec.timeoutLine);
+      }
+    }
+    return List<String>.unmodifiable(lines);
+  }
+
+  _TrackAttempt _attemptOutcome({
+    required Track target,
+    required List<_CandidateResult> results,
+    required List<String> trace,
+    required bool clientMissing,
+    required int resolverAttempts,
+  }) {
+    final fulls = results.where((result) => result.isFull).toList()
+      ..sort(_compareFullCandidates);
+    if (fulls.isNotEmpty) {
+      final chosen = fulls.first;
+      final chosenUrl = chosen.url!;
+      final bitrate = _effectiveBitrate(chosen);
+      final effectiveUrl = bitrate == null || bitrate == chosenUrl.bitrate
+          ? chosenUrl
+          : PlayUrl(
+              url: chosenUrl.url,
+              format: chosenUrl.format,
+              bitrate: bitrate,
+              headers: chosenUrl.headers,
+              partial: chosenUrl.partial,
+            );
+      return _TrackAttempt(
+        full: ResolvedPlay(
+          url: effectiveUrl,
+          via: target,
+          resolverName: chosen.resolverName,
+          trace: trace,
+        ),
+        trace: const <String>[],
+      );
+    }
+
+    final partials =
+        results
+            .where((result) => result.url != null && result.url!.partial)
+            .toList()
+          ..sort((a, b) => a.order.compareTo(b.order));
+    if (partials.isNotEmpty) {
+      final chosen = partials.first;
+      return _TrackAttempt(
+        partial: ResolvedPlay(
+          url: chosen.url!,
+          via: target,
+          resolverName: chosen.resolverName,
+          trace: trace,
+        ),
+      );
+    }
+
+    final official = results.where((result) => result.order == 0).toList();
+    final base = official.isNotEmpty && official.first.error != null
+        ? official.first.error!
+        : '${target.source.label}放不了';
+    // 官方超时或放不了时，带上最多 2 条补源关键失败原因（去重、截断），
+    // 让报错摘要和风控判断能看到补源侧原因，不再只剩一句“QQ 音乐放不了”。
+    final notes = <String>[];
+    for (final result in results) {
+      if (result.order == 0 || result.error == null) continue;
+      final reason = result.error!.trim();
+      if (reason.isEmpty || reason == '已取消' || base.contains(reason)) {
+        continue;
+      }
+      final short = reason.length > 56 ? '${reason.substring(0, 56)}…' : reason;
+      if (!notes.any((item) => item.contains(short) || short.contains(item))) {
+        notes.add(short);
+      }
+      if (notes.length >= 2) break;
+    }
+    final detail = notes.isEmpty ? '' : '（${notes.join('；')}）';
+    final message = clientMissing && resolverAttempts > 0
+        ? '$base，补源也没能接上$detail'
+        : '$base$detail';
+    return _TrackAttempt(error: message, trace: trace);
+  }
+
+  /// 候选排序档位（整数放大 10 倍以容纳「未知码率」的半档位置）：
+  static int _sortRankOf(_CandidateResult result) {
+    final bitrate = _effectiveBitrate(result);
+    final rank = qualityRankForBitrate(bitrate, format: result.url?.format);
+    final hasMeasuredOrFallback = bitrate != null && bitrate > 0;
+    if (!hasMeasuredOrFallback && rank < 3) return 15;
+    return rank * 10;
+  }
+
+  static int _compareFullCandidates(_CandidateResult a, _CandidateResult b) {
+    final rankA = _sortRankOf(a);
+    final rankB = _sortRankOf(b);
+    if (rankA != rankB) return rankB.compareTo(rankA);
+    final left = _effectiveBitrate(a) ?? 0;
+    final right = _effectiveBitrate(b) ?? 0;
+    if (left != right) return right.compareTo(left);
+    return a.order.compareTo(b.order);
+  }
+
+  /// 无损偏好下首轮只拿到低档（如 320K）时的后台补源。
+  Future<ResolvedPlay?> resolveLosslessFromAlternatives(
+    Track track, {
+    Set<MusicSource>? excludeSources,
+    int maxAlternativeSources = 2,
+    int maxResolversPerAlternative = 2,
+    Duration budget = const Duration(seconds: 10),
+    String? attemptId,
+  }) async {
+    if (budget <= Duration.zero) return null;
+    final log = KesongLog.instance;
+    final sw = Stopwatch()..start();
+
+    // 1) 先对当前曲目直接尝试支持无损的已启用补源（含洛雪宇宙等脚本），不重复打官方会员墙。
+    //    解决只开 QQ 源时后台补无损只搜跨源官方源导致空转、永不问宇宙要 FLAC 的问题。
+    final hasSameSourceResolvers = resolvers.any(
+      (r) =>
+          (r is OpenCommunityResolver
+              ? (r as OpenCommunityResolver).accepts(track.source)
+              : r.supports.contains(track.source)) &&
+          _isLosslessCapableResolver(r),
+    );
+    if (hasSameSourceResolvers) {
+      final excludedPre = <MusicSource>{track.source, ...?excludeSources};
+      final hasCrossCandidates = clients.keys.any(
+        (s) =>
+            s != track.source && !excludedPre.contains(s) && clients[s] != null,
+      );
+      final sameBudget = hasCrossCandidates && maxAlternativeSources > 0
+          ? Duration(milliseconds: budget.inMilliseconds * 7 ~/ 10)
+          : budget;
+      final attempt = await _attemptTrack(
+        track,
+        AudioQualityPreference.lossless,
+        preferOfficial: false,
+        includeOfficial: false,
+        losslessCapableResolversOnly: true,
+        raceTimeoutOverride: sameBudget,
+        attemptId: attemptId,
+      );
+      final sameFull = attempt.full;
+      if (sameFull != null &&
+          !sameFull.url.partial &&
+          qualityRankForBitrate(
+                sameFull.url.bitrate,
+                format: sameFull.url.format,
+              ) >=
+              AudioQualityPreference.lossless.expectedRank) {
+        log.info(
+          'resolve',
+          'resolve.lossless_upgrade',
+          message: '后台补无损：同源补源补到无损',
+          fields: <String, Object?>{
+            'sameSourceFound': true,
+            'found': true,
+            'bitrate': sameFull.url.bitrate,
+            'format': sameFull.url.format,
+            'viaSource': sameFull.via.source.id,
+            if (sameFull.resolverName != null)
+              'resolver': sameFull.resolverName,
+            'elapsedMs': sw.elapsedMilliseconds,
+          },
+          attemptId: attemptId,
+        );
+        return sameFull;
+      }
+    }
+
+    // 2) 再走原有跨平台官方源搜索 + 精简取流（最多 2 个跨源源）。
+    final remainingBeforeSearch = budget - sw.elapsed;
+    if (remainingBeforeSearch <= const Duration(milliseconds: 300)) {
+      log.info(
+        'resolve',
+        'resolve.lossless_upgrade',
+        message: '后台补无损：预算不足，放弃跨源补搜',
+        fields: <String, Object?>{
+          'sameSourceFound': false,
+          'found': false,
+          'elapsedMs': sw.elapsedMilliseconds,
+        },
+        attemptId: attemptId,
+      );
+      return null;
+    }
+
+    final excluded = <MusicSource>{track.source, ...?excludeSources};
+    final searchBudgetMs = (remainingBeforeSearch.inMilliseconds ~/ 2)
+        .clamp(300, 5000)
+        .toInt();
+    final searchBudget = Duration(milliseconds: searchBudgetMs);
+
+    final targets = <MusicSource>[];
+    if (maxAlternativeSources > 0) {
+      for (final source in clients.keys) {
+        if (excluded.contains(source)) continue;
+        if (clients[source] == null) continue;
+        targets.add(source);
+        if (targets.length >= maxAlternativeSources) break;
+      }
+    }
+
+    // 各跨源并行搜索，限制总耗时不超过剩余预算的一半。
+    final searched = targets.isEmpty
+        ? <Track?>[]
+        : await Future.wait(
+            targets.map((source) async {
+              final client = clients[source]!;
+              try {
+                final result = await client
+                    .search(track.title, page: 1, pageSize: 10)
+                    .timeout(searchBudget);
+                for (final candidate in result.tracks) {
+                  if (_matches(track, candidate)) {
+                    return candidate.copyWith(alts: const <Track>[]);
+                  }
+                }
+              } catch (_) {}
+              return null;
+            }),
+          );
+    final altTracks = <Track>[for (final alt in searched) ?alt];
+    final remaining = budget - sw.elapsed;
+    if (altTracks.isEmpty || remaining <= const Duration(milliseconds: 300)) {
+      log.info(
+        'resolve',
+        'resolve.lossless_upgrade',
+        message: altTracks.isEmpty ? '后台补无损：跨源未搜到匹配同曲' : '后台补无损：预算不足，放弃本轮',
+        fields: <String, Object?>{
+          'searchedSources': targets.map((s) => s.id).toList(),
+          'alternatives': altTracks.length,
+          'found': false,
+          'elapsedMs': sw.elapsedMilliseconds,
+        },
+        attemptId: attemptId,
+      );
+      return null;
+    }
+
+    final completer = Completer<ResolvedPlay?>();
+    var pending = altTracks.length;
+    for (final alt in altTracks) {
+      unawaited(() async {
+        ResolvedPlay? found;
+        try {
+          final attempt = await _attemptTrack(
+            alt,
+            AudioQualityPreference.lossless,
+            preferOfficial: false,
+            maxResolvers: maxResolversPerAlternative,
+            raceTimeoutOverride: remaining,
+            attemptId: attemptId,
+          );
+          final full = attempt.full;
+          if (full != null &&
+              !full.url.partial &&
+              qualityRankForBitrate(
+                    full.url.bitrate,
+                    format: full.url.format,
+                  ) >=
+                  AudioQualityPreference.lossless.expectedRank) {
+            found = full;
+          }
+        } catch (_) {}
+        if (found != null && !completer.isCompleted) {
+          completer.complete(found);
+        }
+        pending--;
+        if (pending == 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      }());
+    }
+    final resolved = await completer.future.timeout(
+      remaining,
+      onTimeout: () => null,
+    );
+    final remainingAfter = budget - sw.elapsed;
+    log.info(
+      'resolve',
+      'resolve.lossless_upgrade',
+      message: resolved != null ? '后台补到跨源无损' : '后台补无损：本轮未拿到无损',
+      fields: <String, Object?>{
+        'searchedSources': targets.map((s) => s.id).toList(),
+        'alternatives': altTracks.length,
+        'found': resolved != null,
+        if (resolved != null) 'bitrate': resolved.url.bitrate,
+        if (resolved != null) 'format': resolved.url.format,
+        if (resolved != null) 'viaSource': resolved.via.source.id,
+        'elapsedMs': sw.elapsedMilliseconds,
+        'remainingBudgetMs': remainingAfter.inMilliseconds,
+      },
+      attemptId: attemptId,
+    );
+    return resolved;
   }
 
   Future<List<Track>> _discoverAlternatives(
     Track track,
-    Set<MusicSource> tried,
-  ) async {
+    Set<MusicSource> tried, {
+    String? attemptId,
+  }) async {
     final result = <Track>[];
+    final scannedSources = <String>[];
+    final outcomes = <String>[];
     for (final source in clients.keys) {
       if (source == track.source || tried.contains(source)) continue;
       final client = clients[source];
       if (client == null) continue;
+      scannedSources.add(source.id);
       try {
         final search = await client.search(track.title, page: 1, pageSize: 10);
         Track? match;
@@ -306,11 +1582,35 @@ class MusicCatalog {
             break;
           }
         }
-        if (match != null) result.add(match);
-      } catch (_) {
-        // 换源时的现场搜索失败不打断主错误，继续试下一个源。
+        if (match != null) {
+          outcomes.add('${source.id}:命中');
+          // 只补 1 个替代源：找到第一个能匹配的平台就用它，不再把每个平台同名曲
+          // 都拉出来各跑一整轮补源竞速，避免放大对第三方接口的请求风暴。
+          result.add(match);
+          break;
+        }
+        outcomes.add('${source.id}:无匹配(${search.tracks.length})');
+      } catch (error) {
+        // 换源时的现场搜索失败不打断主错误，继续试下一个源；但记进日志便于诊断。
+        final text = '$error';
+        final short = text.length > 60 ? text.substring(0, 60) : text;
+        outcomes.add('${source.id}:搜索失败($short)');
       }
     }
+    KesongLog.instance.info(
+      'resolve',
+      'resolve.alternatives.scan',
+      message: scannedSources.isEmpty
+          ? '${track.title} 跨源补搜：无其它已启用源可搜'
+          : '${track.title} 跨源补搜：扫描 ${scannedSources.length} 个源，命中 ${result.length} 个',
+      fields: <String, Object?>{
+        'trackRef': track.ref,
+        'sources': scannedSources,
+        'outcomes': outcomes,
+        'found': result.length,
+      },
+      attemptId: attemptId,
+    );
     return result;
   }
 
@@ -336,6 +1636,20 @@ class MusicCatalog {
   }
 }
 
+class _LosslessFirstOutcome {
+  const _LosslessFirstOutcome({
+    this.full,
+    this.partial,
+    this.trace = const <String>[],
+    this.triedSources = const <MusicSource>{},
+  });
+
+  final ResolvedPlay? full;
+  final ResolvedPlay? partial;
+  final List<String> trace;
+  final Set<MusicSource> triedSources;
+}
+
 class _ChainOutcome {
   const _ChainOutcome({this.full, this.partial});
 
@@ -355,4 +1669,63 @@ class _TrackAttempt {
   final ResolvedPlay? partial;
   final String? error;
   final List<String> trace;
+}
+
+class _CancelState {
+  bool cancelled = false;
+}
+
+class _CandidateSpec {
+  _CandidateSpec({
+    required this.order,
+    this.resolverId,
+    required this.resolverName,
+    required this.timeoutLine,
+    required this.run,
+    this.onCancel,
+    _CancelState? cancelState,
+  }) : cancelState = cancelState ?? _CancelState();
+
+  final int order;
+  final String? resolverId;
+  final String? resolverName;
+  final String timeoutLine;
+  final Future<_CandidateResult> Function() run;
+  final void Function()? onCancel;
+  final _CancelState cancelState;
+}
+
+class _CandidateResult {
+  const _CandidateResult({
+    required this.order,
+    required this.traceName,
+    this.resolverName,
+    this.url,
+    this.fallbackBitrate,
+    this.error,
+    this.traceLines = const <String>[],
+  });
+
+  final int order;
+  final String traceName;
+  final String? resolverName;
+  final PlayUrl? url;
+
+  /// 解析器声明了最高档位但没回报真实码率时的兜底码率（仅 full 使用）。
+  final int? fallbackBitrate;
+
+  final String? error;
+  final List<String> traceLines;
+
+  bool get isFull => url != null && !url!.partial;
+}
+
+class _RaceOutcome {
+  const _RaceOutcome({
+    this.results = const <int, _CandidateResult>{},
+    this.timedOut = false,
+  });
+
+  final Map<int, _CandidateResult> results;
+  final bool timedOut;
 }

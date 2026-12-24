@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_info.dart';
+import '../../core/diagnostics/kesong_log.dart';
 import '../../core/storage/key_value_store.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import 'update_bridge.dart';
@@ -184,7 +185,7 @@ final updateClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
-/// 自动检查默认在真机/模拟器开启；Widget 测试默认关闭，避免启动时的网络与计时器。
+/// 自动检查默认在真机/模拟器开启；Widget 测试默认关闭，避免启动时的网络与计时器
 final updateAutoCheckEnabledProvider = Provider<bool>((ref) {
   return !KesongMascotMotion.isTestBinding;
 });
@@ -331,6 +332,13 @@ class UpdateController extends Notifier<UpdateState> {
     await _ensureMetaLoaded();
     if (!ref.mounted) return;
     final previousCurrent = state.current;
+    final log = KesongLog.instance;
+    log.info(
+      'update',
+      'update.check.start',
+      message: '手动检查更新',
+      fields: <String, Object?>{'manifests': manifestUris.length},
+    );
     state = UpdateState(
       phase: UpdatePhase.checking,
       current: previousCurrent,
@@ -352,15 +360,28 @@ class UpdateController extends Notifier<UpdateState> {
           dismissedVersionKey: _meta.dismissedVersion,
         );
         await _writeMeta();
+        log.info(
+          'update',
+          'update.check.up_to_date',
+          message: '当前已是最新版本',
+          fields: <String, Object?>{'current': resolved.current.version},
+        );
         return;
       }
       if (artifact == null) {
+        final missingMessage =
+            '新版本暂时没有${ref.read(updatePlatformProvider) == UpdatePlatform.ios ? ' iOS ' : ' Android '}安装包';
+        log.warn(
+          'update',
+          'update.check.no_artifact',
+          message: missingMessage,
+          fields: <String, Object?>{'latest': manifest.version},
+        );
         state = UpdateState(
           phase: UpdatePhase.error,
           current: resolved.current,
           manifest: manifest,
-          error:
-              '新版本暂时没有${ref.read(updatePlatformProvider) == UpdatePlatform.ios ? ' iOS ' : ' Android '}安装包',
+          error: missingMessage,
           dismissedVersionKey: _meta.dismissedVersion,
         );
         return;
@@ -377,19 +398,36 @@ class UpdateController extends Notifier<UpdateState> {
         total: artifact.size,
         dismissedVersionKey: _meta.dismissedVersion,
       );
+      log.info(
+        'update',
+        'update.check.available',
+        message: '发现新版本 ${manifest.version}',
+        fields: <String, Object?>{
+          'current': resolved.current.version,
+          'latest': manifest.version,
+          'size': artifact.size,
+        },
+      );
       await _writeMeta();
     } catch (error) {
       if (!ref.mounted) return;
+      final message = _messageOf(error);
+      log.warn(
+        'update',
+        'update.check.failed',
+        message: message,
+        fields: <String, Object?>{'errorType': error.runtimeType.toString()},
+      );
       state = UpdateState(
         phase: UpdatePhase.error,
         current: previousCurrent,
-        error: _messageOf(error),
+        error: message,
         dismissedVersionKey: _meta.dismissedVersion,
       );
     }
   }
 
-  /// 自动检查：不改变 `checking/error` 等手动检查状态，不覆盖下载/已下载状态。
+  /// 自动检查：不改变 `checking/error` 等手动检查状态，不覆盖下载/已下载状态，
   Future<void> autoCheckIfDue({bool coldStart = false}) async {
     if (!ref.read(updateAutoCheckEnabledProvider)) return;
     if (_silentInFlight || !_canAutoCheck(state)) return;
@@ -450,7 +488,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// 关闭更新条：忽略当前这个版本（含构建号），之后不再提示。
+  /// 关闭更新条：忽略当前这个版本（含构建号），之后不再提示；
   Future<void> dismissNotice() async {
     await _ensureMetaLoaded();
     if (!ref.mounted) return;
@@ -532,6 +570,17 @@ class UpdateController extends Notifier<UpdateState> {
       installError: null,
       needsInstallPermission: false,
     );
+    final log = KesongLog.instance;
+    log.info(
+      'update',
+      'update.download.start',
+      message: '开始下载 ${manifest.version}',
+      fields: <String, Object?>{
+        'version': manifest.version,
+        'size': artifact.size,
+        'sources': artifact.downloadUris.length,
+      },
+    );
     try {
       final network = ref.read(updateNetworkProvider);
       Object? lastError;
@@ -577,6 +626,15 @@ class UpdateController extends Notifier<UpdateState> {
           rethrow;
         } catch (error) {
           lastError = error;
+          log.warn(
+            'update',
+            'update.download.source_failed',
+            message: _messageOf(error),
+            fields: <String, Object?>{
+              'host': uri.host,
+              'errorType': error.runtimeType.toString(),
+            },
+          );
           await _deleteQuietly(target);
         }
       }
@@ -593,9 +651,19 @@ class UpdateController extends Notifier<UpdateState> {
         installError: null,
         needsInstallPermission: false,
       );
+      log.info(
+        'update',
+        'update.download.done',
+        message: '安装包下载完成',
+        fields: <String, Object?>{
+          'version': manifest.version,
+          'bytes': actualSize,
+        },
+      );
       await _install();
     } on UpdateCancelled {
       await _deleteQuietly(target);
+      log.info('update', 'update.download.cancelled', message: '已取消下载');
       state = state.copyWith(
         phase: UpdatePhase.available,
         received: 0,
@@ -608,6 +676,12 @@ class UpdateController extends Notifier<UpdateState> {
       );
     } catch (error) {
       await _deleteQuietly(target);
+      log.warn(
+        'update',
+        'update.download.failed',
+        message: _messageOf(error),
+        fields: <String, Object?>{'version': manifest.version},
+      );
       state = state.copyWith(
         phase: UpdatePhase.available,
         received: 0,
