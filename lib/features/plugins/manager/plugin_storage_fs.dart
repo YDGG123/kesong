@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// 原生插件宿主通道（`com.yd.kesong.music/plugin_host`）。
+/// 原生插件宿主通道（`com.yd.kesong.music/plugin_host`）：
 class KesongPluginHost {
   KesongPluginHost({MethodChannel? channel})
     : _channel =
@@ -90,20 +90,47 @@ class KesongPluginHost {
     }
   }
 
+  PickedPluginFile? _parsePickedFile(Map<String, dynamic>? raw) {
+    if (raw == null) return null;
+    final path = raw['path'];
+    final name = raw['name'];
+    if (path is! String || path.isEmpty) return null;
+    return PickedPluginFile(
+      path: path,
+      name: name is String && name.isNotEmpty ? name : path.split('/').last,
+      size: raw['size'] is num ? (raw['size'] as num).toInt() : 0,
+    );
+  }
+
+  /// 选择洛雪兼容音源脚本（.js / 文本文件）。
+  Future<PickedPluginFile?> pickLxScriptFile() async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'pickLxScriptFile',
+      );
+      return _parsePickedFile(raw);
+    } on MissingPluginException {
+      try {
+        final raw = await _channel.invokeMapMethod<String, dynamic>(
+          'pickPluginFile',
+        );
+        return _parsePickedFile(raw);
+      } on MissingPluginException {
+        throw const PluginHostUnavailable('当前设备不支持选择洛雪脚本文件');
+      } on PlatformException catch (error) {
+        throw PluginHostUnavailable('选择文件失败：${error.message ?? error.code}');
+      }
+    } on PlatformException catch (error) {
+      throw PluginHostUnavailable('选择文件失败：${error.message ?? error.code}');
+    }
+  }
+
   Future<PickedPluginFile?> pickPluginFile() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'pickPluginFile',
       );
-      if (raw == null) return null;
-      final path = raw['path'];
-      final name = raw['name'];
-      if (path is! String || path.isEmpty) return null;
-      return PickedPluginFile(
-        path: path,
-        name: name is String && name.isNotEmpty ? name : path.split('/').last,
-        size: raw['size'] is num ? (raw['size'] as num).toInt() : 0,
-      );
+      return _parsePickedFile(raw);
     } on MissingPluginException {
       throw const PluginHostUnavailable('当前设备不支持选择插件文件');
     } on PlatformException catch (error) {

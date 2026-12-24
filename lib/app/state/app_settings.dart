@@ -37,14 +37,18 @@ class AppSettings {
     this.themeStyle = KesongThemeStyle.cream,
     this.hapticsEnabled = true,
     this.reduceMotion = false,
+    this.swipeSwitchEnabled = true,
     this.lyricTextSize = LyricTextSize.standard,
-    this.qualityPreference = AudioQualityPreference.lossless,
+    this.qualityPreference = AudioQualityPreference.high,
   });
 
   final ThemeMode themeMode;
   final KesongThemeStyle themeStyle;
   final bool hapticsEnabled;
   final bool reduceMotion;
+
+  /// 是否允许在「发现」与「我的」之间左右滑动切换。
+  final bool swipeSwitchEnabled;
   final LyricTextSize lyricTextSize;
   final AudioQualityPreference qualityPreference;
 
@@ -53,6 +57,7 @@ class AppSettings {
     KesongThemeStyle? themeStyle,
     bool? hapticsEnabled,
     bool? reduceMotion,
+    bool? swipeSwitchEnabled,
     LyricTextSize? lyricTextSize,
     AudioQualityPreference? qualityPreference,
   }) {
@@ -61,6 +66,7 @@ class AppSettings {
       themeStyle: themeStyle ?? this.themeStyle,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       reduceMotion: reduceMotion ?? this.reduceMotion,
+      swipeSwitchEnabled: swipeSwitchEnabled ?? this.swipeSwitchEnabled,
       lyricTextSize: lyricTextSize ?? this.lyricTextSize,
       qualityPreference: qualityPreference ?? this.qualityPreference,
     );
@@ -71,6 +77,7 @@ class AppSettings {
     'themeStyle': themeStyle.name,
     'hapticsEnabled': hapticsEnabled,
     'reduceMotion': reduceMotion,
+    'swipeSwitchEnabled': swipeSwitchEnabled,
     'lyricTextSize': lyricTextSize.name,
     'qualityPreference': qualityPreference.name,
   };
@@ -88,11 +95,13 @@ class AppSettings {
     }
     final haptics = json['hapticsEnabled'];
     final reduceMotion = json['reduceMotion'];
+    final swipeSwitch = json['swipeSwitchEnabled'];
     return AppSettings(
       themeMode: themeMode ?? ThemeMode.system,
       themeStyle: KesongThemeStyle.fromName(json['themeStyle']),
       hapticsEnabled: haptics is bool ? haptics : true,
       reduceMotion: reduceMotion is bool ? reduceMotion : false,
+      swipeSwitchEnabled: swipeSwitch is bool ? swipeSwitch : true,
       lyricTextSize: LyricTextSize.fromName(json['lyricTextSize']),
       qualityPreference: AudioQualityPreference.fromName(
         json['qualityPreference'],
@@ -124,6 +133,7 @@ class AppSettings {
         other.themeStyle == themeStyle &&
         other.hapticsEnabled == hapticsEnabled &&
         other.reduceMotion == reduceMotion &&
+        other.swipeSwitchEnabled == swipeSwitchEnabled &&
         other.lyricTextSize == lyricTextSize &&
         other.qualityPreference == qualityPreference;
   }
@@ -134,6 +144,7 @@ class AppSettings {
     themeStyle,
     hapticsEnabled,
     reduceMotion,
+    swipeSwitchEnabled,
     lyricTextSize,
     qualityPreference,
   );
@@ -144,7 +155,7 @@ final initialAppSettingsProvider = Provider<AppSettings>(
   (ref) => const AppSettings(),
 );
 
-/// 后台仍未完成的启动读取。
+/// 后台仍未完成的启动读取。首帧预读超时时，等它返回后再补挂本地设置；
 final initialAppSettingsLoadProvider = Provider<Future<AppSettings>?>(
   (ref) => null,
 );
@@ -195,6 +206,13 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (state.reduceMotion == enabled) return;
     _userChanged = true;
     state = state.copyWith(reduceMotion: enabled);
+    _persist();
+  }
+
+  void setSwipeSwitchEnabled(bool enabled) {
+    if (state.swipeSwitchEnabled == enabled) return;
+    _userChanged = true;
+    state = state.copyWith(swipeSwitchEnabled: enabled);
     _persist();
   }
 

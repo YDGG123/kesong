@@ -11,8 +11,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/haptics.dart';
 import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_icon_button.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
@@ -37,6 +39,7 @@ import 'widgets/lyric_poster_sheet.dart';
 import 'widgets/lyric_stage.dart';
 import 'widgets/player_progress.dart';
 import 'widgets/player_sheets.dart';
+import '../../core/diagnostics/kesong_navigation_log.dart';
 
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
@@ -63,6 +66,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   @override
   void initState() {
     super.initState();
+    logKesongPlayerPageOpened(instance: identityHashCode(this));
     _ticker = createTicker((_) {
       if (!mounted) return;
       ref.read(playbackClockProvider).notifyFrame();
@@ -75,6 +79,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   @override
   void dispose() {
+    logKesongPlayerPageDisposed(instance: identityHashCode(this));
     _kickTimer?.cancel();
     _ticker.dispose();
     super.dispose();
@@ -281,6 +286,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     }
 
     final track = state.track!;
+    final compactLandscape = kesongIsCompactLandscape(context);
     final container = ProviderScope.containerOf(context, listen: false);
     final isFavorite = ref.watch(
       cloudLibraryControllerProvider.select(
@@ -301,6 +307,50 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       cover: track.cover,
       localPath: cacheEntry?.coverPath,
     );
+    Future<void> onToggleFavoriteAction() async {
+      var loggedIn = ref.read(activeAccountProvider).state.isLoggedIn;
+      if (!loggedIn) {
+        loggedIn = await showActiveLoginSheet(context);
+        if (!loggedIn || !context.mounted) {
+          return;
+        }
+      }
+      try {
+        final nowLiked = await ref
+            .read(cloudLibraryControllerProvider.notifier)
+            .toggleLike(track);
+        if (nowLiked) {
+          await clearDislikeAfterLike(container, track);
+        }
+        if (!context.mounted) return;
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(milliseconds: 1400),
+              content: Text(nowLiked ? '已加入「我喜欢」' : '已取消喜欢'),
+            ),
+          );
+      } catch (error) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(milliseconds: 1800),
+              content: Text('$error'),
+            ),
+          );
+      }
+    }
+
+    void onAddToPlaylistAction() => showAddToPlaylistSheet(context, track);
+    void onToggleDislikeAction() => toggleDislikeFromUi(
+      container: container,
+      track: track,
+      messenger: ScaffoldMessenger.maybeOf(context),
+    );
+    void onOpenCacheAction() => context.push('/cache');
     return PopScope(
       canPop: !_showLyrics,
       onPopInvokedWithResult: (didPop, _) {
@@ -357,6 +407,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             onTap: _toggleLyrics,
                           ),
                     onClose: _closePlayer,
+                    compact: compactLandscape,
                   ),
                   Expanded(
                     child: SizedBox(
@@ -413,212 +464,1060 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             _showLyrics ? 0 : _dragDy * 0.08,
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KesongGutter.page,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: compactLandscape
+                                  ? KesongSpace.md
+                                  : KesongGutter.page,
                             ),
-                            child: AnimatedSwitcher(
-                              duration: reduceMotion
-                                  ? KesongMotion.instant
-                                  : KesongMotion.slow,
-                              switchInCurve: KesongMotion.emphasized,
-                              switchOutCurve: KesongMotion.exit,
-                              transitionBuilder: (child, animation) {
-                                final isLyrics =
-                                    child.key ==
-                                    const ValueKey<String>('lyrics');
-                                final slide = Tween<Offset>(
-                                  begin: Offset(0, isLyrics ? 0.05 : -0.02),
-                                  end: Offset.zero,
-                                ).animate(animation);
-                                return FadeTransition(
-                                  opacity: animation,
-                                  child: SlideTransition(
-                                    position: slide,
-                                    child: child,
-                                  ),
-                                );
-                              },
-                              child: state.status == PlaybackStatus.error
-                                  ? _ErrorPanel(
-                                      key: const ValueKey<String>('error'),
-                                      message: state.errorMessage ?? '播放出错了',
-                                      detail: state.resolveNote,
-                                      onRetry: controller.retry,
-                                      onBack: _closePlayer,
-                                    )
-                                  : _showLyrics
-                                  ? _LyricsPanel(
-                                      key: const ValueKey<String>('lyrics'),
-                                      state: state,
-                                      clock: clock,
-                                      reduceMotion: reduceMotion,
-                                      lyricFontScale: lyricFontScale,
-                                      onShowCover: _toggleLyrics,
-                                      onCalibrate: () =>
-                                          showLyricOffsetSheet(context),
-                                      onSeek: (seconds) {
-                                        controller.seek(seconds);
-                                        _kickFrames();
-                                      },
-                                      onRetryLyric: controller.retryLyric,
-                                    )
-                                  : _PlayerPanel(
-                                      key: const ValueKey<String>('player'),
-                                      track: track,
-                                      playing: state.isPlaying,
-                                      loading: state.isLoading,
-                                      buffering: state.buffering,
-                                      isFavorite: isFavorite,
-                                      isDisliked: isDisliked,
-                                      cacheEntry: cacheEntry,
-                                      cacheProgress: cacheProgress,
-                                      tint: _palette?.primary,
-                                      reduceMotion: reduceMotion,
-                                      clock: clock,
-                                      lyric:
-                                          state.lyricStatus ==
-                                              LyricLoadStatus.ready
-                                          ? state.lyric
-                                          : const LyricDocument.empty(),
-                                      lyricOffset: state.lyricOffset,
-                                      onToggleLyrics: _toggleLyrics,
-                                      onToggleFavorite: () async {
-                                        var loggedIn = ref
-                                            .read(activeAccountProvider)
-                                            .state
-                                            .isLoggedIn;
-                                        if (!loggedIn) {
-                                          loggedIn = await showActiveLoginSheet(
-                                            context,
-                                          );
-                                          if (!loggedIn || !context.mounted) {
-                                            return;
-                                          }
-                                        }
-                                        try {
-                                          final nowLiked = await ref
-                                              .read(
-                                                cloudLibraryControllerProvider
-                                                    .notifier,
-                                              )
-                                              .toggleLike(track);
-                                          if (nowLiked) {
-                                            await clearDislikeAfterLike(
-                                              container,
-                                              track,
-                                            );
-                                          }
-                                          if (!context.mounted) return;
-                                          ScaffoldMessenger.maybeOf(context)
-                                            ?..hideCurrentSnackBar()
-                                            ..showSnackBar(
-                                              SnackBar(
-                                                duration: const Duration(
-                                                  milliseconds: 1400,
-                                                ),
-                                                content: Text(
-                                                  nowLiked
-                                                      ? '已加入「我喜欢」'
-                                                      : '已取消喜欢',
-                                                ),
-                                              ),
-                                            );
-                                        } catch (error) {
-                                          if (!context.mounted) return;
-                                          ScaffoldMessenger.maybeOf(context)
-                                            ?..hideCurrentSnackBar()
-                                            ..showSnackBar(
-                                              SnackBar(
-                                                duration: const Duration(
-                                                  milliseconds: 1800,
-                                                ),
-                                                content: Text('$error'),
-                                              ),
-                                            );
-                                        }
-                                      },
-                                      onAddToPlaylist: () =>
-                                          showAddToPlaylistSheet(
-                                            context,
-                                            track,
-                                          ),
-                                      onToggleDislike: () =>
-                                          toggleDislikeFromUi(
-                                            container: container,
+                            child: compactLandscape
+                                ? _LandscapePlayerStage(
+                                    state: state,
+                                    track: track,
+                                    clock: clock,
+                                    cacheEntry: cacheEntry,
+                                    cacheProgress: cacheProgress,
+                                    isFavorite: isFavorite,
+                                    isDisliked: isDisliked,
+                                    tint: _palette?.primary,
+                                    reduceMotion: reduceMotion,
+                                    lyricFontScale: lyricFontScale,
+                                    showLyrics: _showLyrics,
+                                    onToggleLyrics: _toggleLyrics,
+                                    onCalibrateLyric: () =>
+                                        showLyricOffsetSheet(context),
+                                    onSeek: (seconds) {
+                                      controller.seek(seconds);
+                                      _kickFrames();
+                                    },
+                                    onRetryLyric: controller.retryLyric,
+                                    onRetryPlay: controller.retry,
+                                    onPreviousPlay: () {
+                                      controller.previous();
+                                      _kickFrames();
+                                    },
+                                    onTogglePlay: () {
+                                      controller.toggle();
+                                      _kickFrames();
+                                    },
+                                    onNextPlay: () {
+                                      controller.next();
+                                    },
+                                    onCycleModePlay: controller.cyclePlayMode,
+                                    onOpenQueue: () => showQueueSheet(context),
+                                    onOpenSleep: () => showSleepSheet(context),
+                                    onOpenSpeed: () => showSpeedSheet(context),
+                                    onBack: _closePlayer,
+                                    onToggleFavorite: onToggleFavoriteAction,
+                                    onAddToPlaylist: onAddToPlaylistAction,
+                                    onToggleDislike: onToggleDislikeAction,
+                                    onOpenCache: onOpenCacheAction,
+                                  )
+                                : AnimatedSwitcher(
+                                    duration: reduceMotion
+                                        ? KesongMotion.instant
+                                        : KesongMotion.slow,
+                                    switchInCurve: KesongMotion.emphasized,
+                                    switchOutCurve: KesongMotion.exit,
+                                    transitionBuilder: (child, animation) {
+                                      final isLyrics =
+                                          child.key ==
+                                          const ValueKey<String>('lyrics');
+                                      final slide = Tween<Offset>(
+                                        begin: Offset(
+                                          0,
+                                          isLyrics ? 0.05 : -0.02,
+                                        ),
+                                        end: Offset.zero,
+                                      ).animate(animation);
+                                      return FadeTransition(
+                                        opacity: animation,
+                                        child: SlideTransition(
+                                          position: slide,
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                    child: state.status == PlaybackStatus.error
+                                        ? _ErrorPanel(
+                                            key: const ValueKey<String>(
+                                              'error',
+                                            ),
+                                            message:
+                                                state.errorMessage ?? '播放出错了',
+                                            detail: state.resolveNote,
+                                            onRetry: controller.retry,
+                                            onBack: _closePlayer,
+                                          )
+                                        : _showLyrics
+                                        ? _LyricsPanel(
+                                            key: const ValueKey<String>(
+                                              'lyrics',
+                                            ),
+                                            state: state,
+                                            clock: clock,
+                                            reduceMotion: reduceMotion,
+                                            lyricFontScale: lyricFontScale,
+                                            onShowCover: _toggleLyrics,
+                                            onCalibrate: () =>
+                                                showLyricOffsetSheet(context),
+                                            onSeek: (seconds) {
+                                              controller.seek(seconds);
+                                              _kickFrames();
+                                            },
+                                            onRetryLyric: controller.retryLyric,
+                                          )
+                                        : _PlayerPanel(
+                                            key: const ValueKey<String>(
+                                              'player',
+                                            ),
                                             track: track,
-                                            messenger:
-                                                ScaffoldMessenger.maybeOf(
-                                                  context,
-                                                ),
+                                            playing: state.isPlaying,
+                                            loading: state.isLoading,
+                                            buffering: state.buffering,
+                                            isFavorite: isFavorite,
+                                            isDisliked: isDisliked,
+                                            cacheEntry: cacheEntry,
+                                            cacheProgress: cacheProgress,
+                                            tint: _palette?.primary,
+                                            reduceMotion: reduceMotion,
+                                            clock: clock,
+                                            lyric:
+                                                state.lyricStatus ==
+                                                    LyricLoadStatus.ready
+                                                ? state.lyric
+                                                : const LyricDocument.empty(),
+                                            lyricOffset: state.lyricOffset,
+                                            onToggleLyrics: _toggleLyrics,
+                                            onToggleFavorite:
+                                                onToggleFavoriteAction,
+                                            onAddToPlaylist:
+                                                onAddToPlaylistAction,
+                                            onToggleDislike:
+                                                onToggleDislikeAction,
+                                            onOpenCache: onOpenCacheAction,
                                           ),
-                                      onOpenCache: () => context.push('/cache'),
-                                    ),
-                            ),
+                                  ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      KesongSpace.xl,
-                      KesongSpace.xs,
-                      KesongSpace.xl,
-                      0,
+                  if (!compactLandscape)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        KesongSpace.xl,
+                        KesongSpace.xs,
+                        KesongSpace.xl,
+                        0,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          PlayerProgress(
+                            clock: clock,
+                            duration: state.duration > 0
+                                ? state.duration
+                                : (state.track?.duration ?? 0),
+                            onSeek: (seconds) {
+                              controller.seek(seconds);
+                              _kickFrames();
+                            },
+                          ),
+                          const SizedBox(height: 2),
+                          _ControlsRow(
+                            compact: false,
+                            playing: state.isPlaying,
+                            loading: state.isLoading,
+                            buffering: state.buffering,
+                            reduceMotion: reduceMotion,
+                            onPrevious: () {
+                              KesongHaptics.tap();
+                              controller.previous();
+                              _kickFrames();
+                            },
+                            onToggle: () {
+                              KesongHaptics.tap();
+                              controller.toggle();
+                            },
+                            onNext: () {
+                              KesongHaptics.tap();
+                              controller.next();
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          _UtilitiesRow(
+                            state: state,
+                            compact: false,
+                            onCycleMode: () {
+                              KesongHaptics.selection();
+                              controller.cyclePlayMode();
+                            },
+                            onQueue: () => showQueueSheet(context),
+                            onSleep: () => showSleepSheet(context),
+                            onSpeed: () => showSpeedSheet(context),
+                          ),
+                          const SizedBox(height: KesongSpace.xs),
+                        ],
+                      ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        PlayerProgress(
-                          clock: clock,
-                          duration: state.duration > 0
-                              ? state.duration
-                              : (state.track?.duration ?? 0),
-                          onSeek: (seconds) {
-                            controller.seek(seconds);
-                            _kickFrames();
-                          },
-                        ),
-                        const SizedBox(height: 2),
-                        _ControlsRow(
-                          playing: state.isPlaying,
-                          loading: state.isLoading,
-                          buffering: state.buffering,
-                          reduceMotion: reduceMotion,
-                          onPrevious: () {
-                            KesongHaptics.tap();
-                            controller.previous();
-                            _kickFrames();
-                          },
-                          onToggle: () {
-                            KesongHaptics.tap();
-                            controller.toggle();
-                          },
-                          onNext: () {
-                            KesongHaptics.tap();
-                            controller.next();
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        _UtilitiesRow(
-                          state: state,
-                          onCycleMode: () {
-                            KesongHaptics.selection();
-                            controller.cyclePlayMode();
-                          },
-                          onQueue: () => showQueueSheet(context),
-                          onSleep: () => showSleepSheet(context),
-                          onSpeed: () => showSpeedSheet(context),
-                        ),
-                        const SizedBox(height: KesongSpace.xs),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 手机横屏播放页双栏舞台：左侧封面（歌词态附歌名艺人），右侧控制面板或完整歌词。
+class _LandscapePlayerStage extends StatelessWidget {
+  const _LandscapePlayerStage({
+    required this.state,
+    required this.track,
+    required this.clock,
+    required this.cacheEntry,
+    required this.cacheProgress,
+    required this.isFavorite,
+    required this.isDisliked,
+    required this.tint,
+    required this.reduceMotion,
+    required this.lyricFontScale,
+    required this.showLyrics,
+    required this.onToggleLyrics,
+    required this.onCalibrateLyric,
+    required this.onSeek,
+    required this.onRetryLyric,
+    required this.onRetryPlay,
+    required this.onPreviousPlay,
+    required this.onTogglePlay,
+    required this.onNextPlay,
+    required this.onCycleModePlay,
+    required this.onOpenQueue,
+    required this.onOpenSleep,
+    required this.onOpenSpeed,
+    required this.onBack,
+    required this.onToggleFavorite,
+    required this.onAddToPlaylist,
+    required this.onToggleDislike,
+    required this.onOpenCache,
+  });
+
+  final PlayerState state;
+  final Track track;
+  final PlaybackClock clock;
+  final CacheEntry? cacheEntry;
+  final CacheProgress? cacheProgress;
+  final bool isFavorite;
+  final bool isDisliked;
+  final Color? tint;
+  final bool reduceMotion;
+  final double lyricFontScale;
+  final bool showLyrics;
+  final VoidCallback onToggleLyrics;
+  final VoidCallback onCalibrateLyric;
+  final ValueChanged<double> onSeek;
+  final VoidCallback onRetryLyric;
+  final VoidCallback onRetryPlay;
+  final VoidCallback onPreviousPlay;
+  final VoidCallback onTogglePlay;
+  final VoidCallback onNextPlay;
+  final VoidCallback onCycleModePlay;
+  final VoidCallback onOpenQueue;
+  final VoidCallback onOpenSleep;
+  final VoidCallback onOpenSpeed;
+  final VoidCallback onBack;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onAddToPlaylist;
+  final VoidCallback onToggleDislike;
+  final VoidCallback onOpenCache;
+
+  double get _duration =>
+      state.duration > 0 ? state.duration : (track.duration ?? 0);
+
+  String get _qualityBadgeLabel {
+    final actual = qualityLabelForBitrate(state.playbackBitrate);
+    if (actual.isNotEmpty) return actual;
+    final directOriginal =
+        state.resolverName == null || state.resolverName == '离线缓存';
+    if (!directOriginal) return '';
+    switch (track.quality) {
+      case 'flac':
+        return '无损';
+      case '320k':
+        return '高品';
+      case '128k':
+        return '标准';
+      default:
+        return '';
+    }
+  }
+
+  String get _modeLabel => switch (state.mode) {
+    PlayMode.order => '顺序',
+    PlayMode.repeatAll => '循环',
+    PlayMode.repeatOne => '单曲',
+    PlayMode.shuffle => '随机',
+  };
+
+  IconData get _modeIcon => switch (state.mode) {
+    PlayMode.order => Icons.format_list_numbered_rounded,
+    PlayMode.repeatAll => Icons.repeat_rounded,
+    PlayMode.repeatOne => Icons.repeat_one_rounded,
+    PlayMode.shuffle => Icons.shuffle_rounded,
+  };
+
+  String get _sleepLabel {
+    final sleep = state.sleep;
+    if (sleep != null) {
+      if (sleep.atTrackEnd) return '本曲后';
+      if (sleep.remaining != null) {
+        return formatPlaybackTime(sleep.remaining!.inSeconds.toDouble());
+      }
+    }
+    return '定时';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lyric = state.lyricStatus == LyricLoadStatus.ready
+        ? state.lyric
+        : const LyricDocument.empty();
+    return Row(
+      key: const Key('player-landscape-layout'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (showLyrics) ...<Widget>[
+          Expanded(flex: 45, child: _buildLyricsArea()),
+          const SizedBox(width: KesongSpace.md),
+          Expanded(
+            flex: 55,
+            child: Center(
+              child: _buildConsoleCard(context, compactAdaptive: true),
+            ),
+          ),
+        ] else ...<Widget>[
+          Expanded(flex: 40, child: _buildCoverColumn(context, lyric)),
+          const SizedBox(width: KesongSpace.lg),
+          Expanded(flex: 60, child: Center(child: _buildConsoleCard(context))),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLyricsArea() {
+    return _LyricsPanel(
+      key: const ValueKey<String>('lyrics'),
+      state: state,
+      clock: clock,
+      reduceMotion: reduceMotion,
+      lyricFontScale: lyricFontScale,
+      onShowCover: onToggleLyrics,
+      onCalibrate: onCalibrateLyric,
+      onSeek: onSeek,
+      onRetryLyric: onRetryLyric,
+    );
+  }
+
+  Widget _buildCoverColumn(BuildContext context, LyricDocument lyric) {
+    final showPreview = !lyric.isEmpty;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final previewH = showPreview ? 56.0 : 0.0;
+        final coverSize = math
+            .min(
+              math.min(248.0, constraints.maxWidth - 8),
+              math.max(96.0, constraints.maxHeight - previewH - 20),
+            )
+            .clamp(96.0, 248.0)
+            .toDouble();
+        return Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Semantics(
+                  button: true,
+                  label: '封面，点一下切换到歌词',
+                  child: KesongPressable(
+                    onTap: onToggleLyrics,
+                    scale: 0.975,
+                    haptic: false,
+                    child: _PlayerCover(
+                      track: track,
+                      coverSize: coverSize,
+                      localCoverPath: cacheEntry?.coverPath,
+                      tint: tint,
+                    ),
+                  ),
+                ),
+                if (showPreview) ...<Widget>[
+                  const SizedBox(height: KesongSpace.md),
+                  SizedBox(
+                    width: math.max(coverSize, 180.0),
+                    child: _PlayerLyricPreview(
+                      lyric: lyric,
+                      clock: clock,
+                      offset: state.lyricOffset,
+                      onTap: onToggleLyrics,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 画板 05B-02：右栏圆角玻璃控制台卡（歌名+音质胶囊 / 艺人 / 进度 / 聚拢 5 钮 / 工具胶囊排）。
+  Widget _buildConsoleCard(
+    BuildContext context, {
+    bool compactAdaptive = false,
+  }) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final album = (track.album ?? '').trim();
+    final showAlbum =
+        album.isNotEmpty &&
+        album.toLowerCase() != track.title.trim().toLowerCase();
+    final subParts = <String>[track.artist];
+    if (showAlbum) subParts.add(album);
+    if (cacheEntry != null) {
+      subParts.add('已离线缓存');
+    }
+    final qualityLabel = _qualityBadgeLabel;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrowCard = compactAdaptive && constraints.maxWidth < 260;
+        final hPad = narrowCard ? 14.0 : 20.0;
+        final innerWidth = constraints.maxWidth - hPad * 2;
+        final useMiniTransport = compactAdaptive && innerWidth < 310;
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.min(constraints.maxHeight, 236.0),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 452),
+                child: KesongCard(
+                  radius: KesongRadius.xxl,
+                  padding: narrowCard
+                      ? const EdgeInsets.fromLTRB(14, 12, 14, 10)
+                      : const EdgeInsets.fromLTRB(20, 16, 20, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          if (qualityLabel.isNotEmpty) ...<Widget>[
+                            const SizedBox(width: KesongSpace.xs),
+                            _LandQualityBadge(label: qualityLabel),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.inkSoft,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      const SizedBox(height: KesongSpace.xs),
+                      PlayerProgress(
+                        clock: clock,
+                        duration: _duration,
+                        onSeek: onSeek,
+                      ),
+                      const SizedBox(height: KesongSpace.xs),
+                      _buildMainTransport(context, mini: useMiniTransport),
+                      const SizedBox(height: KesongSpace.xs),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 5,
+                        runSpacing: 0,
+                        children: <Widget>[
+                          _LandToolChip(
+                            label: isFavorite ? '已喜欢' : '喜欢',
+                            icon: isFavorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            active: isFavorite,
+                            onTap: onToggleFavorite,
+                          ),
+                          _LandToolChip(
+                            tooltip: isDisliked ? '取消不喜欢' : '不喜欢',
+                            icon: isDisliked
+                                ? Icons.thumb_down_rounded
+                                : Icons.thumb_down_outlined,
+                            active: isDisliked,
+                            onTap: onToggleDislike,
+                          ),
+                          _LandToolChip(
+                            label: '加入歌单',
+                            icon: Icons.playlist_add_rounded,
+                            onTap: onAddToPlaylist,
+                          ),
+                          _LandToolChip(
+                            label: _sleepLabel,
+                            icon: Icons.timer_outlined,
+                            active: state.sleep != null,
+                            onTap: onOpenSleep,
+                          ),
+                          _LandToolChip(
+                            label: formatSpeed(state.speed),
+                            icon: Icons.speed_rounded,
+                            active: (state.speed - 1.0).abs() > 0.001,
+                            onTap: onOpenSpeed,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMainTransport(BuildContext context, {required bool mini}) {
+    void cycleMode() {
+      KesongHaptics.selection();
+      onCycleModePlay();
+    }
+
+    void openQueue() {
+      KesongHaptics.selection();
+      onOpenQueue();
+    }
+
+    if (mini) {
+      // 窄控制台卡净宽不足 310pt 时，拆成「聚拢三钮 + 模式/队列双宽胶囊」两行，
+      // 避免 5 个 ≥44pt 热区一字排开溢出，热区全部 ≥44pt 且视觉清爽。
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              _SideControl(
+                icon: Icons.skip_previous_rounded,
+                tooltip: '上一首',
+                semanticLabel: '上一首',
+                size: 44,
+                iconSize: 26,
+                onTap: () {
+                  KesongHaptics.tap();
+                  onPreviousPlay();
+                },
+              ),
+              const SizedBox(width: 10),
+              _LandPlayButton(
+                playing: state.isPlaying,
+                loading: state.isLoading,
+                buffering: state.buffering,
+                reduceMotion: reduceMotion,
+                size: 52,
+                onTap: () {
+                  KesongHaptics.tap();
+                  onTogglePlay();
+                },
+              ),
+              const SizedBox(width: 10),
+              _SideControl(
+                icon: Icons.skip_next_rounded,
+                tooltip: '下一首',
+                semanticLabel: '下一首',
+                size: 44,
+                iconSize: 26,
+                onTap: () {
+                  KesongHaptics.tap();
+                  onNextPlay();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _LandWidePill(
+                  icon: _modeIcon,
+                  label: _modeLabel,
+                  active: state.mode != PlayMode.order,
+                  semanticLabel: '播放模式：$_modeLabel，点按切换',
+                  onTap: cycleMode,
+                ),
+              ),
+              const SizedBox(width: KesongSpace.xs),
+              Expanded(
+                child: _LandWidePill(
+                  icon: Icons.queue_music_rounded,
+                  label: '队列 ${state.queue.length}',
+                  active: false,
+                  semanticLabel: '播放队列（${state.queue.length} 首）',
+                  onTap: openQueue,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        _LandCircleBtn(
+          icon: _modeIcon,
+          tooltip: '播放模式：$_modeLabel，点按切换',
+          active: state.mode != PlayMode.order,
+          size: 38,
+          iconSize: 19,
+          onTap: cycleMode,
+        ),
+        const SizedBox(width: 3),
+        _SideControl(
+          icon: Icons.skip_previous_rounded,
+          tooltip: '上一首',
+          semanticLabel: '上一首',
+          size: 44,
+          iconSize: 28,
+          onTap: () {
+            KesongHaptics.tap();
+            onPreviousPlay();
+          },
+        ),
+        const SizedBox(width: 3),
+        _LandPlayButton(
+          playing: state.isPlaying,
+          loading: state.isLoading,
+          buffering: state.buffering,
+          reduceMotion: reduceMotion,
+          size: 60,
+          onTap: () {
+            KesongHaptics.tap();
+            onTogglePlay();
+          },
+        ),
+        const SizedBox(width: 3),
+        _SideControl(
+          icon: Icons.skip_next_rounded,
+          tooltip: '下一首',
+          semanticLabel: '下一首',
+          size: 44,
+          iconSize: 28,
+          onTap: () {
+            KesongHaptics.tap();
+            onNextPlay();
+          },
+        ),
+        const SizedBox(width: 3),
+        _LandCircleBtn(
+          icon: Icons.queue_music_rounded,
+          badgeText: '${state.queue.length}',
+          tooltip: '播放队列（${state.queue.length} 首）',
+          active: false,
+          size: 38,
+          iconSize: 19,
+          onTap: openQueue,
+        ),
+      ],
+    );
+  }
+}
+
+/// 横屏果冻/奶油主播放钮。
+class _LandPlayButton extends StatelessWidget {
+  const _LandPlayButton({
+    required this.playing,
+    required this.loading,
+    required this.buffering,
+    required this.reduceMotion,
+    required this.size,
+    required this.onTap,
+  });
+
+  final bool playing;
+  final bool loading;
+  final bool buffering;
+  final bool reduceMotion;
+  final double size;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return Semantics(
+      button: true,
+      label: loading || buffering ? '正在缓冲' : (playing ? '暂停' : '播放'),
+      child: KesongPressable(
+        onTap: onTap,
+        scale: 0.92,
+        haptic: false,
+        child: SizedBox(
+          width: math.max(size, KesongTouch.minTarget),
+          height: math.max(size, KesongTouch.minTarget),
+          child: AnimatedContainer(
+            duration: reduceMotion ? Duration.zero : KesongMotion.normal,
+            curve: KesongMotion.emphasized,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors.isJelly
+                    ? <Color>[colors.accent, colors.accent2]
+                    : <Color>[
+                        Color.lerp(colors.accent, colors.onAccent, 0.12)!,
+                        colors.accentDeep,
+                      ],
+              ),
+              boxShadow: <BoxShadow>[
+                if (!colors.isJelly)
+                  BoxShadow(
+                    color: colors.accentDeep.withValues(alpha: 0.45),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                BoxShadow(
+                  color: colors.accent.withValues(alpha: playing ? 0.42 : 0.28),
+                  blurRadius: playing ? 30 : 22,
+                  spreadRadius: playing ? 1.5 : 0,
+                  offset: Offset(0, playing ? 12 : 9),
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                if (colors.isJelly)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('play-button-sheen'),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.center,
+                            colors: <Color>[
+                              colors.glassShine.withValues(
+                                alpha: colors.glassShine.a * 0.85,
+                              ),
+                              colors.glassShine.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (loading || buffering)
+                  SizedBox(
+                    width: size * 0.4,
+                    height: size * 0.4,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.6,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        colors.onAccent,
+                      ),
+                    ),
+                  )
+                else
+                  Transform.translate(
+                    offset: playing ? Offset.zero : const Offset(-1, 0),
+                    child: Icon(
+                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      size: size * 0.5,
+                      color: colors.onAccent,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏歌词态左卡底部模式/队列宽胶囊（外热区高 44pt，视觉高 36pt）。
+class _LandWidePill extends StatelessWidget {
+  const _LandWidePill({
+    required this.icon,
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final fg = active ? colors.accentInk : colors.inkSoft;
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: KesongPressable(
+        onTap: onTap,
+        haptic: false,
+        scale: 0.96,
+        child: SizedBox(
+          height: KesongTouch.minTarget,
+          child: Center(
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: active ? colors.accentSoft : colors.surfaceAt(0.55),
+                borderRadius: BorderRadius.circular(KesongRadius.pill),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(icon, size: 15, color: fg),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LandCircleBtn extends StatelessWidget {
+  const _LandCircleBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.active = false,
+    this.badgeText,
+    this.size = 42,
+    this.iconSize = 20,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool active;
+  final String? badgeText;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: KesongPressable(
+        onTap: onTap,
+        haptic: false,
+        scale: 0.92,
+        child: SizedBox(
+          width: KesongTouch.minTarget,
+          height: KesongTouch.minTarget,
+          child: Center(
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: <Widget>[
+                Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    color: active ? colors.accentSoft : colors.surfaceAt(0.55),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: iconSize,
+                    color: active ? colors.accentInk : colors.ink,
+                  ),
+                ),
+                if (badgeText != null && badgeText!.isNotEmpty)
+                  Positioned(
+                    top: -4,
+                    right: -6,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 16),
+                      height: 16,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: colors.accent,
+                        borderRadius: BorderRadius.circular(KesongRadius.pill),
+                        border: Border.all(color: colors.surface, width: 1.2),
+                      ),
+                      child: Center(
+                        child: Text(
+                          badgeText!,
+                          style: TextStyle(
+                            fontSize: 9,
+                            height: 1,
+                            fontWeight: FontWeight.w800,
+                            color: colors.onAccent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏控制台统一高度工具胶囊（视觉高 34、外扩热区 44pt，图标-only 时收成圆形小胶囊）。
+class _LandToolChip extends StatelessWidget {
+  const _LandToolChip({
+    required this.icon,
+    required this.onTap,
+    this.label,
+    this.tooltip,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String? label;
+  final String? tooltip;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final fg = active ? colors.accentInk : colors.inkSoft;
+    final bg = active ? colors.accentSoft : colors.surfaceAt(0.72);
+    final borderColor = active
+        ? colors.accent.withValues(alpha: 0.3)
+        : colors.lineSoft;
+    final semantic = tooltip ?? label ?? '';
+    return Semantics(
+      button: true,
+      label: semantic,
+      child: KesongPressable(
+        onTap: onTap,
+        haptic: true,
+        scale: 0.95,
+        child: SizedBox(
+          height: KesongTouch.minTarget,
+          child: Align(
+            alignment: Alignment.center,
+            widthFactor: 1,
+            child: Container(
+              height: 34,
+              padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 10),
+              constraints: BoxConstraints(minWidth: label == null ? 44 : 0),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(KesongRadius.pill),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(icon, size: 15, color: fg),
+                  if (label != null) ...<Widget>[
+                    const SizedBox(width: 5),
+                    Text(
+                      label!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 音质/无损纯展示小徽章（不做假按钮，音质标签逻辑与顶栏一致）。
+class _LandQualityBadge extends StatelessWidget {
+  const _LandQualityBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.accentSoft,
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.high_quality_rounded, size: 12, color: colors.accentInk),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: colors.accentInk,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -795,6 +1694,7 @@ class _TopBar extends StatelessWidget {
     required this.status,
     required this.trailing,
     required this.onClose,
+    this.compact = false,
   });
 
   final Track track;
@@ -806,11 +1706,18 @@ class _TopBar extends StatelessWidget {
   final PlaybackStatus status;
   final Widget trailing;
   final VoidCallback onClose;
+  final bool compact;
 
   /// 用实际码率标音质；拿不到码率才退回曲目元数据。
   String get _quality {
     final actual = qualityLabelForBitrate(qualityBitrate);
     if (actual.isNotEmpty) return actual;
+    // 只有直连原源才适合拿搜索/详情页的标称音质兜底；
+    // 补源、换源或离线缓存可能来自别的音质档位，未知就不标，避免把 320K 误标成无损。
+    final directOriginal =
+        resolverName == null &&
+        (activeSource == null || activeSource == track.source);
+    if (!directOriginal) return '';
     switch (track.quality) {
       case 'flac':
         return '无损';
@@ -825,9 +1732,12 @@ class _TopBar extends StatelessWidget {
 
   String get _subtitle {
     final source = activeSource ?? track.source;
-    var base = '${source.label} · $_quality';
+    final quality = _quality;
+    var base = quality.isEmpty ? source.label : '${source.label} · $quality';
     if (resolverName == '离线缓存') {
-      base = '${source.label} · 离线缓存 · $_quality';
+      base = quality.isEmpty
+          ? '${source.label} · 离线缓存'
+          : '${source.label} · 离线缓存 · $quality';
     } else if (resolverName != null) {
       base = '$base · $resolverName解析';
     } else if (activeSource != null && activeSource != track.source) {
@@ -844,10 +1754,40 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
+    final titleRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          '正在播放',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: colors.muted,
+            letterSpacing: 1.2,
+            fontSize: 11,
+          ),
+        ),
+        if (compact) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              '·',
+              style: TextStyle(color: colors.muted, fontSize: 11),
+            ),
+          ),
+          Flexible(
+            child: Text(
+              _subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ),
+        ],
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         KesongSpace.sm,
-        KesongSpace.xs,
+        compact ? 2 : KesongSpace.xs,
         KesongSpace.sm,
         0,
       ),
@@ -856,54 +1796,60 @@ class _TopBar extends StatelessWidget {
           KesongIconButton(
             icon: Icons.arrow_back_ios_new_rounded,
             iconSize: 17,
+            size: compact ? 38 : KesongTouch.minTarget,
             tooltip: '返回',
             onTap: onClose,
           ),
           Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  '正在播放',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.muted,
-                    letterSpacing: 1.2,
-                    fontSize: 11,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    AnimatedSwitcher(
-                      duration: KesongMotion.normal,
-                      child: status == PlaybackStatus.loading || buffering
-                          ? Container(
-                              key: const ValueKey<String>('dot'),
-                              width: 6,
-                              height: 6,
-                              margin: const EdgeInsets.only(right: 6),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: colors.accentInk,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    Flexible(
-                      child: Text(
-                        _subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
+            child: compact
+                ? Padding(
+                    padding: const EdgeInsets.only(left: KesongSpace.xs),
+                    child: titleRow,
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        '正在播放',
+                        style: theme.textTheme.labelMedium?.copyWith(
                           color: colors.muted,
+                          letterSpacing: 1.2,
+                          fontSize: 11,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          AnimatedSwitcher(
+                            duration: KesongMotion.normal,
+                            child: status == PlaybackStatus.loading || buffering
+                                ? Container(
+                                    key: const ValueKey<String>('dot'),
+                                    width: 6,
+                                    height: 6,
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: colors.accentInk,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                          Flexible(
+                            child: Text(
+                              _subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
           ),
           trailing,
         ],
@@ -1511,10 +2457,10 @@ class _PlayerActionPillState extends State<_PlayerActionPill>
         child: AnimatedContainer(
           duration: widget.reduceMotion ? Duration.zero : KesongMotion.normal,
           curve: KesongMotion.emphasized,
-          height: 36,
+          height: KesongTouch.minTarget,
           constraints: BoxConstraints(
-            minWidth: 44,
-            maxWidth: widget.compact ? 44 : double.infinity,
+            minWidth: KesongTouch.minTarget,
+            maxWidth: widget.compact ? KesongTouch.minTarget : double.infinity,
           ),
           padding: EdgeInsets.symmetric(horizontal: widget.compact ? 0 : 6),
           decoration: BoxDecoration(
@@ -1814,6 +2760,7 @@ class _ControlsRow extends StatelessWidget {
     required this.onPrevious,
     required this.onToggle,
     required this.onNext,
+    this.compact = false,
   });
 
   final bool playing;
@@ -1823,10 +2770,12 @@ class _ControlsRow extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onToggle;
   final VoidCallback onNext;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
+    final playSize = compact ? 60.0 : 76.0;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
@@ -1834,9 +2783,11 @@ class _ControlsRow extends StatelessWidget {
           icon: Icons.skip_previous_rounded,
           tooltip: '上一首',
           semanticLabel: '上一首',
+          size: compact ? 46 : 58,
+          iconSize: compact ? 30 : 38,
           onTap: onPrevious,
         ),
-        const SizedBox(width: KesongSpace.xl),
+        SizedBox(width: compact ? KesongSpace.lg : KesongSpace.xl),
         Semantics(
           button: true,
           label: loading || buffering ? '正在缓冲' : (playing ? '暂停' : '播放'),
@@ -1847,8 +2798,8 @@ class _ControlsRow extends StatelessWidget {
             child: AnimatedContainer(
               duration: reduceMotion ? Duration.zero : KesongMotion.normal,
               curve: KesongMotion.emphasized,
-              width: 76,
-              height: 76,
+              width: playSize,
+              height: playSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
@@ -1881,13 +2832,14 @@ class _ControlsRow extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: SizedBox(
-                width: 76,
-                height: 76,
+                width: playSize,
+                height: playSize,
                 child: Stack(
                   alignment: Alignment.center,
                   children: <Widget>[
                     if (colors.isJelly)
-                      // 果冻球的柔光高光：从左上角向圆心渐隐，由圆形裁切。
+                      // 果冻球的柔光高光：从左上角向圆心渐隐，由圆形裁切，
+                      // 取代原先悬浮在圆内的小胶囊（容易被看成多余的 UI 元素）。
                       Positioned.fill(
                         child: IgnorePointer(
                           child: DecoratedBox(
@@ -1931,7 +2883,10 @@ class _ControlsRow extends StatelessWidget {
                                 ),
                             child: Transform.translate(
                               key: ValueKey<bool>(playing),
-                              // play_arrow_rounded 字形包围盒实测比 38dp 图标框。
+                              // play_arrow_rounded 字形包围盒实测比 38dp 图标框
+                              // 偏右约 1.6dp、纵向基本居中；这里只向左补 1dp，
+                              // 保留约 0.6dp 视觉右偏（旧代码额外下沉 2.5dp，
+                              // 让播放图标整体偏低）。暂停图标左右对称不补偿。
                               offset: playing
                                   ? Offset.zero
                                   : const Offset(-1, 0),
@@ -1940,7 +2895,7 @@ class _ControlsRow extends StatelessWidget {
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
                                 key: ValueKey<bool>(playing),
-                                size: 38,
+                                size: compact ? 30 : 38,
                                 color: colors.onAccent,
                               ),
                             ),
@@ -1951,11 +2906,13 @@ class _ControlsRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: KesongSpace.xl),
+        SizedBox(width: compact ? KesongSpace.lg : KesongSpace.xl),
         _SideControl(
           icon: Icons.skip_next_rounded,
           tooltip: '下一首',
           semanticLabel: '下一首',
+          size: compact ? 46 : 58,
+          iconSize: compact ? 30 : 38,
           onTap: onNext,
         ),
       ],
@@ -1969,12 +2926,16 @@ class _SideControl extends StatelessWidget {
     required this.tooltip,
     required this.semanticLabel,
     required this.onTap,
+    this.size = 58,
+    this.iconSize = 38,
   });
 
   final IconData icon;
   final String tooltip;
   final String semanticLabel;
   final VoidCallback onTap;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -1989,9 +2950,9 @@ class _SideControl extends StatelessWidget {
           scale: 0.88,
           haptic: false,
           child: SizedBox(
-            width: 58,
-            height: 58,
-            child: Icon(icon, size: 38, color: colors.ink),
+            width: size,
+            height: size,
+            child: Icon(icon, size: iconSize, color: colors.ink),
           ),
         ),
       ),
@@ -2006,6 +2967,7 @@ class _UtilitiesRow extends StatelessWidget {
     required this.onQueue,
     required this.onSleep,
     required this.onSpeed,
+    this.compact = false,
   });
 
   final PlayerState state;
@@ -2013,6 +2975,7 @@ class _UtilitiesRow extends StatelessWidget {
   final VoidCallback onQueue;
   final VoidCallback onSleep;
   final VoidCallback onSpeed;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -2043,6 +3006,7 @@ class _UtilitiesRow extends StatelessWidget {
         Expanded(
           child: _UtilityButton(
             icon: modeIcon,
+            compact: compact,
             label: modeLabel,
             semanticLabel: '播放模式：${mode.label}，点按切换',
             onTap: onCycleMode,
@@ -2051,6 +3015,7 @@ class _UtilitiesRow extends StatelessWidget {
         Expanded(
           child: _UtilityButton(
             icon: Icons.queue_music_rounded,
+            compact: compact,
             label: '队列 ${state.queue.length}',
             semanticLabel: '播放队列',
             onTap: onQueue,
@@ -2059,6 +3024,7 @@ class _UtilitiesRow extends StatelessWidget {
         Expanded(
           child: _UtilityButton(
             icon: Icons.timer_outlined,
+            compact: compact,
             label: sleepLabel,
             active: sleep != null,
             semanticLabel: '睡眠定时',
@@ -2068,6 +3034,7 @@ class _UtilitiesRow extends StatelessWidget {
         Expanded(
           child: _UtilityButton(
             icon: Icons.speed_rounded,
+            compact: compact,
             label: formatSpeed(state.speed),
             active: (state.speed - 1.0).abs() > 0.001,
             semanticLabel: '播放倍速 ${formatSpeed(state.speed)}',
@@ -2086,6 +3053,7 @@ class _UtilityButton extends StatelessWidget {
     required this.semanticLabel,
     required this.onTap,
     this.active = false,
+    this.compact = false,
   });
 
   final IconData icon;
@@ -2093,6 +3061,7 @@ class _UtilityButton extends StatelessWidget {
   final String semanticLabel;
   final VoidCallback onTap;
   final bool active;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -2107,12 +3076,12 @@ class _UtilityButton extends StatelessWidget {
         haptic: false,
         scale: 0.94,
         child: SizedBox(
-          height: 52,
+          height: compact ? 40 : 52,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Icon(icon, size: 21, color: fg),
-              const SizedBox(height: 3),
+              Icon(icon, size: compact ? 19 : 21, color: fg),
+              SizedBox(height: compact ? 1 : 3),
               Text(
                 label,
                 maxLines: 1,

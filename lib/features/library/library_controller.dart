@@ -54,7 +54,8 @@ class LibraryController extends Notifier<LibraryState> {
       recents = <Track>[];
     }
     if (!ref.mounted) return;
-    // 恢复期间用户可能已经点播过歌：内存里的最新记录排前面，再补磁盘里没有的。
+    // 恢复期间用户可能已经点播过歌：内存里的最新记录排前面，再补磁盘里没有的，
+    // 不能拿旧磁盘快照直接覆盖刚写入的最近播放。
     final current = state.recents;
     final currentIds = current.map((track) => track.id).toSet();
     final merged = <Track>[

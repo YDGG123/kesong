@@ -343,7 +343,7 @@ class PluginSmsAccountOption {
   final int? level;
 }
 
-/// 插件 `smsLogin` 返回 `{selectionRequired: true, accounts: [...]}` 时由宿主抛出。
+/// 插件 `smsLogin` 返回 `{selectionRequired: true, accounts: [...]}` 时由宿主抛出，
 @immutable
 class PluginSmsAccountSelectionRequired implements Exception {
   const PluginSmsAccountSelectionRequired(this.accounts);

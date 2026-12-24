@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/app/state/app_settings.dart';
+import 'package:kesong/features/player/data/community_resolvers.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/kesong_http.dart';
 import 'package:kesong/features/player/data/prefs.dart';
@@ -13,8 +14,23 @@ import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
+import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
+import 'package:kesong/features/plugins/auth/plugin_account_store.dart';
 
 import 'support/fakes.dart';
+import 'support/plugin_account_fakes.dart';
+
+class _RecordingAccountsNotifier extends FakePluginAccountsNotifier {
+  _RecordingAccountsNotifier() : super(loggedIn: true, sourceId: 'kugou');
+
+  final List<String> refreshed = <String>[];
+
+  @override
+  Future<PluginAccountRecord?> refresh(String sourceId) async {
+    refreshed.add(sourceId);
+    return state.accounts[sourceId];
+  }
+}
 
 class _Harness {
   _Harness({
@@ -33,6 +49,7 @@ class _Harness {
       overrides: [
         keyValueStoreProvider.overrideWithValue(this.store),
         playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(this.engine),
         musicCatalogProvider.overrideWithValue(
           buildTestCatalog(kugou: this.kugou, qq: this.qq, kuwo: this.kuwo),
@@ -237,9 +254,10 @@ void main() {
     final h = _Harness();
     await h.boot();
     var attempts = 0;
+    // 非会员/非风控的普通服务异常仍走原地重试 1 次（会员业务拒绝已由 M77 专项用例覆盖为不重试）。
     h.kugou.onResolve = (track) async {
       attempts++;
-      throw const SourceException('这首歌需要会员');
+      throw const SourceException('上游服务暂时不可用，请稍后重试');
     };
 
     await h.controller.playTrack(
@@ -248,11 +266,12 @@ void main() {
       index: 0,
     );
 
-    expect(attempts, 3);
+    // 非末尾曲目每首先重试一次（A、B 各 2 次），最后一首没有下一首可跳，不再重试（C 1 次）。
+    expect(attempts, 5);
     expect(h.state.track, kTrackC);
     expect(h.state.index, 2);
     expect(h.state.status, PlaybackStatus.error);
-    expect(h.state.errorMessage, contains('这首歌需要会员'));
+    expect(h.state.errorMessage, contains('上游服务暂时不可用'));
     expect(h.engine.loads, isEmpty);
     h.dispose();
   });
@@ -263,7 +282,7 @@ void main() {
     var attempts = 0;
     h.kugou.onResolve = (track) async {
       attempts++;
-      throw const SourceException('这首歌需要会员');
+      throw const SourceException('上游服务暂时不可用，请稍后重试');
     };
     h.controller.cyclePlayMode(); // order -> repeatAll
 
@@ -273,7 +292,7 @@ void main() {
       index: 0,
     );
 
-    expect(attempts, 2);
+    expect(attempts, 3);
     expect(h.state.track, kTrackB);
     expect(h.state.index, 1);
     expect(h.state.status, PlaybackStatus.error);
@@ -292,7 +311,8 @@ void main() {
       index: 0,
     );
 
-    expect(h.engine.loads.map((r) => r.title), <String>['稻香', '晴天']);
+    // 稻香先原地重试一次仍失败，再跳过到晴天。
+    expect(h.engine.loads.map((r) => r.title), <String>['稻香', '稻香', '晴天']);
     expect(h.state.track, kTrackB);
     expect(h.state.index, 1);
     expect(h.state.status, PlaybackStatus.playing);
@@ -300,7 +320,7 @@ void main() {
     h.dispose();
   });
 
-  test('播放中引擎报错也会自动跳到下一首', () async {
+  test('播放中引擎报错会先原地重试一次，恢复后留在当前曲', () async {
     final h = _Harness();
     await h.boot();
     await h.controller.playTrack(
@@ -311,6 +331,35 @@ void main() {
     expect(h.state.track, kTrackA);
 
     h.engine.emit(const EngineStateEvent('error', message: '解码中断'));
+    for (var i = 0; i < 20 && h.engine.loads.length < 2; i++) {
+      await h.flush();
+    }
+
+    expect(h.state.track, kTrackA);
+    expect(h.state.index, 0);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.errorMessage, isNull);
+    expect(h.engine.loads.map((r) => r.title), <String>['稻香', '稻香']);
+    h.dispose();
+  });
+
+  test('播放中引擎连续两次报错才自动跳到下一首', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+
+    h.engine.emit(const EngineStateEvent('error', message: '解码中断'));
+    for (var i = 0; i < 20 && h.engine.loads.length < 2; i++) {
+      await h.flush();
+    }
+    expect(h.state.track, kTrackA);
+    expect(h.state.status, PlaybackStatus.playing);
+
+    h.engine.emit(const EngineStateEvent('error', message: '解码中断'));
     for (var i = 0; i < 20 && h.state.track?.id != kTrackB.id; i++) {
       await h.flush();
     }
@@ -319,7 +368,34 @@ void main() {
     expect(h.state.index, 1);
     expect(h.state.status, PlaybackStatus.playing);
     expect(h.state.errorMessage, isNull);
-    expect(h.engine.loads.map((r) => r.title), <String>['稻香', '晴天']);
+    expect(h.engine.loads.map((r) => r.title), <String>['稻香', '稻香', '晴天']);
+    h.dispose();
+  });
+
+  test('队列里取流偶尔失败一次会自动重试当前曲，不再一直跳下一首', () async {
+    final h = _Harness();
+    await h.boot();
+    var attempts = 0;
+    h.kugou.onResolve = (track) async {
+      attempts++;
+      if (track.id == kTrackA.id && attempts == 1) {
+        throw const KesongHttpException('请求超时，请稍后重试');
+      }
+      return PlayUrl(url: 'https://example.test/${track.ref}.mp3');
+    };
+
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+
+    expect(attempts, 2);
+    expect(h.state.track, kTrackA);
+    expect(h.state.index, 0);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.errorMessage, isNull);
+    expect(h.engine.loads.map((r) => r.title), <String>['稻香']);
     h.dispose();
   });
 
@@ -973,7 +1049,7 @@ void main() {
 
     await h.controller.playTrack(kTrackA);
     expect(h.state.playbackBitrate, 320000);
-    expect(h.state.playbackPreference, AudioQualityPreference.lossless);
+    expect(h.state.playbackPreference, AudioQualityPreference.high);
 
     h.container
         .read(appSettingsProvider.notifier)
@@ -1131,6 +1207,7 @@ void main() {
       overrides: [
         keyValueStoreProvider.overrideWithValue(store),
         playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
         musicCatalogProvider.overrideWith((ref) => catalog),
       ],
@@ -1174,4 +1251,181 @@ void main() {
     );
     expect(engine.loads.single.url, 'https://example.test/preview.m4a');
   });
+
+  test('主源插件停用后播放该源歌曲，自动交给已启用的补源插件播放', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(pluginSourceClientsProvider.notifier).setAll(
+      <MusicSource, MusicSourceClient>{
+        MusicSource.qq: FakeSourceClient(MusicSource.qq),
+      },
+    );
+    container.read(pluginCommunityResolversProvider.notifier).setAll(
+      <CommunityResolver>[
+        _TestResolver(
+          name: '煎饼搜',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) async =>
+              const PlayUrl(url: 'https://cdn.test/jbsou.mp3', format: 'mp3'),
+        ),
+      ],
+    );
+
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    await controller.playTrack(kTrackA);
+
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+    expect(
+      container.read(playerControllerProvider).resolveNote,
+      contains('煎饼搜解析：成功'),
+    );
+    expect(engine.loads.single.url, 'https://cdn.test/jbsou.mp3');
+  });
+
+  test('来源账号为有效会员时，正常播放优先走官方源且不主动补源', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final accounts = FakePluginAccountsNotifier(
+      loggedIn: true,
+      sourceId: 'kugou',
+    );
+    var resolverCalls = 0;
+    final kugou = FakeKugouClient(
+      onResolve: (_) async => const PlayUrl(
+        url: 'https://example.test/official-lossless.flac',
+        format: 'flac',
+        bitrate: 1000000,
+      ),
+    );
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '煎饼搜',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) async {
+            resolverCalls++;
+            return const PlayUrl(
+              url: 'https://cdn.test/resolver-lossless.flac',
+              format: 'flac',
+              bitrate: 1000000,
+            );
+          },
+        ),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        pluginAccountManagerProvider.overrideWith(() => accounts),
+        musicCatalogProvider.overrideWithValue(catalog),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    await controller.playTrack(kTrackA);
+
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+    expect(
+      engine.loads.single.url,
+      'https://example.test/official-lossless.flac',
+    );
+    expect(resolverCalls, 0);
+  });
+
+  test('会员来源官方失败时自动补源，并后台重检该来源会员状态', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final accounts = _RecordingAccountsNotifier();
+    var resolverCalls = 0;
+    final kugou = FakeKugouClient(
+      onResolve: (_) async => throw const SourceException('会员凭证失效'),
+    );
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '煎饼搜',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) async {
+            resolverCalls++;
+            return const PlayUrl(
+              url: 'https://cdn.test/resolver-lossless.flac',
+              format: 'flac',
+              bitrate: 1000000,
+            );
+          },
+        ),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        pluginAccountManagerProvider.overrideWith(() => accounts),
+        musicCatalogProvider.overrideWithValue(catalog),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    await controller.playTrack(kTrackA);
+
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+    expect(engine.loads.single.url, 'https://cdn.test/resolver-lossless.flac');
+    expect(resolverCalls, 1);
+    expect(accounts.refreshed, <String>['kugou']);
+  });
+}
+
+class _TestResolver implements CommunityResolver {
+  _TestResolver({
+    required this.name,
+    required this.supports,
+    required this.onResolve,
+  });
+
+  @override
+  String get id => name;
+
+  @override
+  final String name;
+
+  @override
+  final Set<MusicSource> supports;
+
+  final Future<PlayUrl> Function(Track track) onResolve;
+
+  @override
+  Future<PlayUrl> resolve(Track track) => onResolve(track);
 }

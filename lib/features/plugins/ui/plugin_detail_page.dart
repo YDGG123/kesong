@@ -12,6 +12,7 @@ import '../../../core/widgets/kesong_background.dart';
 import '../../../core/widgets/kesong_buttons.dart';
 import '../../../core/widgets/kesong_card.dart';
 import '../../../core/widgets/kesong_page_header.dart';
+import '../../../core/widgets/kesong_pill_chip.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../../core/widgets/kesong_skeleton.dart';
 import '../../../core/widgets/kesong_state_view.dart';
@@ -22,6 +23,7 @@ import '../models/plugin_manifest.dart';
 import '../manager/plugin_update.dart';
 import '../models/plugin_record.dart';
 import 'install_confirm_sheet.dart';
+import 'lx_import_sheet.dart';
 import 'plugin_download_dialog.dart';
 import 'plugin_login_sheet.dart';
 import 'plugin_widgets.dart';
@@ -222,6 +224,26 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       },
       successMessage: turningOff ? '已停用「${entry.name}」' : '已启用「${entry.name}」',
     );
+  }
+
+  Future<void> _reimportLx(PluginEntryState entry) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final record = await showLxImportSheet(context);
+      if (record == null || !mounted) return;
+      final updated = ref.read(pluginManagerProvider).entry(record.id);
+      final error = updated?.error;
+      final name = updated?.name ?? record.id;
+      if (record.id == widget.pluginId) {
+        _showSnack(error != null ? '已更新「$name」，但启动失败：$error' : '已更新并启用「$name」');
+      } else {
+        _showSnack(error != null ? '已导入「$name」，但启动失败：$error' : '已导入并启用「$name」');
+      }
+      unawaited(_loadLogs());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _clearData(PluginEntryState entry) async {
@@ -508,6 +530,28 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             title: '平台与能力',
             icon: Icons.auto_awesome_rounded,
             children: <Widget>[
+              if (pluginQualityBadgeLabel(entry.record.qualities)
+                  case final qualityBadge?) ...<Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '最高音质',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ),
+                    PluginQualityBadge(
+                      key: ValueKey<String>(
+                        'plugin-detail-quality-${entry.id}',
+                      ),
+                      label: qualityBadge,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: KesongSpace.sm),
+              ],
               for (final source in manifest.sources) ...<Widget>[
                 Row(
                   children: <Widget>[
@@ -563,6 +607,132 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
           ),
           if (authSources.isNotEmpty)
             _buildAccountCard(theme, colors, entry, authSources, accountsState),
+          if (manifest.isLxScript) ...<Widget>[
+            PluginInfoCard(
+              title: '洛雪兼容脚本',
+              icon: Icons.music_note_rounded,
+              children: <Widget>[
+                const Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    PluginTag(label: '洛雪兼容'),
+                    PluginTag(label: '未验证第三方脚本', warning: true),
+                  ],
+                ),
+                const SizedBox(height: KesongSpace.sm),
+                Text(
+                  '脚本由第三方作者编写，可颂只负责加载与取流兜底，不保证长期可用；只实现 musicUrl 取流，不含搜索、歌单、账号与歌词。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.inkSoft,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: KesongSpace.sm),
+                Divider(height: 1, color: colors.lineSoft),
+                const SizedBox(height: KesongSpace.sm),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '允许 HTTP 明文请求',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            record.lxAllowHttp
+                                ? '已开启：脚本请求与播放地址可用 HTTP / HTTPS（仅公网地址）'
+                                : '已关闭：脚本请求与播放地址仅允许 HTTPS',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      key: const ValueKey<String>('plugin-lx-http-switch'),
+                      value: record.lxAllowHttp,
+                      onChanged: (_busy || needsReapprove)
+                          ? null
+                          : (value) => _run(
+                              () => ref
+                                  .read(pluginManagerProvider.notifier)
+                                  .setLxAllowHttp(entry.id, value),
+                              successMessage: value
+                                  ? '已允许 HTTP 明文请求'
+                                  : '已关闭 HTTP 明文请求',
+                            ),
+                      activeThumbColor: colors.onAccent,
+                      activeTrackColor: colors.accent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: KesongSpace.sm),
+                Divider(height: 1, color: colors.lineSoft),
+                const SizedBox(height: KesongSpace.sm),
+                Text(
+                  '取流优先级',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  record.lxPriority == 1
+                      ? '优先：同一平台同时有多个音源时，优先尝试这个脚本'
+                      : record.lxPriority == -1
+                      ? '后置：同一平台同时有多个音源时，最后尝试这个脚本'
+                      : '普通：按失败记录和启用顺序尝试；失败后短暂降权',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: KesongSpace.sm),
+                Wrap(
+                  spacing: KesongSpace.xs,
+                  children: <Widget>[
+                    for (final option in const <({int value, String label})>[
+                      (value: 1, label: '优先'),
+                      (value: 0, label: '普通'),
+                      (value: -1, label: '后置'),
+                    ])
+                      KesongPillChip(
+                        key: ValueKey<String>(
+                          'plugin-lx-priority-${option.value}',
+                        ),
+                        label: option.label,
+                        dense: true,
+                        selected: record.lxPriority == option.value,
+                        onTap: () {
+                          if (_busy ||
+                              needsReapprove ||
+                              record.lxPriority == option.value) {
+                            return;
+                          }
+                          unawaited(
+                            _run(
+                              () => ref
+                                  .read(pluginManagerProvider.notifier)
+                                  .setLxPriority(entry.id, option.value),
+                              successMessage: '已设为${option.label}优先级',
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: KesongSpace.lg),
+          ],
           PluginInfoCard(
             title: '权限与域名',
             icon: Icons.shield_outlined,
@@ -579,29 +749,37 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   if (manifest.permissions.isEmpty) const PluginTag(label: '无'),
                 ],
               ),
-              const SizedBox(height: KesongSpace.sm),
-              Text(
-                '可访问域名',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.muted,
+              if (manifest.isLxScript) ...<Widget>[
+                const SizedBox(height: KesongSpace.sm),
+                const PluginGuideRow(
+                  icon: Icons.wifi_protected_setup_rounded,
+                  text: '洛雪兼容通道只允许访问公网地址，会拦截内网与本地地址；不携带可颂 Cookie 或登录凭证，只转发脚本自己的请求头。',
                 ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final host in manifest.hosts)
-                    PluginTag(
-                      label: host,
-                      icon: pluginHostOpensEverything(host)
-                          ? Icons.warning_amber_rounded
-                          : Icons.public_rounded,
-                      warning: pluginHostOpensEverything(host),
-                    ),
-                  if (manifest.hosts.isEmpty) const PluginTag(label: '无网络访问'),
-                ],
-              ),
+              ] else ...<Widget>[
+                const SizedBox(height: KesongSpace.sm),
+                Text(
+                  '可访问域名',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final host in manifest.hosts)
+                      PluginTag(
+                        label: host,
+                        icon: pluginHostOpensEverything(host)
+                            ? Icons.warning_amber_rounded
+                            : Icons.public_rounded,
+                        warning: pluginHostOpensEverything(host),
+                      ),
+                    if (manifest.hosts.isEmpty) const PluginTag(label: '无网络访问'),
+                  ],
+                ),
+              ],
               if (manifest.secrets.isNotEmpty) ...<Widget>[
                 const SizedBox(height: KesongSpace.sm),
                 Text(
@@ -705,6 +883,16 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 ),
               ],
             ),
+            if (manifest?.isLxScript == true) ...<Widget>[
+              const SizedBox(height: KesongSpace.sm),
+              KesongGhostButton(
+                key: const ValueKey<String>('plugin-lx-reimport'),
+                label: '重新导入更新',
+                icon: Icons.upload_file_rounded,
+                expand: true,
+                onTap: _busy ? null : () => _reimportLx(entry),
+              ),
+            ],
             if (needsReapprove) ...<Widget>[
               const SizedBox(height: KesongSpace.xs),
               Text(
@@ -1243,18 +1431,12 @@ class _OverviewCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: colors.accentSoft,
-                  borderRadius: BorderRadius.circular(KesongRadius.md),
-                ),
-                child: Icon(
-                  Icons.extension_rounded,
-                  size: 23,
-                  color: colors.accentInk,
-                ),
+              PluginIcon(
+                manifest: manifest,
+                pluginId: entry.id,
+                size: 44,
+                radius: KesongRadius.md,
+                iconSize: 23,
               ),
               const SizedBox(width: KesongSpace.sm),
               Expanded(
@@ -1418,7 +1600,10 @@ class _LogsSection extends StatelessWidget {
           TextButton(
             onPressed: (busy || loading || !hasLogs) ? null : () => onClear(),
             style: TextButton.styleFrom(
-              minimumSize: const Size(44, 36),
+              minimumSize: const Size(
+                KesongTouch.minTarget,
+                KesongTouch.minTarget,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
@@ -1429,7 +1614,7 @@ class _LogsSection extends StatelessWidget {
             onPressed: loading ? null : () => onRefresh(),
             constraints: const BoxConstraints(
               minWidth: KesongTouch.minTarget,
-              minHeight: 36,
+              minHeight: KesongTouch.minTarget,
             ),
             padding: EdgeInsets.zero,
             icon: Icon(Icons.refresh_rounded, size: 18, color: colors.muted),

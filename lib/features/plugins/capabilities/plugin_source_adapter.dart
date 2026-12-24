@@ -9,6 +9,7 @@ import '../../player/models/track.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_manifest.dart';
 import '../runtime/plugin_runtime.dart';
+import 'plugin_upstream_throttle.dart';
 
 /// Song DTO 的 `data` 上限（UTF-8 字节）。
 const int kMaxSongDataBytes = 16 * 1024;
@@ -171,7 +172,7 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
     throw const SourceException('插件返回了无效的播放地址');
   }
   final formatRaw = raw['format'];
-  final format = formatRaw is String && formatRaw.trim().isNotEmpty
+  var format = formatRaw is String && formatRaw.trim().isNotEmpty
       ? formatRaw.trim().toLowerCase()
       : 'mp3';
   final headers = <String, String>{};
@@ -192,7 +193,9 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
   var partial = raw['partial'] == true;
 
   final seconds = track.duration ?? 0;
-  if (probe != null && seconds > 0) {
+  // shim 已对返回的 URL 实测过码率时不再重复探测，避免起播多发一倍 Range 请求。
+  final verifiedByPlugin = raw['bitrateVerified'] == true;
+  if (!verifiedByPlugin && probe != null && seconds > 0) {
     try {
       final probed = await probe(
         url,
@@ -200,12 +203,15 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
         format: format,
         headers: headers,
       );
-      bitrate ??= probed.bitrate;
+      // 实测码率优先于插件自报的名义码率（避免官方/脚本硬编码码率与实际文件不符）。
+      if (probed.bitrate != null && probed.bitrate! > 0) {
+        bitrate = probed.bitrate;
+      }
       partial = partial || probed.partial;
-    } on SourceException catch (error) {
-      throw SourceException(error.message);
+      if (probed.format.isNotEmpty) format = probed.format;
     } catch (_) {
-      // 探测失败不影响按插件自报的地址播放
+      // 探测失败（超时、HTTP 错误、Content-Type 异常等）不误杀链接：
+      // 保留候选交给竞速排序（未知码率排在明确高品之后、明确 128K 之前）。
     }
   }
   if (quality != null) onTrace?.call('实际音质：$quality');
@@ -442,7 +448,15 @@ class PluginSourceClient
 
 /// 把一个「纯音源」插件（`foreignSongs: true`）包装成社区解析器。
 class PluginCommunityResolver
-    implements CommunityResolver, OpenCommunityResolver, QualityAwareResolver {
+    implements
+        CommunityResolver,
+        OpenCommunityResolver,
+        QualityAwareResolver,
+        QualityCappedResolver,
+        PrioritizedResolver,
+        CancellableResolver,
+        DynamicQualityResolver,
+        UpstreamCooldownAwareResolver {
   PluginCommunityResolver({
     required this.pluginId,
     required this.pluginName,
@@ -451,6 +465,9 @@ class PluginCommunityResolver
     required this.registration,
     required this.runtime,
     this.probe,
+    this.priority = 0,
+    this.upstreamThrottle,
+    this.upstreamCooldownProbe,
   }) : source = MusicSource(declaration.id, declaration.name);
 
   final String pluginId;
@@ -460,6 +477,28 @@ class PluginCommunityResolver
   final RegisteredSource registration;
   final PluginRuntime runtime;
   final ProbeFn? probe;
+
+  /// 上游限流器（默认用全局共享单例，与洛雪脚本通道共用冷却状态）。
+  final PluginUpstreamThrottle? upstreamThrottle;
+
+  /// 测试注入的上游冷却探针。
+  final bool Function()? upstreamCooldownProbe;
+
+  @override
+  bool get isUpstreamCoolingDown {
+    final probe = upstreamCooldownProbe;
+    if (probe != null) return probe();
+    // 内置 vkeys 补源只依赖 api.vkeys.cn；多后端的洛雪脚本不能只因为含 vkeys 线路就整体跳过。
+    if (pluginId != 'kesong-vkeys') return false;
+    final throttle = upstreamThrottle ?? PluginUpstreamThrottle.shared;
+    return throttle.cooldownRemaining(Uri.parse('https://api.vkeys.cn')) !=
+        null;
+  }
+
+  /// 1 优先 / 0 普通 / -1 后置，由用户在该脚本详情页设置。
+  @override
+  int priority;
+
   final MusicSource source;
 
   RegisteredCapability? get _playback =>
@@ -484,6 +523,39 @@ class PluginCommunityResolver
     final declared = _playback?.stringListConstant('foreignSources');
     if (declared == null) return true;
     return declared.contains(source.id);
+  }
+
+  @override
+  bool get qualityIsDynamic =>
+      _playback?.boolConstant('dynamicQuality') == true;
+
+  @override
+  void cancelPending() {
+    final rt = runtime;
+    if (rt is CancellablePluginRuntime) {
+      (rt as CancellablePluginRuntime).cancelInvocation(
+        sourceId: declaration.id,
+        capability: 'playback.audio@1',
+        method: 'getAudioSource',
+      );
+    }
+  }
+
+  @override
+  int? get maxQualityRank {
+    final declared = _playback?.stringListConstant('qualities');
+    if (declared == null) return null;
+    var best = 0;
+    for (final value in declared) {
+      final rank = switch (value.trim().toLowerCase()) {
+        'lossless' => 3,
+        'high' => 2,
+        'standard' => 1,
+        _ => 0,
+      };
+      if (rank > best) best = rank;
+    }
+    return best == 0 ? null : best;
   }
 
   Duration get _timeout => Duration(

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_icon_button.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_playlist_cover.dart';
@@ -25,6 +26,19 @@ import 'cache_controller.dart';
 import 'library_controller.dart';
 import 'models/cache_models.dart';
 import 'widgets/library_sheets.dart';
+
+double? _downloadProgress(CacheState cache) {
+  final active = cache.progress.values
+      .where((progress) => progress.isActive)
+      .toList(growable: false);
+  if (active.isEmpty) return null;
+  final fractions = active
+      .map((progress) => progress.fraction)
+      .whereType<double>()
+      .toList(growable: false);
+  if (fractions.isEmpty) return 0;
+  return fractions.reduce((a, b) => a + b) / fractions.length;
+}
 
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key});
@@ -49,7 +63,6 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = KesongColors.of(context);
     final hasPlayer = ref.watch(
       playerControllerProvider.select((state) => state.hasTrack),
     );
@@ -63,12 +76,24 @@ class LibraryPage extends ConsumerWidget {
       updateControllerProvider.select((state) => state.noticeVersion),
     );
     final pluginUpdates = ref.watch(pluginUpdateNoticeProvider);
-    final hasAnyUpdateNotice =
-        updateVersion != null || pluginUpdates.isNotEmpty;
     final allLists = <CloudPlaylist>[
       ...cloud.ownPlaylists,
       ...cloud.savedPlaylists,
     ];
+
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLibraryLandscape(
+        context,
+        ref,
+        active,
+        cloud,
+        library,
+        cache,
+        updateVersion,
+        pluginUpdates,
+        allLists,
+      );
+    }
 
     return SafeArea(
       bottom: false,
@@ -81,11 +106,13 @@ class LibraryPage extends ConsumerWidget {
           ]);
         },
         child: ListView(
+          // 内容不足一屏时也允许下拉刷新账号与歌单。
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             KesongGutter.page,
             14,
             KesongGutter.page,
-            hasPlayer ? 214 : 132,
+            kesongShellBottomClearance(context, hasPlayer: hasPlayer),
           ),
           children: <Widget>[
             Row(
@@ -96,41 +123,35 @@ class LibraryPage extends ConsumerWidget {
                     children: <Widget>[
                       Text('我的音乐', style: theme.textTheme.headlineMedium),
                       const SizedBox(height: 3),
-                      Text('账号歌单、喜欢与最近播放', style: theme.textTheme.bodySmall),
+                      Text('账号歌单、下载与最近播放', style: theme.textTheme.bodySmall),
                     ],
                   ),
                 ),
-                SizedBox(
-                  width: KesongTouch.minTarget,
-                  height: KesongTouch.minTarget,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: <Widget>[
-                      KesongIconButton(
-                        icon: Icons.tune_rounded,
-                        tooltip: '设置与外观',
-                        onTap: () => context.push('/settings'),
-                      ),
-                      if (hasAnyUpdateNotice)
-                        Positioned(
-                          top: 5,
-                          right: 5,
-                          child: Container(
-                            key: const Key('settings-update-dot'),
-                            width: 9,
-                            height: 9,
-                            decoration: BoxDecoration(
-                              color: colors.danger,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: colors.surface,
-                                width: 1.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                _HeaderIconAction(
+                  buttonKey: const Key('library-downloads-entry'),
+                  icon: Icons.download_rounded,
+                  tooltip: '下载与缓存',
+                  showDot: false,
+                  progressKey: const Key('library-downloads-progress'),
+                  progress: _downloadProgress(cache),
+                  onTap: () => context.push('/cache'),
+                ),
+                const SizedBox(width: KesongSpace.xs),
+                _HeaderIconAction(
+                  buttonKey: const Key('library-plugins-entry'),
+                  dotKey: const Key('library-plugins-entry-dot'),
+                  icon: Icons.extension_rounded,
+                  tooltip: '插件',
+                  showDot: pluginUpdates.isNotEmpty,
+                  onTap: () => context.push('/plugins'),
+                ),
+                const SizedBox(width: KesongSpace.xs),
+                _HeaderIconAction(
+                  dotKey: const Key('settings-update-dot'),
+                  icon: Icons.tune_rounded,
+                  tooltip: '设置与外观',
+                  showDot: updateVersion != null,
+                  onTap: () => context.push('/settings'),
                 ),
               ],
             ),
@@ -202,36 +223,287 @@ class LibraryPage extends ConsumerWidget {
               onCreate: () => _newCloudPlaylist(context, ref),
             ),
             const SizedBox(height: 26),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _MiniStat(
-                    icon: Icons.history_rounded,
-                    label: '最近播放',
-                    value: '${library.recents.length}',
-                    tint: colors.coolStart.withValues(alpha: 0.5),
-                    iconColor: colors.coolInk,
-                    onTap: () => context.push('/recents'),
-                  ),
-                ),
-                const SizedBox(width: KesongSpace.xs),
-                Expanded(
-                  child: _MiniStat(
-                    icon: Icons.offline_pin_rounded,
-                    label: '离线缓存',
-                    value: '${cache.count}',
-                    tint: colors.sageStart,
-                    iconColor: colors.accentInk,
-                    onTap: () => context.push('/cache'),
-                  ),
-                ),
-              ],
+            _DownloadOverviewCard(
+              cache: cache,
+              onTap: () => context.push('/cache'),
             ),
             const SizedBox(height: KesongSpace.sm),
             _RecentsStrip(
               recents: library.recents,
               cacheEntries: cache.entries,
               onTap: () => context.push('/recents'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLibraryLandscape(
+    BuildContext context,
+    WidgetRef ref,
+    dynamic active,
+    dynamic cloud,
+    dynamic library,
+    dynamic cache,
+    String? updateVersion,
+    List<PluginSourceUpdateCandidate> pluginUpdates,
+    List<CloudPlaylist> allLists,
+  ) {
+    final account = active.state as AccountState;
+    final recents = library.recents as List<Track>;
+    final cacheEntries = cache.entries as Map<String, dynamic>;
+    final cloudTyped = cloud as CloudLibraryState;
+    final theme = Theme.of(context);
+    final bottomInset = kesongShellBottomClearance(context, hasPlayer: false);
+
+    Future<void> onRefresh() async {
+      if (!account.isLoggedIn) return;
+      await Future.wait(<Future<void>>[
+        refreshActiveAccountRef(ref),
+        ref.read(cloudLibraryControllerProvider.notifier).refreshAll(),
+      ]);
+    }
+
+    void openLiked() {
+      if (!account.isLoggedIn) {
+        showActiveLoginSheet(context);
+        return;
+      }
+      final liked = cloudTyped.likedPlaylist;
+      if (liked != null) {
+        context.push('/playlist', extra: liked);
+        return;
+      }
+      ref.read(cloudLibraryControllerProvider.notifier).refreshAll().then((_) {
+        if (!context.mounted) return;
+        final fresh = ref.read(cloudLibraryControllerProvider).likedPlaylist;
+        if (fresh != null) {
+          context.push('/playlist', extra: fresh);
+        }
+      });
+    }
+
+    return SafeArea(
+      bottom: false,
+      child: RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
+          key: const Key('library-landscape-list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            KesongSpace.xs,
+            6,
+            KesongSpace.xs,
+            0,
+          ).copyWith(bottom: bottomInset),
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '我的音乐',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        '账号与本地曲库 · 歌单、下载与最近播放',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: KesongColors.of(context).muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _HeaderIconAction(
+                  buttonKey: const Key('library-downloads-entry'),
+                  icon: Icons.download_rounded,
+                  tooltip: '下载与缓存',
+                  showDot: false,
+                  progressKey: const Key('library-downloads-progress'),
+                  progress: _downloadProgress(cache as CacheState),
+                  onTap: () => context.push('/cache'),
+                ),
+                const SizedBox(width: KesongSpace.xs),
+                _HeaderIconAction(
+                  buttonKey: const Key('library-plugins-entry'),
+                  dotKey: const Key('library-plugins-entry-dot'),
+                  icon: Icons.extension_rounded,
+                  tooltip: '插件',
+                  showDot: pluginUpdates.isNotEmpty,
+                  onTap: () => context.push('/plugins'),
+                ),
+                const SizedBox(width: KesongSpace.xs),
+                _HeaderIconAction(
+                  dotKey: const Key('settings-update-dot'),
+                  icon: Icons.tune_rounded,
+                  tooltip: '设置与外观',
+                  showDot: updateVersion != null,
+                  onTap: () => context.push('/settings'),
+                ),
+              ],
+            ),
+            if (updateVersion != null || pluginUpdates.isNotEmpty) ...<Widget>[
+              const SizedBox(height: KesongSpace.xs),
+              if (updateVersion != null)
+                _UpdateBanner(
+                  title: '可颂音乐 $updateVersion 可更新',
+                  semanticLabel: '可颂音乐 $updateVersion 可更新，查看',
+                  bannerKey: const Key('library-update-banner'),
+                  dismissKey: const Key('library-update-dismiss'),
+                  onOpen: () => showUpdateSheet(context),
+                  onDismiss: () => ref
+                      .read(updateControllerProvider.notifier)
+                      .dismissNotice(),
+                ),
+              if (pluginUpdates.isNotEmpty) ...<Widget>[
+                if (updateVersion != null)
+                  const SizedBox(height: KesongSpace.xs),
+                _UpdateBanner(
+                  title: _pluginUpdateTitle(pluginUpdates),
+                  semanticLabel: '${_pluginUpdateTitle(pluginUpdates)}，查看',
+                  bannerKey: const Key('library-plugin-update-banner'),
+                  dismissKey: const Key('library-plugin-update-dismiss'),
+                  icon: Icons.extension_rounded,
+                  onOpen: () => context.push('/plugins'),
+                  onDismiss: () => ref
+                      .read(pluginUpdateNoticeControllerProvider.notifier)
+                      .dismiss(),
+                ),
+              ],
+            ],
+            const SizedBox(height: KesongSpace.sm),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _LandQuickEntryCard(
+                    entryKey: const Key('land-quick-liked'),
+                    icon: Icons.favorite_rounded,
+                    title: '我喜欢',
+                    subtitle: account.isLoggedIn
+                        ? '${cloudTyped.likedCount} 首最爱'
+                        : '登录同步最爱',
+                    palette: 0,
+                    onTap: openLiked,
+                  ),
+                ),
+                const SizedBox(width: KesongSpace.sm),
+                Expanded(
+                  child: _LandQuickEntryCard(
+                    entryKey: const Key('land-quick-recents'),
+                    icon: Icons.history_rounded,
+                    title: '最近播放',
+                    subtitle: recents.isEmpty
+                        ? '还没有播放记录'
+                        : '最近 ${recents.length} 首',
+                    palette: 1,
+                    onTap: () => context.push('/recents'),
+                  ),
+                ),
+                const SizedBox(width: KesongSpace.sm),
+                Expanded(
+                  child: _LandQuickEntryCard(
+                    entryKey: const Key('land-quick-cache'),
+                    icon: Icons.offline_bolt_rounded,
+                    title: '离线缓存',
+                    subtitle: cacheEntries.isEmpty
+                        ? '缓存歌曲断网听'
+                        : '${cacheEntries.length} 首可断网听',
+                    palette: 2,
+                    onTap: () => context.push('/cache'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: KesongSpace.sm),
+            LayoutBuilder(
+              builder: (context, box) {
+                final playlistPanel = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    KesongSectionHeader(
+                      title: '账号歌单',
+                      subtitle: !account.isLoggedIn
+                          ? '登录后同步账号歌单'
+                          : allLists.isEmpty
+                          ? (cloudTyped.listsLoading ? '正在同步…' : '点新建创建歌单')
+                          : '我的 ${cloudTyped.ownPlaylists.length} · 收藏 ${cloudTyped.savedPlaylists.length}',
+                      actionLabel: account.isLoggedIn ? '新建' : null,
+                      onAction: account.isLoggedIn
+                          ? () => _newCloudPlaylist(context, ref)
+                          : null,
+                    ),
+                    const SizedBox(height: KesongSpace.xs),
+                    if (allLists.isNotEmpty)
+                      GridView.builder(
+                        key: const Key('land-library-grid'),
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: EdgeInsets.zero,
+                        itemCount: allLists.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: KesongSpace.sm,
+                              crossAxisSpacing: KesongSpace.sm,
+                              mainAxisExtent: 62,
+                            ),
+                        itemBuilder: (context, index) {
+                          final item = allLists[index];
+                          return _LandPlaylistMiniCard(
+                            playlist: item,
+                            onTap: () => context.push('/playlist', extra: item),
+                          );
+                        },
+                      )
+                    else if (!account.isLoggedIn)
+                      _LandLoginPromptCard(
+                        pluginReady: active.pluginReady as bool,
+                        sourceName: active.sourceName as String,
+                        onLogin: () => showActiveLoginSheet(context),
+                        onEnablePlugins: () => context.push('/plugins'),
+                      )
+                    else
+                      _CloudPlaylistsSection(
+                        account: account,
+                        cloud: cloudTyped,
+                        pluginReady: active.pluginReady as bool,
+                        sourceId: active.sourceId as String,
+                        sourceName: active.sourceName as String,
+                        installedNames: (active.installedAccountNames as List)
+                            .cast<String>(),
+                        onLogin: () => showActiveLoginSheet(context),
+                        onCreate: () => _newCloudPlaylist(context, ref),
+                      ),
+                  ],
+                );
+                if (box.maxWidth < 620) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const _AccountCard(landscapeCompact: true),
+                      const SizedBox(height: KesongSpace.md),
+                      playlistPanel,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const SizedBox(
+                      width: 300,
+                      child: _AccountCard(landscapeCompact: true),
+                    ),
+                    const SizedBox(width: KesongSpace.md),
+                    Expanded(child: playlistPanel),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -249,6 +521,232 @@ String _pluginUpdateTitle(List<PluginSourceUpdateCandidate> updates) {
 }
 
 /// 我的页顶部的轻量更新条：只在本版本未忽略时出现，关闭即忽略该版本。
+class _LandQuickEntryCard extends StatelessWidget {
+  const _LandQuickEntryCard({
+    required this.entryKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final Key entryKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final int palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final (tintBg, iconColor) = switch (palette) {
+      0 => (colors.accentSoft, colors.accentInk),
+      1 => (colors.coolStart, colors.coolInk),
+      _ => (colors.sageStart, colors.inkSoft),
+    };
+    return KesongPressable(
+      key: entryKey,
+      onTap: onTap,
+      scale: 0.97,
+      semanticLabel: '$title，$subtitle',
+      child: KesongCard(
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        radius: KesongRadius.lg,
+        shadow: false,
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: tintBg,
+                borderRadius: BorderRadius.circular(KesongRadius.md),
+              ),
+              child: Icon(icon, size: 20, color: iconColor),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LandPlaylistMiniCard extends StatelessWidget {
+  const _LandPlaylistMiniCard({required this.playlist, required this.onTap});
+
+  final CloudPlaylist playlist;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return KesongPressable(
+      onTap: onTap,
+      scale: 0.97,
+      semanticLabel: '${playlist.name}，${playlist.count} 首',
+      child: KesongCard(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        radius: KesongRadius.lg,
+        shadow: false,
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: KesongPlaylistCover(
+                name: playlist.name,
+                cover: playlist.cover,
+                isLike: playlist.isLike,
+                radius: KesongRadius.sm + 2,
+                iconSize: 18,
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    playlist.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${playlist.count} 首',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderIconAction extends StatelessWidget {
+  const _HeaderIconAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    required this.showDot,
+    this.dotKey,
+    this.buttonKey,
+    this.progress,
+    this.progressKey,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool showDot;
+  final Key? dotKey;
+  final Key? buttonKey;
+  final double? progress;
+  final Key? progressKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return SizedBox(
+      width: KesongTouch.minTarget,
+      height: KesongTouch.minTarget,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          KesongIconButton(
+            key: buttonKey,
+            icon: icon,
+            tooltip: tooltip,
+            onTap: onTap,
+          ),
+          if (showDot && dotKey != null)
+            Positioned(
+              top: 5,
+              right: 5,
+              child: Container(
+                key: dotKey,
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: colors.danger,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.surface, width: 1.5),
+                ),
+              ),
+            ),
+          if (progress != null)
+            Positioned(
+              top: 3,
+              right: 3,
+              child: Container(
+                key: progressKey,
+                width: 14,
+                height: 14,
+                padding: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  shape: BoxShape.circle,
+                ),
+                child: CircularProgressIndicator(
+                  value: progress!.clamp(0.0, 1.0).toDouble(),
+                  strokeWidth: 2,
+                  backgroundColor: colors.surfaceSoft,
+                  valueColor: AlwaysStoppedAnimation<Color>(colors.accentInk),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _UpdateBanner extends StatelessWidget {
   const _UpdateBanner({
     required this.title,
@@ -657,8 +1155,8 @@ class _CloudPlaylistsSection extends ConsumerWidget {
           ? ''
           : '${installedNames.join(" / ")}账号插件';
       final enableMessage = names.isEmpty
-          ? '在「设置 › 关于 › 插件」启用账号插件后，登录账号即可同步歌单与收藏。'
-          : '在「设置 › 关于 › 插件」启用$names后，登录账号即可同步歌单与收藏。';
+          ? '在「我的」右上角打开「插件」启用账号插件后，登录即可同步歌单与收藏。'
+          : '在「我的」右上角打开「插件」启用$names后，登录即可同步歌单与收藏。';
       return KesongCard(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: KesongStateView(
@@ -777,8 +1275,8 @@ class _CloudPlaylistsSection extends ConsumerWidget {
           physics: const NeverScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           itemCount: lists.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 190,
             mainAxisSpacing: KesongSpace.sm,
             crossAxisSpacing: KesongSpace.sm,
             childAspectRatio: 0.98,
@@ -847,63 +1345,100 @@ class _CloudPlaylistCard extends StatelessWidget {
   }
 }
 
-class _MiniStat extends StatelessWidget {
-  const _MiniStat({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.tint,
-    required this.iconColor,
-    required this.onTap,
-  });
+class _DownloadOverviewCard extends StatelessWidget {
+  const _DownloadOverviewCard({required this.cache, required this.onTap});
 
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color tint;
-  final Color iconColor;
+  final CacheState cache;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
-    return KesongPressable(
-      onTap: onTap,
-      haptic: false,
-      scale: 0.97,
-      child: KesongCard(
-        padding: const EdgeInsets.all(12),
-        radius: KesongRadius.md,
-        shadow: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: tint,
-                borderRadius: BorderRadius.circular(9),
+    final summary =
+        '已下载 ${cache.downloadedCount} · 已缓存 ${cache.autoCacheCount}'
+        ' · 占用 ${formatCacheBytes(cache.totalBytes)}';
+    return Semantics(
+      button: true,
+      label: '下载与缓存，$summary',
+      child: KesongPressable(
+        key: const Key('library-downloads-overview'),
+        onTap: onTap,
+        scale: 0.985,
+        semanticLabel: '下载与缓存，$summary',
+        child: KesongCard(
+          padding: const EdgeInsets.all(14),
+          radius: KesongRadius.lg,
+          shadow: false,
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.accentSoft,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.download_done_rounded,
+                  size: 21,
+                  color: colors.accentInk,
+                ),
               ),
-              child: Icon(icon, size: 16, color: iconColor),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              value,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              const SizedBox(width: KesongSpace.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          '下载与缓存',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (cache.activeCount > 0) ...<Widget>[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.accentSoft,
+                              borderRadius: BorderRadius.circular(
+                                KesongRadius.pill,
+                              ),
+                            ),
+                            child: Text(
+                              '下载中 ${cache.activeCount}',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.accentInk,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.inkSoft,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-            ),
-          ],
+              const SizedBox(width: KesongSpace.xs),
+              Icon(Icons.chevron_right_rounded, color: colors.muted),
+            ],
+          ),
         ),
       ),
     );
@@ -1026,8 +1561,84 @@ class _RecentsStrip extends StatelessWidget {
   }
 }
 
+/// 横屏「我的」页未登录歌单轻提示卡：横式图标 + 两行说明 + 登录/启用按钮，避免大空态首屏被 Dock 遮挡。
+class _LandLoginPromptCard extends StatelessWidget {
+  const _LandLoginPromptCard({
+    required this.pluginReady,
+    required this.sourceName,
+    required this.onLogin,
+    required this.onEnablePlugins,
+  });
+
+  final bool pluginReady;
+  final String sourceName;
+  final VoidCallback onLogin;
+  final VoidCallback onEnablePlugins;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    return KesongCard(
+      padding: const EdgeInsets.all(KesongSpace.md),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: colors.accentSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              pluginReady ? Icons.cloud_outlined : Icons.extension_rounded,
+              size: 24,
+              color: colors.accentInk,
+            ),
+          ),
+          const SizedBox(width: KesongSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  pluginReady ? '登录后同步账号歌单' : '启用账号插件',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  pluginReady
+                      ? '登录$sourceName账号后，歌单和我喜欢自动同步到这里。'
+                      : '右上角打开「插件」启用账号插件后，登录即可同步歌单与收藏。',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.inkSoft,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: KesongSpace.sm),
+          _PillAction(
+            label: pluginReady ? '去登录' : '去启用',
+            onTap: pluginReady ? onLogin : onEnablePlugins,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AccountCard extends ConsumerStatefulWidget {
-  const _AccountCard();
+  const _AccountCard({this.landscapeCompact = false});
+
+  final bool landscapeCompact;
 
   @override
   ConsumerState<_AccountCard> createState() => _AccountCardState();
@@ -1202,99 +1813,217 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
             Divider(height: 1, color: colors.lineSoft),
             const SizedBox(height: KesongSpace.sm),
           ],
-          Row(
-            children: <Widget>[
-              _Avatar(session: account.session, loggedIn: loggedIn),
-              const SizedBox(width: KesongSpace.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            !pluginReady ? '账号插件未启用' : account.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        if (loggedIn && vip != null && vip.isVip) ...<Widget>[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.accentInk,
-                              borderRadius: BorderRadius.circular(
-                                KesongRadius.pill,
-                              ),
-                            ),
+          if (!widget.landscapeCompact)
+            Row(
+              children: <Widget>[
+                _Avatar(session: account.session, loggedIn: loggedIn),
+                const SizedBox(width: KesongSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
                             child: Text(
-                              vip.concept ? '概念版' : 'VIP',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onAccent,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              !pluginReady ? '账号插件未启用' : account.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
                             ),
                           ),
+                          if (loggedIn && vip != null && vip.isVip) ...<Widget>[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentInk,
+                                borderRadius: BorderRadius.circular(
+                                  KesongRadius.pill,
+                                ),
+                              ),
+                              child: Text(
+                                vip.concept ? '概念版' : 'VIP',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onAccent,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      !pluginReady
-                          ? notReadyHint
-                          : !loggedIn
-                          ? (supportsRecommendations
-                                ? '登录酷狗账号，同步会员、歌单、每日推荐与 FM'
-                                : '登录${active.sourceName}账号，同步会员、歌单与我喜欢')
-                          : account.vipLoading
-                          ? '正在读取会员状态…'
-                          : vip != null
-                          ? '${vip.label}${vip.expireAt > 0 ? ' · 有效期至 ${_expireText(vip.expireAt)}' : ''}'
-                          : (account.vipError ?? '${active.sourceName}账号'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: account.vipError != null && loggedIn
-                            ? colors.danger
-                            : colors.inkSoft,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        !pluginReady
+                            ? notReadyHint
+                            : !loggedIn
+                            ? (supportsRecommendations
+                                  ? '登录酷狗账号，同步会员、歌单、每日推荐与 FM'
+                                  : '登录${active.sourceName}账号，同步会员、歌单与我喜欢')
+                            : account.vipLoading
+                            ? '正在读取会员状态…'
+                            : vip != null
+                            ? '${vip.label}${vip.expireAt > 0 ? ' · 有效期至 ${_expireText(vip.expireAt)}' : ''}'
+                            : (account.vipError ?? '${active.sourceName}账号'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: account.vipError != null && loggedIn
+                              ? colors.danger
+                              : colors.inkSoft,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!loggedIn)
+                  _PillAction(label: pluginReady ? '去登录' : '去启用', onTap: _login)
+                else
+                  PopupMenuButton<String>(
+                    tooltip: '账号操作',
+                    icon: Icon(Icons.more_horiz_rounded, color: colors.inkSoft),
+                    onSelected: (value) {
+                      if (value == 'refresh') {
+                        refreshActiveAccountRef(ref);
+                      } else if (value == 'logout') {
+                        _logout();
+                      } else if (value == 'relogin') {
+                        _relogin();
+                      }
+                    },
+                    itemBuilder: (_) => <PopupMenuEntry<String>>[
+                      const PopupMenuItem(
+                        value: 'refresh',
+                        child: Text('刷新会员与资料'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'relogin',
+                        child: Text('重新登录'),
+                      ),
+                      const PopupMenuItem(value: 'logout', child: Text('退出登录')),
+                    ],
+                  ),
+              ],
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    _Avatar(session: account.session, loggedIn: loggedIn),
+                    const SizedBox(width: KesongSpace.sm),
+                    Expanded(
+                      child: Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              !pluginReady ? '账号插件未启用' : account.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          if (loggedIn && vip != null && vip.isVip) ...<Widget>[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentInk,
+                                borderRadius: BorderRadius.circular(
+                                  KesongRadius.pill,
+                                ),
+                              ),
+                              child: Text(
+                                vip.concept ? '概念版' : 'VIP',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onAccent,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (!loggedIn)
-                _PillAction(label: pluginReady ? '去登录' : '去启用', onTap: _login)
-              else
-                PopupMenuButton<String>(
-                  tooltip: '账号操作',
-                  icon: Icon(Icons.more_horiz_rounded, color: colors.inkSoft),
-                  onSelected: (value) {
-                    if (value == 'refresh') {
-                      refreshActiveAccountRef(ref);
-                    } else if (value == 'logout') {
-                      _logout();
-                    } else if (value == 'relogin') {
-                      _relogin();
-                    }
-                  },
-                  itemBuilder: (_) => <PopupMenuEntry<String>>[
-                    const PopupMenuItem(
-                      value: 'refresh',
-                      child: Text('刷新会员与资料'),
+                const SizedBox(height: KesongSpace.xs),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        !pluginReady
+                            ? notReadyHint
+                            : !loggedIn
+                            ? (supportsRecommendations
+                                  ? '登录酷狗账号，同步会员、歌单、每日推荐与 FM'
+                                  : '登录${active.sourceName}账号，同步会员、歌单与我喜欢')
+                            : account.vipLoading
+                            ? '正在读取会员状态…'
+                            : vip != null
+                            ? '${vip.label}${vip.expireAt > 0 ? ' · 有效期至 ${_expireText(vip.expireAt)}' : ''}'
+                            : (account.vipError ?? '${active.sourceName}账号'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: account.vipError != null && loggedIn
+                              ? colors.danger
+                              : colors.inkSoft,
+                        ),
+                      ),
                     ),
-                    const PopupMenuItem(value: 'relogin', child: Text('重新登录')),
-                    const PopupMenuItem(value: 'logout', child: Text('退出登录')),
+                    const SizedBox(width: KesongSpace.sm),
+                    if (!loggedIn)
+                      _PillAction(
+                        label: pluginReady ? '去登录' : '去启用',
+                        onTap: _login,
+                      )
+                    else
+                      PopupMenuButton<String>(
+                        tooltip: '账号操作',
+                        icon: Icon(
+                          Icons.more_horiz_rounded,
+                          color: colors.inkSoft,
+                        ),
+                        onSelected: (value) {
+                          if (value == 'refresh') {
+                            refreshActiveAccountRef(ref);
+                          } else if (value == 'logout') {
+                            _logout();
+                          } else if (value == 'relogin') {
+                            _relogin();
+                          }
+                        },
+                        itemBuilder: (_) => <PopupMenuEntry<String>>[
+                          const PopupMenuItem(
+                            value: 'refresh',
+                            child: Text('刷新会员与资料'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'relogin',
+                            child: Text('重新登录'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'logout',
+                            child: Text('退出登录'),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
-            ],
-          ),
+              ],
+            ),
           if (showFooter) ...<Widget>[
             const SizedBox(height: KesongSpace.sm),
             Divider(height: 1, color: colors.lineSoft),
@@ -1663,7 +2392,7 @@ class _MiniAction extends StatelessWidget {
       onTap: onTap,
       scale: 0.96,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 36),
+        constraints: const BoxConstraints(minHeight: KesongTouch.minTarget),
         padding: const EdgeInsets.symmetric(horizontal: KesongSpace.sm),
         decoration: BoxDecoration(
           color: colors.surfaceAt(0.72),

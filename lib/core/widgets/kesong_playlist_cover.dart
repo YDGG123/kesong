@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// 歌单封面：有远端封面就用远端图，没有或加载失败时画一张按歌单名生成的。
+/// 歌单封面：有远端封面就用远端图，没有或加载失败时画一张按歌单名生成的
 class KesongPlaylistCover extends StatelessWidget {
   const KesongPlaylistCover({
     super.key,

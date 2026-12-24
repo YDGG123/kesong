@@ -225,7 +225,8 @@ abstract final class PluginCrypto {
         'DES 密钥长度必须是 8 字节',
       );
     }
-    // pointycastle 只保留了三重 DES：把 8 字节密钥重复三次 K1=K2=K3。
+    // pointycastle 只保留了三重 DES：把 8 字节密钥重复三次 K1=K2=K3，
+    // EDE 退化为单次 DES，与标准 DES 完全一致。
     final keyBytes = Uint8List(24)
       ..setRange(0, 8, rawKey)
       ..setRange(8, 16, rawKey)

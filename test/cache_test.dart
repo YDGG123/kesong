@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/library/library_controller.dart';
@@ -13,6 +14,7 @@ import 'package:kesong/features/player/engine/playback_clock.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
+import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 
 import 'support/fakes.dart';
@@ -50,6 +52,7 @@ CacheEntry _entry(
   int? kbps,
   String? file,
   bool legacy = false,
+  bool downloaded = false,
 }) {
   return CacheEntry(
     id: track.id,
@@ -68,6 +71,7 @@ CacheEntry _entry(
     kbps: kbps,
     duration: track.duration,
     resolveRev: legacy ? null : kCacheResolveRev,
+    downloaded: downloaded,
   );
 }
 
@@ -154,6 +158,7 @@ class _PlayerCacheHarness {
         cacheNativeProvider.overrideWithValue(this.native),
         if (limit != null) cacheLimitBytesProvider.overrideWithValue(limit),
         playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
         musicCatalogProvider.overrideWithValue(buildTestCatalog(kugou: kugou)),
         sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
@@ -371,6 +376,44 @@ void main() {
       final saved = jsonDecode((await store.getString(kCacheIndexKey))!);
       expect(saved[t.id]['coverPath'], '/fake/cover/kugou_H1.jpg');
       expect(saved[t.id]['kbps'], 320);
+    });
+
+    test('曲目缺时长时，缓存音质标签仍按已知码率兜底显示', () async {
+      final native = FakeCacheNative()..onSize = ((url, key) => 7_368_840);
+      final h = _CacheHarness(native: native);
+      await h.boot();
+      final t = Track(
+        id: 'kugou:Hnodur',
+        source: MusicSource.kugou,
+        title: '아니 (Not)',
+        artist: 'PUNCH',
+        ref: 'Hnodur',
+        quality: 'flac',
+      );
+      await h.controller.cachePlayback(
+        track: t,
+        url: const PlayUrl(
+          url: 'https://cdn.test/nodur.mp3',
+          format: 'mp3',
+          bitrate: 320000,
+        ),
+        via: t,
+        resolverName: '煎饼搜',
+      );
+
+      final entry = h.state.entries[t.id]!;
+      expect(entry.kbps, isNull);
+      expect(entry.bitrate, 320000);
+      expect(entry.qualityLabel, '高品');
+      expect(entry.qualityRank, 2);
+
+      await h.controller.backfillDuration(t.id, 184);
+      final filled = h.state.entries[t.id]!;
+      expect(filled.duration, 184);
+      expect(filled.kbps, 320);
+      final saved = jsonDecode((await h.store.getString(kCacheIndexKey))!);
+      expect(saved[t.id]['kbps'], 320);
+      expect(saved[t.id]['duration'], 184);
     });
 
     test('封面下载失败不影响音频缓存，也不留下失败状态', () async {
@@ -815,6 +858,239 @@ void main() {
     });
   });
 
+  group('下载保留与自动缓存分离', () {
+    test('模型持久化 downloaded 标记，copyWith 保留并分离统计', () {
+      final track = _track('MODEL', title: '模型歌');
+      final auto = _entry(track, size: 1000000);
+      expect(auto.downloaded, isFalse);
+      expect(auto.toJson().containsKey('downloaded'), isFalse);
+      final downloaded = auto.copyWith(downloaded: true);
+      expect(downloaded.downloaded, isTrue);
+      expect(downloaded.toJson()['downloaded'], isTrue);
+      final round = CacheEntry.fromJson(downloaded.toJson())!;
+      expect(round.downloaded, isTrue);
+      expect(round.copyWith(size: 2000000).downloaded, isTrue);
+      final state = CacheState(
+        entries: <String, CacheEntry>{
+          track.id: downloaded,
+          'kugou:other': _entry(_track('OTHER'), size: 500000),
+        },
+      );
+      expect(state.count, 2);
+      expect(state.downloadedCount, 1);
+      expect(state.downloadedBytes, 1000000);
+      expect(state.autoCacheCount, 1);
+      expect(state.autoCacheBytes, 500000);
+      expect(state.totalBytes, 1500000);
+    });
+
+    test('音质判定：未知码率视为够用，按码率档位比较偏好', () {
+      final track = _track('Q');
+      final unknown = _entry(track, bitrate: null);
+      expect(unknown.meetsPreference(AudioQualityPreference.lossless), isTrue);
+      final standard = _entry(track, bitrate: 128000);
+      expect(standard.meetsPreference(AudioQualityPreference.standard), isTrue);
+      expect(standard.meetsPreference(AudioQualityPreference.high), isFalse);
+      expect(
+        standard.meetsPreference(AudioQualityPreference.lossless),
+        isFalse,
+      );
+      final lossless = _entry(track, bitrate: 999000);
+      expect(lossless.meetsPreference(AudioQualityPreference.lossless), isTrue);
+    });
+
+    test('markDownloaded 复用已有自动缓存不重复下载，并持久化保留标记', () async {
+      final h = _CacheHarness();
+      await h.boot();
+      final track = _track('DL1', title: '下载歌曲');
+      await h.controller.cachePlayback(
+        track: track,
+        url: const PlayUrl(url: 'https://cdn.test/dl1.mp3'),
+        via: track,
+      );
+      await _waitFor(() => h.state.entries[track.id] != null);
+      expect(h.state.entries[track.id]!.downloaded, isFalse);
+      final callsBefore = h.native.cacheCalls.length;
+
+      final promoted = await h.controller.markDownloaded(track.id);
+      expect(promoted?.downloaded, isTrue);
+      expect(h.native.cacheCalls.length, callsBefore);
+      expect(h.state.downloadedCount, 1);
+      expect(h.state.downloadedBytes, 1024 * 1024);
+      expect(h.state.autoCacheCount, 0);
+      expect(h.state.autoCacheBytes, 0);
+      expect(h.state.progress, isEmpty);
+      final saved = jsonDecode(
+        (await h.store.getString(kCacheIndexKey))!,
+      ) as Map<String, dynamic>;
+      expect(saved[track.id]['downloaded'], isTrue);
+
+      final again = await h.controller.markDownloaded(track.id);
+      expect(again?.downloaded, isTrue);
+      expect(h.native.cacheCalls.length, callsBefore);
+      expect(await h.controller.markDownloaded('kugou:missing'), isNull);
+    });
+
+    test('容量淘汰只统计自动缓存：已下载不占上限也永不被淘汰', () async {
+      final h = _CacheHarness(limit: 1500 * 1000);
+      await h.boot();
+      final downloaded = _track('DL', title: '已下载');
+      final autoOld = _track('A1', title: '自动老');
+      final autoNew = _track('A2', title: '自动新');
+      await h.controller.cachePlayback(
+        track: downloaded,
+        url: const PlayUrl(url: 'https://cdn.test/dl.mp3'),
+        via: downloaded,
+      );
+      await _waitFor(() => h.state.entries[downloaded.id] != null);
+      await h.controller.markDownloaded(downloaded.id);
+      await h.controller.cachePlayback(
+        track: autoOld,
+        url: const PlayUrl(url: 'https://cdn.test/a1.mp3'),
+        via: autoOld,
+      );
+      await _waitFor(() => h.state.entries[autoOld.id] != null);
+      // 已下载 1MB + 自动 1MB 已超过 1.5MB 上限，但自动缓存本身没超，不能淘汰任何条目。
+      expect(
+        h.state.entries.keys,
+        containsAll(<String>[downloaded.id, autoOld.id]),
+      );
+      expect(h.state.totalBytes, 2 * 1024 * 1024);
+
+      await h.controller.cachePlayback(
+        track: autoNew,
+        url: const PlayUrl(url: 'https://cdn.test/a2.mp3'),
+        via: autoNew,
+      );
+      await _waitFor(
+        () =>
+            h.state.entries.containsKey(autoNew.id) &&
+            !h.state.entries.containsKey(autoOld.id),
+        reason: '自动缓存超过上限应淘汰最久未听的自动缓存，保留已下载',
+      );
+      expect(
+        h.state.entries.keys,
+        containsAll(<String>[downloaded.id, autoNew.id]),
+      );
+      expect(h.state.entries[downloaded.id]!.downloaded, isTrue);
+      expect(h.state.autoCacheCount, 1);
+      expect(h.state.autoCacheBytes, 1024 * 1024);
+      expect(h.native.files.keys, contains(h.native.safeName(downloaded.id)));
+      expect(
+        h.native.files.keys,
+        isNot(contains(h.native.safeName(autoOld.id))),
+      );
+      expect(h.native.files.keys, contains(h.native.safeName(autoNew.id)));
+    });
+
+    test('清空自动缓存保留已下载：原生带保留列表并支持失败回滚', () async {
+      final h = _CacheHarness();
+      await h.boot();
+      final downloaded = _track('KEEP', title: '保留歌');
+      final auto = _track('AUTO', title: '自动歌');
+      await h.controller.cachePlayback(
+        track: downloaded,
+        url: const PlayUrl(url: 'https://cdn.test/keep.mp3'),
+        via: downloaded,
+      );
+      await _waitFor(() => h.state.entries[downloaded.id] != null);
+      await h.controller.markDownloaded(downloaded.id);
+      await h.controller.cachePlayback(
+        track: auto,
+        url: const PlayUrl(url: 'https://cdn.test/auto.mp3'),
+        via: auto,
+      );
+      await _waitFor(() => h.state.entries[auto.id] != null);
+      expect(h.state.downloadedCount, 1);
+      expect(h.state.autoCacheCount, 1);
+
+      h.native.clearError = '存储忙，稍后再试';
+      expect(await h.controller.clearAutoCache(), isFalse);
+      expect(h.state.error, '存储忙，稍后再试');
+      expect(h.state.entries, hasLength(2));
+      expect(h.state.entries[downloaded.id]!.downloaded, isTrue);
+      expect(h.native.cleared, isFalse);
+
+      h.native.clearError = null;
+      expect(await h.controller.clearAutoCache(), isTrue);
+      expect(h.state.entries.keys, <String>[downloaded.id]);
+      expect(h.state.entries[downloaded.id]!.downloaded, isTrue);
+      expect(h.state.downloadedCount, 1);
+      expect(h.state.autoCacheCount, 0);
+      expect(h.state.progress, isEmpty);
+      expect(h.native.clearKeepCalls.last, <String>[downloaded.id]);
+      expect(h.native.files.keys, <String>[h.native.safeName(downloaded.id)]);
+      final saved = jsonDecode(
+        (await h.store.getString(kCacheIndexKey))!,
+      ) as Map<String, dynamic>;
+      expect(saved.keys, <String>[downloaded.id]);
+      expect(saved[downloaded.id]['downloaded'], isTrue);
+
+      final calls = h.native.clearKeepCalls.length;
+      expect(await h.controller.clearAutoCache(), isTrue);
+      expect(h.native.clearKeepCalls.length, calls);
+    });
+
+    test('清空自动缓存时正在进行的自动下载完成后不会写回条目', () async {
+      final h = _CacheHarness();
+      await h.boot();
+      final track = _track('RACE', title: '在途歌');
+      final gate = Completer<void>();
+      h.native.gate = gate;
+      final pending = h.controller.cachePlayback(
+        track: track,
+        url: const PlayUrl(url: 'https://cdn.test/race.mp3'),
+        via: track,
+      );
+      await _waitFor(
+        () => h.state.progress[track.id]?.state == 'downloading',
+        reason: '应进入下载中',
+      );
+      expect(await h.controller.clearAutoCache(), isTrue);
+      gate.complete();
+      await pending;
+      expect(h.state.entries.containsKey(track.id), isFalse);
+      expect(h.state.progress[track.id]?.isActive ?? false, isFalse);
+      expect(h.native.files.keys, isNot(contains(h.native.safeName(track.id))));
+    });
+
+    test('已下载歌曲换源升级缓存后仍保持已下载，且不参与自动淘汰', () async {
+      final h = _CacheHarness(limit: 500 * 1000);
+      await h.boot();
+      final track = _track('UP', title: '升级歌');
+      h.native.onSize = (url, key) =>
+          url.contains('lossless') ? 3000 * 1000 : 100 * 1000;
+      await h.controller.cachePlayback(
+        track: track,
+        url: const PlayUrl(url: 'https://cdn.test/std.mp3', bitrate: 128000),
+        via: track,
+      );
+      await _waitFor(() => h.state.entries[track.id] != null);
+      await h.controller.markDownloaded(track.id);
+      await h.controller.cachePlayback(
+        track: track,
+        url: const PlayUrl(
+          url: 'https://cdn.test/lossless.flac',
+          bitrate: 999000,
+        ),
+        via: track,
+        preference: AudioQualityPreference.lossless,
+      );
+      await _waitFor(
+        () => h.state.entries[track.id]?.bitrate == 999000,
+        reason: '换源升级应替换缓存文件',
+      );
+      final entry = h.state.entries[track.id]!;
+      expect(entry.downloaded, isTrue);
+      expect(entry.size, 3000 * 1000);
+      expect(entry.bitrate, 999000);
+      expect(h.state.downloadedCount, 1);
+      expect(h.state.downloadedBytes, 3000 * 1000);
+      expect(h.state.autoCacheCount, 0);
+      expect(h.state.entries.containsKey(track.id), isTrue);
+    });
+  });
+
   group('播放器接入离线缓存', () {
     test('在线播放成功后自动缓存音频与歌词、写入最近播放', () async {
       final native = FakeCacheNative()..onSize = ((url, key) => 6543210);
@@ -877,6 +1153,9 @@ void main() {
         },
       );
       await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.lossless);
       await h.controller.playTrack(kTrackA);
 
       expect(resolves, 0);
@@ -1014,6 +1293,9 @@ void main() {
         },
       );
       await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.lossless);
       await h.controller.playTrack(kTrackA);
 
       expect(resolves, 0);
@@ -1101,5 +1383,202 @@ void main() {
     });
     expect(entry!.file, '/tmp/kesong-audio/kugou_1.mp3');
     expect(entry.coverPath, '/tmp/kesong-cover/kugou_1.jpg');
+  });
+
+  group('播放器下载与导出准备', () {
+    test('下载已有自动缓存：直接转为已下载保留，不重复取流', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      final track = kTrackA;
+      native.putFile(track.id, 1000 * 1000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          track.id: _entry(track, size: 1000 * 1000).toJson(),
+        }),
+      );
+      var resolves = 0;
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (t) async {
+            resolves++;
+            return const PlayUrl(url: 'https://example.test/should-not.mp3');
+          };
+        },
+      );
+      await h.boot();
+      await h.controller.downloadTrackOffline(track);
+
+      expect(resolves, 0);
+      expect(h.cache.entries[track.id]?.downloaded, isTrue);
+      expect(h.native.cacheCalls, isEmpty);
+      expect(h.native.clearKeepCalls, isEmpty);
+    });
+
+    test('导出准备：已有达标缓存直接复用并转为已下载，不重新取流', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 3000 * 1000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            size: 3000 * 1000,
+            bitrate: 999000,
+            kbps: 900,
+          ).toJson(),
+        }),
+      );
+      var resolves = 0;
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async {
+            resolves++;
+            return const PlayUrl(url: 'https://example.test/should-not.flac');
+          };
+        },
+      );
+      await h.boot();
+      final prepared = await h.controller.prepareExportEntry(
+        kTrackA,
+        preference: AudioQualityPreference.lossless,
+      );
+
+      expect(resolves, 0);
+      expect(prepared.note, isNull);
+      expect(prepared.entry.downloaded, isTrue);
+      expect(prepared.entry.bitrate, 999000);
+      expect(h.cache.downloadedCount, 1);
+    });
+
+    test('导出准备：低档缓存按所选音质在线升级，升级后转为已下载', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative()..onSize = ((url, key) => 3000 * 1000);
+      native.putFile(kTrackA.id, 1000 * 1000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            size: 1000 * 1000,
+            bitrate: 128000,
+            kbps: 128,
+          ).toJson(),
+        }),
+      );
+      var resolves = 0;
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async {
+            resolves++;
+            return const PlayUrl(
+              url: 'https://example.test/lossless-a.flac',
+              format: 'flac',
+              bitrate: 999000,
+            );
+          };
+        },
+      );
+      await h.boot();
+      final prepared = await h.controller.prepareExportEntry(
+        kTrackA,
+        preference: AudioQualityPreference.lossless,
+      );
+
+      expect(resolves, 1);
+      expect(prepared.note, isNull);
+      expect(prepared.entry.downloaded, isTrue);
+      expect(prepared.entry.bitrate, 999000);
+      expect(prepared.entry.size, 3000 * 1000);
+      expect(h.cache.entries[kTrackA.id]!.downloaded, isTrue);
+    });
+
+    test('导出准备：音源没有所选音质时降级并返回说明', () async {
+      final native = FakeCacheNative()..onSize = ((url, key) => 1000 * 1000);
+      final h = _PlayerCacheHarness(
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async => const PlayUrl(
+            url: 'https://example.test/std.mp3',
+            format: 'mp3',
+            bitrate: 128000,
+          );
+        },
+      );
+      await h.boot();
+      final prepared = await h.controller.prepareExportEntry(
+        kTrackA,
+        preference: AudioQualityPreference.lossless,
+      );
+
+      expect(prepared.entry.downloaded, isTrue);
+      expect(prepared.entry.bitrate, 128000);
+      expect(prepared.note, '音源没有无损音质，已按标准导出');
+      expect(h.cache.entries[kTrackA.id]!.downloaded, isTrue);
+      expect(h.cache.downloadedCount, 1);
+    });
+
+    test('导出准备：在线失败时回退已有低档缓存并转为已下载', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 1000 * 1000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            size: 1000 * 1000,
+            bitrate: 128000,
+            kbps: 128,
+          ).toJson(),
+        }),
+      );
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async =>
+              throw const SourceException('网络开小差了');
+        },
+      );
+      await h.boot();
+      final prepared = await h.controller.prepareExportEntry(
+        kTrackA,
+        preference: AudioQualityPreference.lossless,
+      );
+
+      expect(prepared.entry.downloaded, isTrue);
+      expect(prepared.entry.size, 1000 * 1000);
+      expect(prepared.note, contains('在线获取失败'));
+      expect(prepared.note, contains('标准'));
+      expect(h.cache.entries[kTrackA.id]!.downloaded, isTrue);
+      expect(h.cache.progress, isEmpty);
+    });
+
+    test('导出准备：没有缓存且在线失败时抛出，不写入条目', () async {
+      final h = _PlayerCacheHarness(
+        configure: (kugou) {
+          kugou.onResolve = (track) async =>
+              throw const SourceException('网络开小差了');
+        },
+      );
+      await h.boot();
+      await expectLater(
+        h.controller.prepareExportEntry(
+          kTrackA,
+          preference: AudioQualityPreference.lossless,
+        ),
+        throwsA(isA<SourceException>()),
+      );
+      expect(h.cache.entries, isEmpty);
+      expect(h.cache.downloadedCount, 0);
+    });
   });
 }

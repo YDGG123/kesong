@@ -127,6 +127,7 @@ class _Harness {
         playbackClockProvider.overrideWithValue(
           PlaybackClock(nowMicros: () => 0),
         ),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
         musicCatalogProvider.overrideWithValue(
           buildTestCatalog(kugou: kugou, qq: qq, kuwo: kuwo),

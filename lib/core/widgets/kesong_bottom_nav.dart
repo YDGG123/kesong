@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/tokens.dart';
 import '../haptics.dart';
+import 'kesong_mascot.dart';
+import 'kesong_logo_mark.dart';
 import 'kesong_pressable.dart';
+import 'kesong_responsive.dart';
 
 class KesongNavItem {
   const KesongNavItem({
@@ -207,6 +210,161 @@ class _NavButton extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 手机横屏左侧通高毛玻璃 Rail（画板 05B-01）：
+class KesongLandscapeRail extends StatelessWidget {
+  const KesongLandscapeRail({
+    super.key,
+    required this.items,
+    required this.currentIndex,
+    required this.onSelect,
+  });
+
+  final List<KesongNavItem> items;
+  final int currentIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return ClipRRect(
+      key: const Key('shell-landscape-rail'),
+      borderRadius: BorderRadius.circular(KesongRadius.xxl + 2),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          width: kKesongLandscapeRailWidth,
+          padding: const EdgeInsets.fromLTRB(5, 12, 5, 10),
+          decoration: BoxDecoration(
+            color: colors.glassStrong,
+            borderRadius: BorderRadius.circular(KesongRadius.xxl + 2),
+            border: Border.all(color: colors.glassLine),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: colors.shadowCard,
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Column(
+            children: <Widget>[
+              const Padding(
+                padding: EdgeInsets.only(top: 2, bottom: KesongSpace.lg),
+                child: KesongLogoMark(size: 38),
+              ),
+              for (var i = 0; i < items.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: KesongSpace.xs),
+                _LandscapeRailItem(
+                  item: items[i],
+                  selected: i == currentIndex,
+                  onTap: () {
+                    if (i == currentIndex) return;
+                    KesongHaptics.selection();
+                    onSelect(i);
+                  },
+                ),
+              ],
+              const Spacer(),
+              IgnorePointer(
+                child: KesongMascot(pose: KesongMascotPose.heart, size: 46),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LandscapeRailItem extends StatelessWidget {
+  const _LandscapeRailItem({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final KesongNavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    // 奶油浅色实心浅珊瑚对比度不够 AA：沿用底部导航浅底深字规则；琉璃用主色实心。
+    final fg = selected
+        ? (colors.isJelly ? colors.onAccent : colors.accentInk)
+        : colors.inkSoft;
+    final bg = selected
+        ? (colors.isJelly
+              ? colors.accent
+              : Color.lerp(colors.accent, colors.surface, 0.72)!)
+        : Colors.transparent;
+    final labelStyle = theme.textTheme.labelSmall?.copyWith(
+      fontSize: 10.5,
+      height: 1.1,
+      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+      color: fg,
+    );
+    return KesongPressable(
+      onTap: onTap,
+      scale: 0.95,
+      semanticLabel: item.label,
+      child: AnimatedContainer(
+        duration: KesongMotion.normal,
+        curve: KesongMotion.emphasized,
+        width: 62,
+        height: 56,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(KesongRadius.lg),
+          boxShadow: selected
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: colors.accent.withValues(
+                      alpha: colors.isJelly ? 0.3 : 0.18,
+                    ),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  selected ? item.activeIcon : item.icon,
+                  size: 20,
+                  color: fg,
+                ),
+                const SizedBox(height: 4),
+                Text(item.label, style: labelStyle),
+              ],
+            ),
+            if (item.showBadge)
+              Positioned(
+                top: 9,
+                right: 12,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: colors.danger,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

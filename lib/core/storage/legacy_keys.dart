@@ -1,4 +1,4 @@
-/// 改名前的旧持久化键 → 当前键。
+/// 改名前的旧持久化键 → 当前键。升级覆盖安装后首次读取新键时若新键为空，
 const Map<String, String> kLegacyKeyByNewKey = <String, String>{
   'kesong.settings.v1': 'moe.settings.v1',
   'kesong.cloud.lists.v1': 'mo.cloud.lists.v1',

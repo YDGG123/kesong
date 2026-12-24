@@ -22,6 +22,10 @@
 ## 界面
 
 <p align="center">
+  <img src="docs/assets/promo/landscape-hero-1.0.7.png" width="100%" alt="可颂音乐横屏：左沉浸歌词 · 右常驻控制台" />
+</p>
+
+<p align="center">
   <img src="docs/screenshots/m13.2-cream-discover-covers.png" width="22%" alt="奶油烘焙 · 发现" />
   &nbsp;
   <img src="docs/screenshots/m13.2-cream-player.png" width="22%" alt="奶油烘焙 · 播放" />
@@ -35,11 +39,11 @@
 
 ## 功能亮点
 
-- **三源搜索与换源**：聚合酷狗、QQ 音乐、酷我搜索结果，支持同名歌曲合并与跨源匹配。
-- **账号与云端歌单**：支持酷狗、QQ 音乐双账号，扫码或手机号登录后同步云端歌单、收藏与账号数据，可随时切换并保留各自登录态。
-- **私人 FM 与每日推荐**：独立选台与开播，推荐内容持续更新。
-- **逐字歌词与海报**：KRC 逐字高亮、点句跳转、滑动切歌、歌词偏移校准与三风格歌词海报。
-- **离线播放**：音频、封面与歌词自动缓存，断网也能继续听。
+- **全插件化账号与音源**：酷狗、QQ 双账号独立切换互不顶号，歌单收藏各自同步；官方补源开箱即用，也能导入洛雪格式第三方音源脚本独立分组管理。
+- **酷狗概念版每日 VIP**：酷狗账号走概念版官方通道，登录同一酷狗账号即可在「我的」页一键领取当日概念版 VIP，会员曲与无损按权益播放。
+- **手机横屏全新布局**：左侧常驻导航 Rail 与底部停靠 Dock，Bento 横屏首页；播放页左边沉浸歌词、右边常驻控制台，弹层改为右侧抽屉。
+- **逐字歌词与海报**：KRC 逐字高亮、点句跳转、滑动预览、歌词偏移校准与三风格歌词海报。
+- **离线缓存与导出**：支持下载与导出歌曲，离线缓存管理清晰；音频、封面与歌词可断网继续听。
 - **原生音频内核**：Android Kotlin + Media3，iOS Swift + AVPlayer；支持后台播放、锁屏控制、耳机线控与蓝牙歌词。
 - **双主题与酥酥**：奶油烘焙 / 琉璃果冻两套皮肤，支持浅色、深色与跟随系统，吉祥物「酥酥」贯穿全站。
 - **App 内更新**：检查新版、下载并校验安装包，覆盖安装保留本地数据；Android 调起系统安装器，iOS 交给系统分享面板。
@@ -48,7 +52,7 @@
 
 安装包同时发布在 [GitHub Releases](https://github.com/YDGG123/kesong/releases) 与 [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases)，国内优先走 Gitee。
 
-| 平台 | 安装包 | 说明 |
+| 平台（当前正式版 1.0.7） | 安装包 | 说明 |
 | --- | --- | --- |
 | Android | `arm64-v8a` APK | 大多数现代 64 位手机 |
 | Android | `armeabi-v7a` APK | 32 位老设备 |
@@ -100,7 +104,7 @@ lib/
   features/        功能模块：search / player / account / library / settings / update / design
 android/           Kotlin 原生桥接、Media3 播放服务与系统集成
 ios/               Swift 原生播放内核、缓存、分享与权限桥接
-docs/              架构、设计系统、路线图、更新清单与发布检查表
+docs/              架构、设计系统、更新记录、更新清单与发布检查表
 scripts/           质量门禁与正式构建脚本
 test/              单元测试与界面流程测试
 ```

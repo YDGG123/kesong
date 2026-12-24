@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../../core/widgets/kesong_playlist_cover.dart';
+import '../../../core/widgets/kesong_skeleton.dart';
 import '../../../core/widgets/kesong_mascot.dart';
 import '../../../core/widgets/kesong_state_view.dart';
 import '../../account/active_account.dart';
@@ -302,10 +303,7 @@ class _AddToCloudPlaylistSheetState
                       onTap: busy ? null : _createAndAdd,
                     ),
                     if (cloud.listsLoading && cloud.playlists.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
+                      const _PlaylistPickSkeleton()
                     else if (cloud.listsError != null &&
                         cloud.playlists.isEmpty)
                       Padding(
@@ -497,6 +495,41 @@ class _PlaylistPickRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 加入歌单弹层里账号歌单加载时的占位骨架。
+class _PlaylistPickSkeleton extends StatelessWidget {
+  const _PlaylistPickSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const ValueKey<String>('playlist-pick-skeleton'),
+      children: <Widget>[
+        const SizedBox(height: KesongSpace.xs),
+        for (var i = 0; i < 3; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: <Widget>[
+                const KesongSkeleton(width: 42, height: 42, radius: 11),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const <Widget>[
+                      KesongSkeleton(width: 110, height: 14),
+                      SizedBox(height: 6),
+                      KesongSkeleton(width: 64, height: 11),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

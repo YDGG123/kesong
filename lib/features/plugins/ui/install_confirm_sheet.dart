@@ -35,7 +35,7 @@ Future<InstalledPluginRecord?> showInstallConfirmSheet(
   );
 }
 
-/// 安装确认弹层（§10.4）。
+/// 安装确认弹层（§10.4）：
 class InstallConfirmSheet extends ConsumerStatefulWidget {
   const InstallConfirmSheet({
     super.key,
@@ -272,20 +272,15 @@ class _InstallConfirmSheetState extends ConsumerState<InstallConfirmSheet> {
       padding: const EdgeInsets.only(bottom: KesongSpace.md),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colors.accentSoft,
-              borderRadius: BorderRadius.circular(KesongRadius.md),
-            ),
-            child: Icon(
-              staged?.isUpdate == true
-                  ? Icons.system_update_alt_rounded
-                  : Icons.extension_rounded,
-              size: 21,
-              color: colors.accentInk,
-            ),
+          PluginIcon(
+            manifest: staged?.manifest,
+            pluginId: staged?.manifest.id,
+            size: 40,
+            radius: KesongRadius.md,
+            iconSize: 21,
+            fallbackIcon: staged?.isUpdate == true
+                ? Icons.system_update_alt_rounded
+                : Icons.extension_rounded,
           ),
           const SizedBox(width: KesongSpace.sm),
           Expanded(

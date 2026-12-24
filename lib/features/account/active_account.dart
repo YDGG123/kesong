@@ -317,8 +317,8 @@ Future<bool> showActiveLoginSheet(BuildContext context) async {
     final names = active.installedAccountNames;
     final which = names.isEmpty ? '' : '${names.join(" / ")}账号插件';
     final message = which.isEmpty
-        ? '请先在「设置 › 关于 › 插件」启用账号插件'
-        : '请先在「设置 › 关于 › 插件」启用$which';
+        ? '请先在「我的」右上角「插件」中启用账号插件'
+        : '请先在「我的」右上角「插件」中启用$which';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));

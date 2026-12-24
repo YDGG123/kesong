@@ -42,7 +42,10 @@ final class KesongShare: NSObject {
         )
         return
       }
-      presentShare(url: fileUrl, result: result)
+      presentShare(urls: [fileUrl], result: result)
+      return
+    case "exportAudio":
+      exportAudio(args, result: result)
       return
     case "saveImage", "shareImage":
       break
@@ -150,10 +153,96 @@ final class KesongShare: NSObject {
       )
       return
     }
-    presentShare(url: url, result: result)
+    presentShare(urls: [url], result: result)
   }
 
-  private func presentShare(url: URL, result: @escaping FlutterResult) {
+  /// 导出歌曲：把缓存文件复制成「歌手 - 歌名.扩展名」到临时目录，
+  /// 再拉起系统分享面板，用户可存储到「文件」或分享给其他 App。
+  private func exportAudio(_ args: [String: Any], result: @escaping FlutterResult) {
+    let fm = FileManager.default
+    guard let rawFiles = args["files"] as? [[String: Any]], !rawFiles.isEmpty else {
+      result(
+        FlutterError(code: "BAD_ARGS", message: "没有可导出的歌曲", details: nil)
+      )
+      return
+    }
+    let exportDir = fm.temporaryDirectory.appendingPathComponent(
+      "kesong-exports", isDirectory: true
+    )
+    do {
+      if fm.fileExists(atPath: exportDir.path) {
+        try fm.removeItem(at: exportDir)
+      }
+      try fm.createDirectory(at: exportDir, withIntermediateDirectories: true)
+      var urls: [URL] = []
+      var used = Set<String>()
+      for raw in rawFiles {
+        guard let path = raw["path"] as? String, !path.isEmpty else {
+          throw NSError(
+            domain: "kesong", code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "导出文件路径为空"]
+          )
+        }
+        guard fm.fileExists(atPath: path) else {
+          throw NSError(
+            domain: "kesong", code: 2,
+            userInfo: [NSLocalizedDescriptionKey: "歌曲文件不存在，请重新下载后再导出"]
+          )
+        }
+        let ext = (path as NSString).pathExtension
+        let desired = (raw["name"] as? String) ?? (path as NSString).lastPathComponent
+        let safe = Self.safeAudioName(desired, ext: ext)
+        let unique = Self.uniqueName(safe, used: &used)
+        let dst = exportDir.appendingPathComponent(unique)
+        try fm.copyItem(at: URL(fileURLWithPath: path), to: dst)
+        urls.append(dst)
+      }
+      presentShare(
+        urls: urls,
+        result: result,
+        response: ["count": urls.count, "shared": true]
+      )
+    } catch {
+      result(
+        FlutterError(
+          code: "EXPORT_FAILED",
+          message: error.localizedDescription,
+          details: nil
+        )
+      )
+    }
+  }
+
+  private static func safeAudioName(_ raw: String, ext: String) -> String {
+    let invalid = CharacterSet(charactersIn: "/\\:*?\"<>|\u{0}")
+    let cleaned = raw.components(separatedBy: invalid).joined()
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let cleanExt = ext.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+    let suffix = cleanExt.isEmpty ? "m4a" : cleanExt.lowercased()
+    if cleaned.isEmpty { return "可颂音乐.\(suffix)" }
+    if cleaned.lowercased().hasSuffix(".\(suffix)") { return cleaned }
+    return "\(cleaned).\(suffix)"
+  }
+
+  private static func uniqueName(_ name: String, used: inout Set<String>) -> String {
+    var candidate = name
+    let ns = name as NSString
+    let ext = ns.pathExtension
+    let stem = ns.deletingPathExtension
+    var index = 2
+    while used.contains(candidate.lowercased()) {
+      candidate = ext.isEmpty ? "\(stem) (\(index))" : "\(stem) (\(index)).\(ext)"
+      index += 1
+    }
+    used.insert(candidate.lowercased())
+    return candidate
+  }
+
+  private func presentShare(
+    urls: [URL],
+    result: @escaping FlutterResult,
+    response: Any? = nil
+  ) {
     guard let top = Self.topViewController() else {
       result(
         FlutterError(code: "NO_VIEW", message: "当前页面不可用，请重试", details: nil)
@@ -161,7 +250,7 @@ final class KesongShare: NSObject {
       return
     }
     let controller = UIActivityViewController(
-      activityItems: [url],
+      activityItems: urls,
       applicationActivities: nil
     )
     if let popover = controller.popoverPresentationController {
@@ -175,7 +264,7 @@ final class KesongShare: NSObject {
       popover.permittedArrowDirections = []
     }
     top.present(controller, animated: true) {
-      result(true)
+      result(response ?? true)
     }
   }
 

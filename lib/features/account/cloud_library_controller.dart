@@ -26,7 +26,7 @@ enum CloudPlaylistSort {
   final String label;
 }
 
-/// 对云端歌单曲目排序。
+/// 对云端歌单曲目排序。默认按收藏时间倒序（最新收藏在最上面），
 List<Track> sortCloudPlaylistTracks(
   Iterable<Track> tracks,
   CloudPlaylistSort mode,
@@ -203,7 +203,7 @@ final cloudLibraryControllerProvider =
       CloudLibraryController.new,
     );
 
-/// 本次冷启动（进程）内已为「来源:用户」拉取过一次歌单封面的标记。
+/// 本次冷启动（进程）内已为「来源:用户」拉取过一次歌单封面的标记；
 final _coverRefreshedSourcesProvider = Provider<Set<String>>(
   (ref) => <String>{},
 );
@@ -239,7 +239,8 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
   @override
   CloudLibraryState build() {
     _store = ref.read(keyValueStoreProvider);
-    // 只订阅「来源 + 登录态 + 用户 id」：token 续期或昵称/头像刷新也会产生新状态。
+    // 只订阅「来源 + 登录态 + 用户 id」：token 续期或昵称/头像刷新也会产生新状态，
+    // 若盯着整个账号状态重建，会把已加载的歌单/喜欢/推荐状态清空重来。
     final active = ref.watch(
       activeAccountProvider.select(
         (a) => (

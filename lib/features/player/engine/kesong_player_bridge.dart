@@ -93,6 +93,28 @@ class KesongPlayerBridge implements PlayerEngine {
   }
 
   @override
+  Future<SeamlessSwitchResult> switchWithPreload(
+    LoadRequest request, {
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final raw = await _invoke<Map<dynamic, dynamic>>(
+      'switchWithPreload',
+      <String, Object?>{
+        ...request.toMap(),
+        'timeoutMs': timeout.inMilliseconds,
+      },
+    );
+    if (raw == null) {
+      return const SeamlessSwitchResult(
+        switched: false,
+        position: 0,
+        reason: 'empty-result',
+      );
+    }
+    return SeamlessSwitchResult.fromMap(Map<Object?, Object?>.from(raw));
+  }
+
+  @override
   Future<void> play() async {
     await _invoke<void>('play');
   }
@@ -108,8 +130,19 @@ class KesongPlayerBridge implements PlayerEngine {
   }
 
   @override
-  Future<void> seek(double seconds) async {
-    await _invoke<void>('seek', <String, Object?>{'position': seconds});
+  Future<PlayerSeekOutcome> seek(double seconds) async {
+    final raw = await _invoke<Map<dynamic, dynamic>>('seek', <String, Object?>{
+      'position': seconds,
+    });
+    if (raw == null) {
+      return PlayerSeekOutcome(
+        target: seconds,
+        position: seconds,
+        finished: true,
+        elapsedMs: 0,
+      );
+    }
+    return PlayerSeekOutcome.fromMap(Map<Object?, Object?>.from(raw));
   }
 
   @override

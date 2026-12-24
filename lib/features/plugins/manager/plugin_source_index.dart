@@ -37,26 +37,6 @@ class PluginSourceException implements Exception {
 }
 
 /// 插件源 JSON 里的一个插件版本条目。
-///
-/// 来源 JSON 契约：
-/// ```json
-/// {
-///   "schema": 1,
-///   "name": "可选源名称",
-///   "plugins": [
-///     {
-///       "id": "hello-music",
-///       "version": "1.0.1",
-///       "url": "https://example.com/hello-music-1.0.1.mplugin",
-///       "sha256": "<zip 的 packageSha256，64 位 hex>",
-///       "mirrors": ["https://mirror.example.com/hello-music-1.0.1.mplugin"],
-///       "name": "可选展示名",
-///       "author": "可选作者",
-///       "description": "可选简介"
-///     }
-///   ]
-/// }
-/// ```
 class PluginSourceEntry {
   const PluginSourceEntry({
     required this.id,

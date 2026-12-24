@@ -4,13 +4,15 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/core/artifacts/artifact_downloader.dart';
+import 'package:kesong/core/contact_links.dart';
+import 'package:kesong/core/project_links.dart';
 import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
 import 'package:kesong/core/widgets/kesong_buttons.dart';
@@ -26,6 +28,7 @@ import 'package:kesong/features/plugins/runtime/fake_plugin_runtime.dart';
 import 'package:kesong/features/plugins/runtime/plugin_runtime.dart';
 import 'package:kesong/features/plugins/ui/plugin_detail_page.dart';
 import 'package:kesong/features/plugins/ui/plugins_page.dart';
+import 'package:kesong/features/settings/open_source_page.dart';
 import 'package:kesong/features/settings/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,23 +38,23 @@ import 'support/plugin_test_support.dart' hide MemoryKeyValueStore;
 
 const String _pluginId = 'hello-music';
 
-PluginActivation _helloActivation() {
-  return const PluginActivation(
+PluginActivation _helloActivation({
+  List<String> qualities = const <String>['standard'],
+}) {
+  return PluginActivation(
     sources: <RegisteredSource>[
       RegisteredSource(
         id: _pluginId,
         capabilities: <String, RegisteredCapability>{
-          'search@1': RegisteredCapability(
+          'search@1': const RegisteredCapability(
             methods: <String>{'searchSongs'},
             constants: <String, Object?>{},
           ),
           'playback.audio@1': RegisteredCapability(
-            methods: <String>{'getAudioSource'},
-            constants: <String, Object?>{
-              'qualities': <String>['standard'],
-            },
+            methods: const <String>{'getAudioSource'},
+            constants: <String, Object?>{'qualities': qualities},
           ),
-          'lyrics@1': RegisteredCapability(
+          'lyrics@1': const RegisteredCapability(
             methods: <String>{'getLyrics'},
             constants: <String, Object?>{},
           ),
@@ -81,6 +84,30 @@ Map<String, dynamic> _accountManifestMap() {
   };
 }
 
+Map<String, dynamic> _pluginManifestMap({
+  required String id,
+  required String name,
+  required String sourceId,
+  required List<String> requires,
+}) {
+  return <String, dynamic>{
+    ...sampleManifestMap(
+      id: id,
+      sources: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': sourceId,
+          'name': name,
+          'shortName': sourceId.endsWith('haitang')
+              ? '海棠'
+              : sourceId.split('-').last,
+          'requires': requires,
+        },
+      ],
+    ),
+    'name': name,
+  };
+}
+
 PluginActivation _accountActivation() {
   return const PluginActivation(
     sources: <RegisteredSource>[
@@ -101,6 +128,7 @@ class _FakeHost extends KesongPluginHost {
   _FakeHost() : super(channel: const MethodChannel('kesong.test/noop'));
 
   PickedPluginFile? nextFile;
+  bool openUrlResult = true;
   final List<String> openedUrls = <String>[];
 
   @override
@@ -109,7 +137,7 @@ class _FakeHost extends KesongPluginHost {
   @override
   Future<bool> openUrl(String url) async {
     openedUrls.add(url);
-    return true;
+    return openUrlResult;
   }
 }
 
@@ -195,8 +223,15 @@ class _UiHarness {
     MemoryPluginStorageFs? sharedFs,
     Map<String, PluginActivation>? activations,
     List<Override> extraOverrides = const <Override>[],
+    bool seedExpandedGroups = true,
   }) : kv = sharedKv ?? MemoryKeyValueStore(),
        fs = sharedFs ?? MemoryPluginStorageFs() {
+    if (seedExpandedGroups &&
+        !kv.values.containsKey('kesong.plugins.group_expansion.v1')) {
+      kv.values['kesong.plugins.group_expansion.v1'] = jsonEncode(
+        <String, dynamic>{'account': true, 'source': true},
+      );
+    }
     container = ProviderContainer(
       overrides: [
         keyValueStoreProvider.overrideWithValue(kv),
@@ -388,6 +423,315 @@ void main() {
       ),
       '音源补源',
     );
+  });
+
+  test('最高音质徽标按声明取最高档，未知/空声明不显示', () {
+    expect(pluginQualityBadgeLabel(const <String>[]), isNull);
+    expect(pluginQualityBadgeLabel(const <String>['unknown']), isNull);
+    expect(pluginQualityBadgeLabel(const <String>['standard']), '最高标准');
+    expect(
+      pluginQualityBadgeLabel(const <String>['standard', 'high']),
+      '最高 320K',
+    );
+    expect(
+      pluginQualityBadgeLabel(const <String>['standard', 'high', 'lossless']),
+      '最高无损',
+    );
+    expect(
+      pluginQualityBadgeLabel(const <String>['lossless', 'standard']),
+      '最高无损',
+    );
+  });
+
+  test('插件曲库说明按官方插件列出支持的曲库，未知插件不显示', () {
+    final expected = <String, String>{
+      'kesong-kugou': '酷狗',
+      'kesong-qq': 'QQ 音乐',
+      'kesong-haitang': '酷我',
+      'kesong-vkeys': 'QQ 音乐',
+      'kesong-jbsou': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
+      'kesong-buguyy': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
+      'kesong-mitu': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
+    };
+    for (final entry in expected.entries) {
+      expect(pluginLibraryLabel(null, pluginId: entry.key), entry.value);
+      expect(
+        pluginLibraryLabel(
+          PluginManifest.parse(
+            _pluginManifestMap(
+              id: entry.key,
+              name: entry.key,
+              sourceId: entry.key.substring('kesong-'.length),
+              requires: <String>['playback.audio@1'],
+            ),
+            allowReservedSourceIds: true,
+          ),
+        ),
+        entry.value,
+      );
+    }
+    expect(
+      pluginLibraryLabel(PluginManifest.parse(sampleManifestMap())),
+      isNull,
+    );
+    expect(
+      pluginLibraryLabel(
+        PluginManifest.parse(sampleManifestMap()),
+        pluginId: 'hello-music',
+      ),
+      isNull,
+    );
+  });
+
+  test('插件图标按插件 id 与来源匹配专属资源，未知插件保留兜底', () {
+    final cases = <(String, String, List<String>, String)>[
+      (
+        'kesong-kugou',
+        'kugou',
+        <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
+        'assets/branding/accounts/kugou.png',
+      ),
+      (
+        'kesong-qq',
+        'qq',
+        <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
+        'assets/branding/accounts/qq.png',
+      ),
+      (
+        'kesong-haitang',
+        'haitang',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/haitang.png',
+      ),
+      (
+        'kesong-vkeys',
+        'vkeys',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/vkeys.png',
+      ),
+      (
+        'kesong-jbsou',
+        'jbsou',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/jbsou.png',
+      ),
+      (
+        'kesong-buguyy',
+        'buguyy',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/buguyy.png',
+      ),
+      (
+        'kesong-mitu',
+        'mitu',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/mitu.png',
+      ),
+    ];
+    for (final (id, sourceId, requires, asset) in cases) {
+      final manifest = PluginManifest.parse(
+        _pluginManifestMap(
+          id: id,
+          name: id,
+          sourceId: sourceId,
+          requires: requires,
+        ),
+        allowReservedSourceIds: true,
+      );
+      expect(pluginIconAsset(manifest), asset, reason: id);
+    }
+    final fallback = PluginManifest.parse(sampleManifestMap());
+    expect(pluginIconAsset(fallback), isNull);
+    expect(
+      pluginIconAsset(fallback, pluginId: 'kesong-qq'),
+      'assets/branding/accounts/qq.png',
+    );
+  });
+
+  testWidgets('插件页每个插件显示专属图标，详情页复用同一图标', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final defs = <(String, String, String, List<String>, String)>[
+      (
+        'kesong-kugou',
+        '酷狗音乐',
+        'demo-kugou',
+        <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
+        'assets/branding/accounts/kugou.png',
+      ),
+      (
+        'kesong-qq',
+        'QQ 音乐',
+        'demo-qq',
+        <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
+        'assets/branding/accounts/qq.png',
+      ),
+      (
+        'kesong-haitang',
+        '海棠补源',
+        'demo-haitang',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/haitang.png',
+      ),
+      (
+        'kesong-vkeys',
+        'vkeys 补源',
+        'demo-vkeys',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/vkeys.png',
+      ),
+      (
+        'kesong-jbsou',
+        '煎饼搜补源',
+        'demo-jbsou',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/jbsou.png',
+      ),
+      (
+        'kesong-buguyy',
+        '布谷补源',
+        'demo-buguyy',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/buguyy.png',
+      ),
+      (
+        'kesong-mitu',
+        '米兔补源',
+        'demo-mitu',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/mitu.png',
+      ),
+    ];
+    for (final (id, name, sourceId, requires, _) in defs) {
+      final staged = await harness.manager.stageFromBytes(
+        packTestPlugin(
+          samplePluginFiles(
+            manifest: _pluginManifestMap(
+              id: id,
+              name: name,
+              sourceId: sourceId,
+              requires: requires,
+            ),
+          ),
+        ),
+      );
+      await harness.manager.installStaged(staged);
+    }
+
+    Finder imageWithAsset(String asset) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName == asset,
+    );
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    for (final (id, _, _, _, asset) in defs) {
+      expect(imageWithAsset(asset), findsOneWidget, reason: id);
+    }
+    expect(find.text('支持曲库：QQ 音乐 / 网易云 / 酷狗 / 酷我'), findsNWidgets(3));
+    expect(
+      find.byKey(const ValueKey<String>('plugin-libraries-kesong-jbsou')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('plugin-libraries-kesong-mitu')),
+          )
+          .data,
+      '支持曲库：QQ 音乐 / 网易云 / 酷狗 / 酷我',
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('plugin-libraries-kesong-jbsou')),
+          )
+          .maxLines,
+      2,
+    );
+    expect(find.text('支持曲库：酷我'), findsOneWidget);
+    // 音源分组已经说明大类，行内不再显示「音源补源 / 音源插件」角色徽标。
+    expect(find.text('音源补源'), findsNothing);
+
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        _pluginRouter(initial: '/plugins/kesong-haitang'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      imageWithAsset('assets/branding/plugins/haitang.png'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('插件行与详情页显示最高音质徽标', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness(
+      activations: <String, PluginActivation>{
+        _pluginId: _helloActivation(
+          qualities: const <String>['standard', 'high', 'lossless'],
+        ),
+      },
+    );
+    addTearDown(harness.dispose);
+    await harness.installAndEnable();
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    final rowBadge = find.byKey(
+      const ValueKey<String>('plugin-quality-hello-music'),
+    );
+    expect(rowBadge, findsOneWidget);
+    expect(tester.widget<PluginQualityBadge>(rowBadge).label, '最高无损');
+    expect(find.text('最高无损'), findsOneWidget);
+
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        _pluginRouter(initial: '/plugins/hello-music'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final detailBadge = find.byKey(
+      const ValueKey<String>('plugin-detail-quality-hello-music'),
+    );
+    expect(detailBadge, findsOneWidget);
+    expect(tester.widget<PluginQualityBadge>(detailBadge).label, '最高无损');
+    expect(find.text('最高无损'), findsOneWidget);
+  });
+
+  testWidgets('停用并重启后仍保留音质徽标', (tester) async {
+    await _setSurface(tester);
+    final kv = MemoryKeyValueStore();
+    final fs = MemoryPluginStorageFs();
+    final first = _UiHarness(sharedKv: kv, sharedFs: fs);
+    await first.installAndEnable();
+    expect(first.state.entry(_pluginId)!.record.qualities, <String>[
+      'standard',
+    ]);
+    await first.manager.disablePlugin(_pluginId);
+    expect(first.state.entry(_pluginId)!.record.qualities, <String>[
+      'standard',
+    ]);
+    first.dispose();
+
+    final second = _UiHarness(sharedKv: kv, sharedFs: fs);
+    addTearDown(second.dispose);
+    await second.manager.bootstrap();
+    final entry = second.state.entry(_pluginId)!;
+    expect(entry.record.enabled, isFalse);
+    expect(entry.record.qualities, <String>['standard']);
+
+    await tester.pumpWidget(_wrap(second.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('已停用'), findsOneWidget);
+    expect(find.text('最高标准'), findsOneWidget);
   });
 
   testWidgets('插件页加载中显示骨架；空态显示安全说明与从文件安装入口', (tester) async {
@@ -623,6 +967,7 @@ void main() {
     expect(find.text('音源插件'), findsOneWidget);
     expect(find.text('运行中'), findsOneWidget);
     expect(find.text('已安装'), findsOneWidget);
+    expect(find.textContaining('支持曲库：'), findsNothing);
 
     // 停用。
     await tester.tap(find.byType(Switch));
@@ -716,11 +1061,11 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(of: accountSection, matching: find.text('1 个')),
+      find.descendant(of: accountSection, matching: find.text('运行中 1/1')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: sourceSection, matching: find.text('1 个')),
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
       findsOneWidget,
     );
   });
@@ -738,7 +1083,7 @@ void main() {
       const ValueKey<String>('plugins-section-account'),
     );
     expect(
-      find.descendant(of: accountSection, matching: find.text('0 个')),
+      find.descendant(of: accountSection, matching: find.text('运行中 0/0')),
       findsOneWidget,
     );
     expect(
@@ -757,6 +1102,33 @@ void main() {
     );
     expect(
       find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsOneWidget,
+    );
+
+    // 空组也可以收起，收起后空组说明隐藏，标题仍保留运行统计。
+    final accountToggle = find.byKey(
+      const ValueKey<String>('plugins-group-toggle-account'),
+    );
+    await tester.tap(accountToggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: accountSection,
+        matching: find.text('还没有账号插件，账号登录与云端歌单由它提供'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('运行中 0/0')),
+      findsOneWidget,
+    );
+    await tester.tap(accountToggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: accountSection,
+        matching: find.text('还没有账号插件，账号登录与云端歌单由它提供'),
+      ),
       findsOneWidget,
     );
   });
@@ -783,7 +1155,7 @@ void main() {
       const ValueKey<String>('plugins-section-source'),
     );
     expect(
-      find.descendant(of: sourceSection, matching: find.text('0 个')),
+      find.descendant(of: sourceSection, matching: find.text('运行中 0/0')),
       findsOneWidget,
     );
     expect(
@@ -802,6 +1174,320 @@ void main() {
     );
     expect(
       find.descendant(of: accountSection, matching: find.text('酷狗账号')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('插件页分组：账号与音源分组可分别展开收起，状态重开后保持', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness(
+      activations: <String, PluginActivation>{
+        'account-demo': _accountActivation(),
+      },
+    );
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final accountStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles(manifest: _accountManifestMap())),
+    );
+    final accountRecord = await harness.manager.installStaged(accountStaged);
+    await harness.manager.enablePlugin(accountRecord.id);
+    final sourceStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles()),
+    );
+    final sourceRecord = await harness.manager.installStaged(sourceStaged);
+    await harness.manager.enablePlugin(sourceRecord.id);
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+
+    final accountSection = find.byKey(
+      const ValueKey<String>('plugins-section-account'),
+    );
+    final sourceSection = find.byKey(
+      const ValueKey<String>('plugins-section-source'),
+    );
+    final accountToggle = find.byKey(
+      const ValueKey<String>('plugins-group-toggle-account'),
+    );
+    final sourceToggle = find.byKey(
+      const ValueKey<String>('plugins-group-toggle-source'),
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('酷狗账号')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsOneWidget,
+    );
+
+    await tester.tap(accountToggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: accountSection, matching: find.text('酷狗账号')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsOneWidget,
+    );
+    final firstStored = jsonDecode(
+      harness.kv.values['kesong.plugins.group_expansion.v1']!,
+    ) as Map<String, dynamic>;
+    expect(firstStored['account'], isFalse);
+    expect(firstStored['source'], isTrue);
+
+    await tester.tap(sourceToggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+
+    // 重新打开插件页：两个分组仍保持收起，标题统计不受影响。
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: accountSection, matching: find.text('酷狗账号')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+
+    // 只展开账号分组，音源分组继续保持收起。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('plugins-group-toggle-account')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: accountSection, matching: find.text('酷狗账号')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    final secondStored = jsonDecode(
+      harness.kv.values['kesong.plugins.group_expansion.v1']!,
+    ) as Map<String, dynamic>;
+    expect(secondStored['account'], isTrue);
+    expect(secondStored['source'], isFalse);
+  });
+
+  testWidgets('插件页分组：首次进入默认收起音源分组，账号分组保持展开', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness(
+      seedExpandedGroups: false,
+      activations: <String, PluginActivation>{
+        'account-demo': _accountActivation(),
+      },
+    );
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final accountStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles(manifest: _accountManifestMap())),
+    );
+    final accountRecord = await harness.manager.installStaged(accountStaged);
+    await harness.manager.enablePlugin(accountRecord.id);
+    final sourceStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles()),
+    );
+    final sourceRecord = await harness.manager.installStaged(sourceStaged);
+    await harness.manager.enablePlugin(sourceRecord.id);
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+
+    final accountSection = find.byKey(
+      const ValueKey<String>('plugins-section-account'),
+    );
+    final sourceSection = find.byKey(
+      const ValueKey<String>('plugins-section-source'),
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('酷狗账号')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('plugins-group-toggle-source')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsOneWidget,
+    );
+    final stored = jsonDecode(
+      harness.kv.values['kesong.plugins.group_expansion.v1']!,
+    ) as Map<String, dynamic>;
+    expect(stored['account'], isTrue);
+    expect(stored['source'], isTrue);
+  });
+
+  testWidgets('插件页分组：展开状态损坏或字段异常时安全回退默认状态', (tester) async {
+    await _setSurface(tester);
+    final kv = MemoryKeyValueStore();
+    kv.values['kesong.plugins.group_expansion.v1'] = '{broken';
+    final harness = _UiHarness(sharedKv: kv);
+    addTearDown(harness.dispose);
+    await harness.installAndEnable();
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    final sourceSection = find.byKey(
+      const ValueKey<String>('plugins-section-source'),
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await kv.setString(
+      'kesong.plugins.group_expansion.v1',
+      jsonEncode(<String, dynamic>{'account': 'bad', 'source': false}),
+    );
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+    final accountSection = find.byKey(
+      const ValueKey<String>('plugins-section-account'),
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('运行中 0/0')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: accountSection,
+        matching: find.text('还没有账号插件，账号登录与云端歌单由它提供'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('插件页分组：有更新时标题栏显示可更新数量，收起分组后仍保留', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness(
+      activations: <String, PluginActivation>{
+        'account-demo': _accountActivation(),
+      },
+      extraOverrides: [pluginClockProvider.overrideWithValue(() => 1000)],
+    );
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final accountStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles(manifest: _accountManifestMap())),
+    );
+    final accountRecord = await harness.manager.installStaged(accountStaged);
+    await harness.manager.enablePlugin(accountRecord.id);
+    final sourceStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles()),
+    );
+    final sourceRecord = await harness.manager.installStaged(sourceStaged);
+    await harness.manager.enablePlugin(sourceRecord.id);
+
+    const sourceUrl = 'https://example.com/update-source.json';
+    final store = PluginSourceStore(store: harness.kv, nowMs: () => 1000);
+    await store.add(sourceUrl, name: '测试源');
+    await store.markFetch(sourceUrl, fetchedAt: 1000);
+    final index = parsePluginSourceIndex(
+      jsonEncode(<String, dynamic>{
+        'schema': 1,
+        'name': '测试源',
+        'plugins': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': _pluginId,
+            'version': '1.0.2',
+            'url': 'https://example.com/$_pluginId-1.0.2.mplugin',
+            'sha256': 'a' * 64,
+            'name': 'iTunes 试听',
+          },
+          <String, dynamic>{
+            'id': 'account-demo',
+            'version': '1.0.1',
+            'url': 'https://example.com/account-demo-1.0.1.mplugin',
+            'sha256': 'b' * 64,
+            'name': '酷狗账号',
+          },
+        ],
+      }),
+      sourceUrl: sourceUrl,
+    );
+    await store.saveIndexes(<String, PluginSourceIndex>{sourceUrl: index});
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    final accountSection = find.byKey(
+      const ValueKey<String>('plugins-section-account'),
+    );
+    final sourceSection = find.byKey(
+      const ValueKey<String>('plugins-section-source'),
+    );
+    expect(
+      find.descendant(of: accountSection, matching: find.text('可更新 1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('可更新 1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('plugins-group-toggle-source')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('可更新 1')),
       findsOneWidget,
     );
   });
@@ -1068,7 +1754,7 @@ void main() {
     expect(find.text('还没有安装插件'), findsOneWidget);
   });
 
-  testWidgets('设置页「关于」卡片显示插件行并可进入插件页，副标题反映启用数量', (tester) async {
+  testWidgets('设置页最上方「插件与扩展」分组显示插件行并可进入插件页，副标题反映启用数量', (tester) async {
     await _setSurface(tester);
     final harness = _UiHarness();
     addTearDown(harness.dispose);
@@ -1105,8 +1791,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     final row = find.byKey(const ValueKey<String>('settings-plugins-row'));
-    await _scrollTo(tester, row, delta: 200);
+    expect(find.text('插件与扩展'), findsOneWidget);
     expect(row, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('插件与扩展')).dy,
+      lessThan(tester.getTopLeft(find.text('外观')).dy),
+    );
     expect(find.text('未安装插件'), findsOneWidget);
 
     await tester.tap(row);
@@ -1123,6 +1813,271 @@ void main() {
       delta: 200,
     );
     expect(find.text('已启用 1 个'), findsOneWidget);
+  });
+
+  testWidgets('设置页联系区展示官方 QQ 群，点击打开官方分享链接', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsPage(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        router,
+        theme: _theme(KesongThemeStyle.cream, Brightness.light),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final row = find.byKey(const ValueKey<String>('settings-qq-group-row'));
+    await _scrollTo(tester, row);
+    expect(find.text('关于'), findsOneWidget);
+    expect(find.text('加入 QQ 群'), findsOneWidget);
+    expect(find.text('可颂音乐的面包房 · 群号 1138822027'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('版本')).dy,
+      lessThan(tester.getTopLeft(find.text('加入 QQ 群')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('加入 QQ 群')).dy,
+      lessThan(tester.getTopLeft(find.text('检查更新')).dy),
+    );
+
+    await tester.tap(row);
+    await tester.pump();
+    expect(harness.host.openedUrls, <String>[kKesongQqGroupUrl]);
+  });
+
+  testWidgets('设置页关于卡：开源主页进入二级页，品牌线移至许可上方', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsPage(),
+        ),
+        GoRoute(
+          path: '/open-source',
+          builder: (context, state) => const OpenSourcePage(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        router,
+        theme: _theme(KesongThemeStyle.cream, Brightness.light),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final openSourceRow = find.byKey(
+      const ValueKey<String>('settings-open-source-row'),
+    );
+    await _scrollTo(tester, openSourceRow);
+    // 静态「可颂音乐」行移除，品牌信息移到页脚许可上方。
+    expect(find.text('可颂音乐'), findsNothing);
+    expect(find.text('开源主页'), findsOneWidget);
+    expect(find.text('GitHub · Gitee'), findsOneWidget);
+    // 行头用主题色着色的 GitHub Octocat 轮廓，放在统一的浅色圆角徽章里。
+    final openSourceIcon = find.byKey(
+      const ValueKey<String>('settings-open-source-icon'),
+    );
+    expect(openSourceIcon, findsOneWidget);
+    final openSourceImage = tester.widget<Image>(openSourceIcon);
+    expect(
+      (openSourceImage.image as AssetImage).assetName,
+      'assets/branding/github_mark.png',
+    );
+    expect(openSourceImage.color, isNotNull);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/branding/github.png',
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(find.text('加入 QQ 群')).dy,
+      lessThan(tester.getTopLeft(find.text('开源主页')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('开源主页')).dy,
+      lessThan(tester.getTopLeft(find.text('检查更新')).dy),
+    );
+    await _scrollTo(tester, find.text('第三方组件许可'));
+    expect(find.text('可颂音乐 · Kesong Music'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('可颂音乐 · Kesong Music')).dy,
+      lessThan(tester.getTopLeft(find.text('第三方组件许可')).dy),
+    );
+
+    await _scrollTo(tester, openSourceRow);
+    await tester.tap(openSourceRow);
+    await tester.pumpAndSettle();
+    expect(find.text('源码、更新记录与问题反馈'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('open-source-github')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('open-source-gitee')),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/branding/github.png',
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/branding/gitee.png',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('open-source-github')));
+    await tester.pump();
+    expect(harness.host.openedUrls, <String>[kKesongGitHubUrl]);
+    await tester.tap(find.byKey(const ValueKey<String>('open-source-gitee')));
+    await tester.pump();
+    expect(harness.host.openedUrls, <String>[
+      kKesongGitHubUrl,
+      kKesongGiteeUrl,
+    ]);
+  });
+
+  testWidgets('开源主页链接打不开时提示并可复制链接兜底，窄屏不溢出', (tester) async {
+    await _setSurface(tester);
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    harness.host.openUrlResult = false;
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText =
+              (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        harness.container,
+        const OpenSourcePage(),
+        theme: _theme(KesongThemeStyle.cream, Brightness.light),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey<String>('open-source-github')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(harness.host.openedUrls, <String>[kKesongGitHubUrl]);
+    expect(find.text('没能打开 GitHub，可复制链接到浏览器访问'), findsOneWidget);
+    expect(find.text('复制链接'), findsOneWidget);
+    await tester.tap(find.text('复制链接'));
+    await tester.pump();
+    expect(copiedText, kKesongGitHubUrl);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QQ 群链接打不开时提示并可复制群号兜底', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    harness.host.openUrlResult = false;
+    await harness.manager.bootstrap();
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText =
+              (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsPage(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        router,
+        theme: _theme(KesongThemeStyle.cream, Brightness.light),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final row = find.byKey(const ValueKey<String>('settings-qq-group-row'));
+    await _scrollTo(tester, row);
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(harness.host.openedUrls, <String>[kKesongQqGroupUrl]);
+    expect(find.text('没能拉起 QQ，可复制群号到 QQ 里搜索加入'), findsOneWidget);
+    expect(find.text('复制群号'), findsOneWidget);
+
+    await tester.tap(find.text('复制群号'));
+    await tester.pump();
+    expect(copiedText, '1138822027');
   });
 
   testWidgets('更新确认（简化）：权限无新增时展示版本变化，确认后更新并保留数据', (tester) async {

@@ -19,10 +19,40 @@ import java.util.UUID
 class KesongPluginHost(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "com.yd.kesong.music/plugin_host")
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingPickDefaultName = "plugin.mplugin"
     private val pendingImports = mutableListOf<Map<String, Any>>()
 
     init {
         channel.setMethodCallHandler { call, result -> handle(call, result) }
+    }
+
+    private fun openPicker(
+        result: MethodChannel.Result,
+        title: String,
+        defaultName: String,
+        mimeTypes: Array<String>,
+    ) {
+        if (pendingPick != null) {
+            result.error("busy", "文件选择器已打开", null)
+            return
+        }
+        pendingPick = result
+        pendingPickDefaultName = defaultName
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivityForResult(
+                Intent.createChooser(intent, title),
+                REQUEST_PICK_PLUGIN,
+            )
+        } catch (t: Throwable) {
+            pendingPick = null
+            result.error("no-ui", "无法打开文件选择器：${t.message}", null)
+        }
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -61,35 +91,18 @@ class KesongPluginHost(private val activity: Activity, messenger: BinaryMessenge
                 pendingImports.clear()
                 result.success(items)
             }
-            "pickPluginFile" -> {
-                if (pendingPick != null) {
-                    result.error("busy", "文件选择器已打开", null)
-                    return
-                }
-                pendingPick = result
-                try {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                        putExtra(
-                            Intent.EXTRA_MIME_TYPES,
-                            arrayOf(
-                                "application/octet-stream",
-                                "application/zip",
-                                "application/x-zip-compressed",
-                            ),
-                        )
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    activity.startActivityForResult(
-                        Intent.createChooser(intent, "选择插件文件"),
-                        REQUEST_PICK_PLUGIN,
-                    )
-                } catch (t: Throwable) {
-                    pendingPick = null
-                    result.error("no-ui", "无法打开文件选择器：${t.message}", null)
-                }
-            }
+            "pickPluginFile" -> openPicker(result, "选择插件文件", "plugin.mplugin", arrayOf(
+                "application/octet-stream",
+                "application/zip",
+                "application/x-zip-compressed",
+            ))
+            "pickLxScriptFile" -> openPicker(result, "选择洛雪音源脚本", "source.js", arrayOf(
+                "text/*",
+                "application/javascript",
+                "application/x-javascript",
+                "application/json",
+                "application/octet-stream",
+            ))
             else -> result.notImplemented()
         }
     }
@@ -162,7 +175,7 @@ class KesongPluginHost(private val activity: Activity, messenger: BinaryMessenge
         }
         try {
             val resolver = activity.contentResolver
-            var name = "plugin.mplugin"
+            var name = pendingPickDefaultName
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)

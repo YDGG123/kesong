@@ -1,6 +1,12 @@
 import '../../../core/app_info.dart';
 import 'plugin_error.dart';
 
+/// 普通第三方 / 官方插件。
+const String kPluginKind = 'plugin';
+
+/// 洛雪（LX Music）兼容音源脚本：只能走专用导入入口，网络策略单独处理。
+const String kLxScriptKind = 'lx-script';
+
 /// 当前阶段宿主支持的能力集合（M-A）。
 const Set<String> kHostCapabilitiesMa = <String>{
   'search@1',
@@ -65,6 +71,9 @@ const Set<String> kReservedSourceIds = <String>{
   'kuwo',
   'vkeys',
   'haitang',
+  'jbsou',
+  'buguyy',
+  'mitu',
 };
 
 final RegExp _kPluginIdPattern = RegExp(r'^[a-z0-9][a-z0-9-]{0,31}$');
@@ -130,6 +139,7 @@ class PluginManifest {
     this.updateURL,
     this.locales,
     this.secrets = const <String>[],
+    this.kind = kPluginKind,
   });
 
   final String id;
@@ -156,6 +166,11 @@ class PluginManifest {
   final List<String> hosts;
   final List<String> secrets;
   final List<PluginSourceDecl> sources;
+
+  /// 插件类型：普通插件 [kPluginKind] / 洛雪兼容脚本 [kLxScriptKind]。
+  final String kind;
+
+  bool get isLxScript => kind == kLxScriptKind;
 
   Iterable<String> get allSourceIds =>
       sources.map((source) => source.id).toList(growable: false);
@@ -321,6 +336,11 @@ class PluginManifest {
     if (locales != null && locales.isNotEmpty) {
       _validateRelativePath(locales, field: 'locales');
     }
+    final kindRaw = _optionalString(raw, 'kind');
+    final kind = kindRaw == null || kindRaw.isEmpty ? kPluginKind : kindRaw;
+    if (kind != kPluginKind && kind != kLxScriptKind) {
+      throw PluginException('manifest-invalid', '不支持的插件类型：$kind');
+    }
 
     final rawSources = raw['sources'];
     if (rawSources is! List || rawSources.isEmpty) {
@@ -385,6 +405,7 @@ class PluginManifest {
       hosts: List<String>.unmodifiable(hosts),
       secrets: List<String>.unmodifiable(secrets),
       sources: List<PluginSourceDecl>.unmodifiable(sources),
+      kind: kind,
     );
   }
 

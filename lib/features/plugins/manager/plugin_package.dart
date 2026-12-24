@@ -25,7 +25,7 @@ class ParsedPluginPackage {
   Uint8List get manifestBytes => files['plugin.json']!;
 }
 
-/// 计算安装目录内容摘要（§4.3）。
+/// 计算安装目录内容摘要（§4.3）：
 String contentDigestFromFiles(Map<String, Uint8List> files) {
   final keys = files.keys.where((path) => path != 'kesong.sig.json').toList()
     ..sort(compareUtf8Bytes);

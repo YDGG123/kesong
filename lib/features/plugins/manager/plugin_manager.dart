@@ -25,6 +25,10 @@ import '../capabilities/plugin_cookies.dart';
 import '../capabilities/plugin_http_transport.dart';
 import '../capabilities/plugin_secrets.dart';
 import '../capabilities/plugin_source_adapter.dart';
+import '../lx/lx_js_shim.dart';
+import '../lx/lx_network_guard.dart';
+import '../lx/lx_script_meta.dart';
+import '../lx/lx_script_probe.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_manifest.dart';
 import '../models/plugin_record.dart';
@@ -34,6 +38,7 @@ import '../runtime/quickjs_plugin_runtime.dart';
 import 'plugin_package.dart';
 import 'plugin_repository.dart';
 import 'plugin_storage_fs.dart';
+import '../../../core/diagnostics/kesong_log.dart';
 
 /// 设备信息快照（注入 host.device）。
 @immutable
@@ -120,6 +125,11 @@ final pluginRuntimeFactoryProvider = Provider<PluginRuntime Function()>((ref) {
   return QuickJsPluginRuntime.new;
 });
 
+/// 洛雪兼容网络通道的公网地址守卫（测试可覆盖解析器）。
+final pluginLxNetworkGuardProvider = Provider<LxNetworkGuard>((ref) {
+  return LxNetworkGuard();
+});
+
 /// `host.ui.toast` 的出口；默认不做事，App 层可覆盖为 SnackBar。
 final pluginToastSinkProvider =
     Provider<void Function(String pluginName, String text)>((ref) {
@@ -150,6 +160,12 @@ class PluginEntryState {
   String get name => manifest?.name ?? record.id;
 }
 
+/// 洛雪脚本自身的 plugin.log 通常按「音质 × 后端」逐条刷屏，且最终失败摘要已经由
+bool shouldMirrorPluginLogToKesongLog({
+  required bool isLxScript,
+  required String level,
+}) => !isLxScript;
+
 @immutable
 class PluginManagerState {
   const PluginManagerState({
@@ -176,7 +192,7 @@ final pluginManagerProvider =
       PluginManagerNotifier.new,
     );
 
-/// 插件生命周期管理器：启动/停用/重载/安装/卸载，并把运行中的源写入宿主的。
+/// 插件生命周期管理器：启动/停用/重载/安装/卸载，并把运行中的源写入宿主的
 class PluginManagerNotifier extends Notifier<PluginManagerState> {
   final Map<String, PluginEntryState> _entries = <String, PluginEntryState>{};
   final Map<String, _RunningPlugin> _running = <String, _RunningPlugin>{};
@@ -226,7 +242,14 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     try {
       final repo = _repo;
       await repo.cleanStaging();
-      final records = await repo.loadRecords();
+      var records = await repo.loadRecords();
+      // 已下架的内置官方插件：升级后一次性清掉旧的 bundled 安装及数据。
+      for (final record in List<InstalledPluginRecord>.of(records)) {
+        if (record.origin.type == 'bundled' &&
+            kRetiredBundledPluginIds.contains(record.id)) {
+          records = await repo.uninstall(record, records);
+        }
+      }
       var mutated = false;
       final nextRecords = <InstalledPluginRecord>[];
       final toStart = <String>[];
@@ -491,6 +514,28 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
                 .appendLog(id, level: level, message: message)
                 .catchError((_) {}),
           );
+          if (!shouldMirrorPluginLogToKesongLog(
+            isLxScript: manifest.isLxScript,
+            level: level,
+          )) {
+            return;
+          }
+          final logLevel = switch (level.toLowerCase()) {
+            'debug' => KesongLogLevel.debug,
+            'warn' || 'warning' => KesongLogLevel.warn,
+            'error' => KesongLogLevel.error,
+            _ => KesongLogLevel.info,
+          };
+          KesongLog.instance.log(
+            logLevel,
+            'plugin',
+            'plugin.log',
+            message: message,
+            fields: <String, Object?>{
+              'pluginId': id,
+              'pluginName': manifest.name,
+            },
+          );
         },
         onToast: (text) {
           try {
@@ -502,6 +547,8 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
             ref.read(pluginWebSessionProvider).open(options),
         riskVerify: (txAppId) => ref.read(pluginRiskVerifyProvider)(txAppId),
         isLoginFlowActive: () => _loginFlows.contains(id),
+        lxAllowHttp: manifest.isLxScript ? current.lxAllowHttp : false,
+        lxNetworkGuard: ref.read(pluginLxNetworkGuardProvider),
       );
 
       final guarded = _GuardedRuntime(
@@ -514,11 +561,19 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         runtime: guarded,
         repo: repo,
         storageMirror: Map<String, Object?>.of(storage),
+        lxPriority: current.lxPriority,
         onDispose: bridge.dispose,
       );
 
+      late final List<String> playbackQualities;
       try {
-        final code = await repo.readCode(manifest, dir);
+        final storedCode = await repo.readCode(manifest, dir);
+        // 洛雪脚本入口是导入时按当时候选规则生成的；升级后按当前配置重建，
+        // 避免旧安装继续逐个尝试 flac24bit/hires/master 等重复别名。
+        final code = manifest.isLxScript
+            ? (rebuildLxRuntimeCodeForCurrentHost(storedCode, pluginId: id) ??
+                  storedCode)
+            : storedCode;
         final environment = PluginRuntimeEnvironment(
           pluginId: id,
           pluginVersion: manifest.version,
@@ -539,6 +594,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         );
         _validateActivation(manifest, activation);
         _registerSources(running, activation);
+        playbackQualities = _collectPlaybackQualities(activation);
       } catch (error) {
         await guarded.dispose();
         bridge.dispose();
@@ -552,17 +608,45 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
           status: PluginStatus.error,
           error: message,
         );
+        KesongLog.instance.error(
+          'plugin',
+          'plugin.start.failed',
+          message: message,
+          fields: <String, Object?>{
+            'pluginId': id,
+            'pluginName': manifest.name,
+            'version': manifest.version,
+            'kind': manifest.kind,
+          },
+        );
         await _saveRecord(updated);
         _emit();
         return;
       }
 
       _running[id] = running;
-      final done = current.copyWith(starting: false, lastError: null);
+      final done = current.copyWith(
+        starting: false,
+        lastError: null,
+        qualities: playbackQualities,
+      );
       _entries[id] = PluginEntryState(
         record: done,
         manifest: manifest,
         status: PluginStatus.running,
+      );
+      KesongLog.instance.info(
+        'plugin',
+        'plugin.start.ok',
+        message: '${manifest.name} 已启动',
+        fields: <String, Object?>{
+          'pluginId': id,
+          'pluginName': manifest.name,
+          'version': manifest.version,
+          'kind': manifest.kind,
+          'qualities': playbackQualities,
+          'lxPriority': current.lxPriority,
+        },
       );
       await _saveRecord(done);
       _emit();
@@ -578,6 +662,16 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         manifest: manifest,
         status: PluginStatus.error,
         error: message,
+      );
+      KesongLog.instance.error(
+        'plugin',
+        'plugin.start.failed',
+        message: message,
+        fields: <String, Object?>{
+          'pluginId': id,
+          'pluginName': manifest.name,
+          'version': manifest.version,
+        },
       );
       try {
         await _saveRecord(updated);
@@ -618,6 +712,17 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       }
     }
     return const <String, String>{};
+  }
+
+  /// 从本次激活注册的 `playback.audio@1` 常量里收集音质声明。
+  List<String> _collectPlaybackQualities(PluginActivation activation) {
+    final raw = <String>[];
+    for (final source in activation.sources) {
+      final playback = source.capability('playback.audio@1');
+      final qualities = playback?.stringListConstant('qualities');
+      if (qualities != null) raw.addAll(qualities);
+    }
+    return normalizePlaybackQualities(raw);
   }
 
   void _validateActivation(
@@ -715,6 +820,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
             declaration: decl,
             registration: registered,
             runtime: running.runtime,
+            priority: running.lxPriority,
           ),
         );
       } else {
@@ -787,6 +893,12 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     final entry = _entries[id];
     if (entry == null) return;
     final message = '多次超时，已暂停';
+    KesongLog.instance.error(
+      'plugin',
+      'plugin.timeout.paused',
+      message: '${entry.name} $message',
+      fields: <String, Object?>{'pluginId': id, 'pluginName': entry.name},
+    );
     final updated = entry.record.copyWith(starting: false, lastError: message);
     _entries[id] = PluginEntryState(
       record: updated,
@@ -1065,6 +1177,12 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       _records(),
       approved: PluginApprovalSnapshot.fromManifest(staged.manifest),
       origin: origin,
+      lxAllowHttp: staged.manifest.isLxScript
+          ? (staged.replaces?.lxAllowHttp ?? true)
+          : false,
+      lxPriority: staged.manifest.isLxScript
+          ? (staged.replaces?.lxPriority ?? 0)
+          : 0,
     );
     final dir = await repo.pluginDir(record.id);
     final manifest = await repo.tryReadManifest(dir) ?? staged.manifest;
@@ -1075,6 +1193,157 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     );
     _emit();
     return record;
+  }
+
+  // ---------- 洛雪兼容脚本 ----------
+
+  /// 在无网络沙箱里探测洛雪脚本，返回脚本头信息与可用平台。
+  Future<LxScriptProbeResult> probeLxScript(String code) {
+    final device = ref.read(pluginDeviceInfoProvider);
+    final prober = LxScriptProber(
+      runtimeFactory: ref.read(pluginRuntimeFactoryProvider),
+      appVersion: device.appVersion,
+      platform: device.platform,
+      osVersion: device.osVersion,
+      language: device.language,
+    );
+    return prober.probe(code);
+  }
+
+  /// 把洛雪脚本包装成可安装的合成插件并写入 staging。
+  Future<StagedPlugin> stageLxScript({
+    required String code,
+    required String name,
+    LxScriptProbeResult? probeResult,
+  }) async {
+    final displayName = name.trim();
+    if (displayName.isEmpty) {
+      throw const PluginException('invalid-package', '请填写脚本名称');
+    }
+    if (displayName.runes.length > 64) {
+      throw const PluginException('invalid-package', '脚本名称不能超过 64 个字符');
+    }
+    final probe = probeResult ?? await probeLxScript(code);
+    final pluginId = lxPluginIdForName(displayName);
+    InstalledPluginRecord? existing;
+    for (final entry in _entries.values) {
+      if (entry.record.id == pluginId) {
+        existing = entry.record;
+        break;
+      }
+    }
+    var version = probe.meta.version ?? '1.0.0';
+    if (existing != null &&
+        comparePluginVersions(version, existing.version) <= 0) {
+      version = _bumpPatch(existing.version);
+    }
+    final manifestJson = buildLxManifestJson(
+      name: displayName,
+      pluginId: pluginId,
+      version: version,
+      author: probe.meta.author,
+      description: probe.meta.description,
+      platforms: probe.platforms,
+    );
+    final runtimeCode = buildLxRuntimeCode(
+      scriptCode: code,
+      configSources: buildLxRuntimeConfigSources(
+        pluginId: pluginId,
+        platforms: probe.platforms,
+      ),
+    );
+    final files = <String, Uint8List>{
+      'plugin.json': Uint8List.fromList(
+        utf8.encode(const JsonEncoder.withIndent('  ').convert(manifestJson)),
+      ),
+      'index.js': Uint8List.fromList(utf8.encode(runtimeCode)),
+    };
+    return _repo.stageLxFiles(
+      manifestJson: manifestJson,
+      files: files,
+      records: _records(),
+    );
+  }
+
+  /// 一步完成：探测 → 落盘 → 安装 → 启用。失败时清理 staging。
+  Future<InstalledPluginRecord> importLxScript({
+    required String code,
+    required String name,
+    LxScriptProbeResult? probeResult,
+    PluginOrigin origin = const PluginOrigin.file(),
+  }) async {
+    final staged = await stageLxScript(
+      code: code,
+      name: name,
+      probeResult: probeResult,
+    );
+    var committed = false;
+    try {
+      final record = await installStaged(staged, origin: origin);
+      committed = true;
+      await enablePlugin(record.id);
+      return _entries[record.id]?.record ?? record;
+    } finally {
+      if (!committed) {
+        try {
+          await _repo.discardStaged(staged);
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// 设置洛雪脚本的取流优先级（1 优先 / 0 普通 / -1 后置），启用中即时生效。
+  Future<void> setLxPriority(String id, int priority) async {
+    final entry = _entries[id];
+    if (entry == null || !(entry.manifest?.isLxScript ?? false)) return;
+    final normalized = normalizeLxPriority(priority);
+    if (entry.record.lxPriority == normalized) return;
+    final updated = entry.record.copyWith(lxPriority: normalized);
+    _entries[id] = PluginEntryState(
+      record: updated,
+      manifest: entry.manifest,
+      status: entry.status,
+      error: entry.error,
+      digestMismatch: entry.digestMismatch,
+    );
+    await _saveRecord(updated);
+    _emit();
+    final running = _running[id];
+    if (running != null) {
+      running.lxPriority = normalized;
+      for (final resolver in running.resolvers) {
+        if (resolver is PluginCommunityResolver) resolver.priority = normalized;
+      }
+      _syncRegistries();
+    }
+  }
+
+  /// 切换某个洛雪脚本是否允许 HTTP 明文请求 / 播放地址；启用中会即时重载。
+  Future<void> setLxAllowHttp(String id, bool allow) async {
+    final entry = _entries[id];
+    if (entry == null || !(entry.manifest?.isLxScript ?? false)) return;
+    if (entry.record.lxAllowHttp == allow) return;
+    final updated = entry.record.copyWith(lxAllowHttp: allow);
+    _entries[id] = PluginEntryState(
+      record: updated,
+      manifest: entry.manifest,
+      status: entry.status,
+      error: entry.error,
+      digestMismatch: entry.digestMismatch,
+    );
+    await _saveRecord(updated);
+    _emit();
+    if (updated.enabled && entry.manifest != null) {
+      await _start(updated, entry.manifest!);
+    }
+  }
+
+  String _bumpPatch(String version) {
+    final parts = version.split('.');
+    final major = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 1 : 1;
+    final minor = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    final patch = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : 0;
+    return '$major.$minor.${patch + 1}';
   }
 
   Future<List<Map<String, Object?>>> logsFor(String id) => _repo.readLogs(id);
@@ -1090,6 +1359,19 @@ final pluginLogSinkProvider =
       return (pluginId, level, message) {
         final repo = ref.read(pluginRepositoryProvider);
         unawaited(repo.appendLog(pluginId, level: level, message: message));
+        final logLevel = switch (level.toLowerCase()) {
+          'debug' => KesongLogLevel.debug,
+          'warn' || 'warning' => KesongLogLevel.warn,
+          'error' => KesongLogLevel.error,
+          _ => KesongLogLevel.info,
+        };
+        KesongLog.instance.log(
+          logLevel,
+          'plugin',
+          'plugin.log',
+          message: message,
+          fields: <String, Object?>{'pluginId': pluginId},
+        );
       };
     });
 
@@ -1168,6 +1450,7 @@ class _RunningPlugin {
     required this.runtime,
     required this.repo,
     required this.storageMirror,
+    this.lxPriority = 0,
     this.onDispose,
   });
 
@@ -1175,6 +1458,7 @@ class _RunningPlugin {
   final PluginManifest manifest;
   final _GuardedRuntime runtime;
   final PluginRepository repo;
+  int lxPriority;
   final void Function()? onDispose;
   final Set<String> registeredSourceIds = <String>{};
   final Map<String, RegisteredSource> registrations =

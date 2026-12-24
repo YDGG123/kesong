@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../player/models/quality_preference.dart';
 import '../../player/models/track.dart';
 
 /// 一条离线缓存记录。音频文件在原生沙盒里，其余元数据都在本地索引里。
@@ -23,6 +24,8 @@ class CacheEntry {
     this.bitrate,
     this.resolveRev,
     this.upgradeSkippedFor,
+    this.upgradeSkippedAtMs,
+    this.downloaded = false,
   });
 
   final String id;
@@ -45,20 +48,53 @@ class CacheEntry {
   final int? lyricV;
   final int? bitrate;
 
-  /// 取流规则版本：旧版本用错了 album_audio_id，酷狗高品/无损缓存可能是别的歌。
+  /// 取流规则版本：旧版本用错了 album_audio_id，酷狗高品/无损缓存可能是别的歌，
   final int? resolveRev;
 
-  /// 已经尝试过在线升级但没换到明显更好的文件时，记下当时的音质偏好名。
+  /// 已经尝试过在线升级但没换到明显更好的文件时，记下当时的音质偏好名
   final String? upgradeSkippedFor;
+
+  /// 「升级没换到更好文件」标记写入时间（epoch ms）。
+  final int? upgradeSkippedAtMs;
+
+  /// 同一音质偏好下的「升级无改善」标记是否仍在有效期内（默认 30 分钟）。
+  bool isUpgradeSkippedRecently(
+    AudioQualityPreference preference, {
+    DateTime? now,
+    Duration ttl = kCacheUpgradeSkipTtl,
+  }) {
+    if (upgradeSkippedFor != preference.name) return false;
+    final ts = upgradeSkippedAtMs;
+    if (ts == null || ts <= 0) return true;
+    final current = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    return current - ts < ttl.inMilliseconds;
+  }
+
+  /// 用户主动下载保留的歌曲：不参与自动缓存上限淘汰，清空自动缓存时保留。
+  final bool downloaded;
 
   bool get hasCover => (coverPath ?? '').isNotEmpty;
 
   String get qualityLabel {
-    final rate = kbps ?? 0;
+    final storedKbps = kbps ?? 0;
+    final rate = storedKbps > 0
+        ? storedKbps
+        : ((bitrate ?? 0) > 0 ? (bitrate! / 1000).round() : 0);
     if (rate >= 700) return '无损';
     if (rate >= 192) return '高品';
     if (rate > 0) return '标准';
     return '音频';
+  }
+
+  int get qualityRank {
+    final rate = bitrate ?? ((kbps ?? 0) > 0 ? (kbps! * 1000) : null);
+    return qualityRankForBitrate(rate);
+  }
+
+  /// 码率未知时按够用处理，避免对已有缓存反复重新取流。
+  bool meetsPreference(AudioQualityPreference preference) {
+    final rank = qualityRank;
+    return rank == 0 || rank >= preference.expectedRank;
   }
 
   CacheEntry copyWith({
@@ -77,6 +113,8 @@ class CacheEntry {
     Object? lyricV = _unset,
     Object? bitrate = _unset,
     Object? upgradeSkippedFor = _unset,
+    Object? upgradeSkippedAtMs = _unset,
+    Object? downloaded = _unset,
   }) {
     return CacheEntry(
       id: id,
@@ -104,6 +142,12 @@ class CacheEntry {
       upgradeSkippedFor: identical(upgradeSkippedFor, _unset)
           ? this.upgradeSkippedFor
           : upgradeSkippedFor as String?,
+      upgradeSkippedAtMs: identical(upgradeSkippedAtMs, _unset)
+          ? this.upgradeSkippedAtMs
+          : upgradeSkippedAtMs as int?,
+      downloaded: identical(downloaded, _unset)
+          ? this.downloaded
+          : downloaded == true,
     );
   }
 
@@ -125,6 +169,8 @@ class CacheEntry {
     if (bitrate != null) 'bitrate': bitrate,
     if (resolveRev != null) 'rv': resolveRev,
     if (upgradeSkippedFor != null) 'upgradeSkippedFor': upgradeSkippedFor,
+    if (upgradeSkippedAtMs != null) 'upgradeSkippedAtMs': upgradeSkippedAtMs,
+    if (downloaded) 'downloaded': true,
   };
 
   static CacheEntry? fromJson(Object? raw) {
@@ -163,13 +209,24 @@ class CacheEntry {
       bitrate: bitrateRaw is num ? bitrateRaw.toInt() : null,
       resolveRev: resolveRevRaw is num ? resolveRevRaw.toInt() : null,
       upgradeSkippedFor: raw['upgradeSkippedFor'] as String?,
+      // 旧版本没有记录跳过时间：升级到新版时给一个 30 分钟宽限期，到期后自然恢复升级尝试，
+      // 不会在升级后立刻对所有旧缓存重新发起一轮在线取流，也不会永久锁死。
+      upgradeSkippedAtMs: raw['upgradeSkippedAtMs'] is num
+          ? (raw['upgradeSkippedAtMs'] as num).toInt()
+          : (raw['upgradeSkippedFor'] is String
+                ? DateTime.now().millisecondsSinceEpoch
+                : null),
+      downloaded: raw['downloaded'] == true,
     );
   }
 }
 
 const Object _unset = Object();
 
-/// 旧版缓存目录（改名前）→ 当前目录。
+/// 「在线升级没换到更好文件」标记的有效期：30 分钟后自动允许重新尝试升级。
+const Duration kCacheUpgradeSkipTtl = Duration(minutes: 30);
+
+/// 旧版缓存目录（改名前）→ 当前目录。原生侧会把旧目录整体迁到新目录，
 String migrateLegacyCachePath(String path) {
   final out = path
       .replaceAll('/moe-audio/', '/kesong-audio/')
@@ -232,6 +289,17 @@ class CacheState {
   int get totalBytes =>
       entries.values.fold<int>(0, (sum, entry) => sum + entry.size);
   int get count => entries.length;
+
+  Iterable<CacheEntry> get downloadedEntries =>
+      entries.values.where((entry) => entry.downloaded);
+  Iterable<CacheEntry> get autoCacheEntries =>
+      entries.values.where((entry) => !entry.downloaded);
+  int get downloadedCount => downloadedEntries.length;
+  int get downloadedBytes =>
+      downloadedEntries.fold<int>(0, (sum, entry) => sum + entry.size);
+  int get autoCacheCount => autoCacheEntries.length;
+  int get autoCacheBytes =>
+      autoCacheEntries.fold<int>(0, (sum, entry) => sum + entry.size);
   int get activeCount => progress.values.where((item) => item.isActive).length;
   int get errorCount => progress.values.where((item) => item.isError).length;
 

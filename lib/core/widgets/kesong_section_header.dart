@@ -51,27 +51,37 @@ class KesongSectionHeader extends StatelessWidget {
             KesongPressable(
               onTap: onAction,
               scale: 0.95,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KesongSpace.xxs,
-                  vertical: KesongSpace.xxs,
+              // 文字操作视觉轻量，但触控区域补足到 44pt。
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: KesongTouch.minTarget,
+                  minWidth: KesongTouch.minTarget,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      actionLabel!,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.accentInk,
-                      ),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: KesongSpace.xxs,
                     ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: colors.accentInk,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          actionLabel!,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.accentInk,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: colors.accentInk,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -47,7 +47,7 @@ class KesongMascot extends ConsumerStatefulWidget {
   final KesongMascotPose pose;
   final double size;
 
-  /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）。
+  /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）；
   final bool breathe;
 
   @override
@@ -96,7 +96,8 @@ class _KesongMascotState extends ConsumerState<KesongMascot>
     final reduceMotion = ref.watch(
       appSettingsProvider.select((settings) => settings.reduceMotion),
     );
-    // 只让动画在测试环境停住（WidgetTester.pumpAndSettle 需要画面静止）。
+    // 只让动画在测试环境停住（WidgetTester.pumpAndSettle 需要画面静止），
+    // 真机 debug 与 release 都会持续动；设置里的「减弱动效」同样会停住。
     final animate =
         widget.breathe && !reduceMotion && !KesongMascotMotion.isTestBinding;
     _sync(animate);
@@ -154,7 +155,7 @@ class KesongMascotMotion {
   final double growX;
   final double growY;
 
-  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画。
+  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画，
   static bool get isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 

@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../core/app_info.dart';
+import '../../../core/diagnostics/kesong_log.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_manifest.dart';
+import '../lx/lx_network_guard.dart';
+import '../lx/lx_stream_probe.dart';
 import '../runtime/plugin_runtime.dart';
 import 'plugin_codec.dart';
 import 'plugin_cookies.dart';
 import 'plugin_crypto.dart';
 import 'plugin_http_transport.dart';
+import 'plugin_upstream_throttle.dart';
 import '../auth/plugin_risk_verify.dart';
 import '../auth/plugin_web_session.dart';
 import 'plugin_secrets.dart';
@@ -36,8 +40,15 @@ class HostBridge {
     this.isLoginFlowActive,
     this.maxResponseBytes = 8 * 1024 * 1024,
     PluginWebSocketConnector? webSocketConnector,
+    this.lxAllowHttp = false,
+    LxNetworkGuard? lxNetworkGuard,
+    this.lxMaxResponseBytes = 4 * 1024 * 1024,
+    this.lxMaxConcurrent = 8,
+    PluginUpstreamThrottle? upstreamThrottle,
   }) : _transport = transport ?? IoPluginHttpTransport(),
+       _lxGuard = lxNetworkGuard ?? LxNetworkGuard(),
        _cookies = cookies ?? PluginCookieJar(),
+       upstreamThrottle = upstreamThrottle ?? PluginUpstreamThrottle.shared,
        _webSocketConnector = webSocketConnector ?? connectIoPluginWebSocket;
 
   final PluginManifest manifest;
@@ -47,6 +58,14 @@ class HostBridge {
   final String language;
   final String deviceId;
   final int maxResponseBytes;
+
+  /// 仅洛雪兼容脚本：是否允许 HTTP 明文请求与 HTTP 播放地址。
+  final bool lxAllowHttp;
+  final int lxMaxResponseBytes;
+  final int lxMaxConcurrent;
+
+  /// 跨插件共享的上游限流与风控冷却器。
+  final PluginUpstreamThrottle upstreamThrottle;
 
   /// storage.set / storage.remove 落盘通知：`removed=true` 时 [value] 为 null。
   final void Function(String key, Object? value, bool removed) onStorageWrite;
@@ -70,6 +89,8 @@ class HostBridge {
   final bool Function()? isLoginFlowActive;
 
   PluginHttpTransport _transport;
+  final LxNetworkGuard _lxGuard;
+  int _lxActive = 0;
   final PluginCookieJar _cookies;
   PluginWebSocketConnector _webSocketConnector;
   final Map<String, PluginWebSocketSession> _webSockets =
@@ -85,7 +106,7 @@ class HostBridge {
   set webSocketConnector(PluginWebSocketConnector value) =>
       _webSocketConnector = value;
 
-  /// 插件请求的默认 UA：用桌面浏览器 UA，避免部分开放接口（如 iTunes Search API）。
+  /// 插件请求的默认 UA：用桌面浏览器 UA，避免部分开放接口（如 iTunes Search API）
   static const String _defaultUserAgent =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
       'AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -113,6 +134,9 @@ class HostBridge {
       return null;
     }
     if (name == 'net.fetch') return _netFetch(args);
+    if (name == 'lx.fetch') return _lxFetch(args);
+    if (name == 'lx.probeUrl') return _lxProbeUrl(args);
+    if (name == 'lx.checkUrl') return _lxCheckUrl(args);
     if (name.startsWith('net.websocket.')) return _netWebSocket(name, args);
     if (name.startsWith('net.cookies.')) return _netCookies(name, args);
     if (name.startsWith('crypto.')) return _crypto(name, args);
@@ -171,6 +195,13 @@ class HostBridge {
       PluginErrorCodes.invalidArgument,
       '$what 必须是字符串、字节数组或 {hex}/{base64}',
     );
+  }
+
+  /// 在途合并键：HTTP 方法 + 完整 URL（含音质等 query）+ 请求体字节，确保只有完全相同的
+  static String _fetchDedupKey(String method, Uri uri, Uint8List? body) {
+    final methodUpper = method.toUpperCase();
+    final bodyTag = (body == null || body.isEmpty) ? '' : base64Encode(body);
+    return '$methodUpper ${uri.toString()}|$bodyTag';
   }
 
   static Object _formatBytes(
@@ -552,7 +583,8 @@ class HostBridge {
           if (item != null) merged[k]!.add(item.toString());
         }
       });
-      // 自己拼接 query：Uri.replace(queryParameters:) 会把空字符串值写成裸 key。
+      // 自己拼接 query：Uri.replace(queryParameters:) 会把空字符串值写成裸 key
+      //（`token` 而不是 `token=`），酷狗等按原始 query 验签的接口会直接拒签（20006）。
       final pairs = <String>[];
       merged.forEach((key, values) {
         final encodedKey = Uri.encodeQueryComponent(key);
@@ -679,13 +711,19 @@ class HostBridge {
           requestHeaders['Cookie'] = cookieHeader;
         }
       }
-      final response = await _transport.send(
-        method: currentMethod,
-        url: currentUri,
-        headers: requestHeaders,
-        body: currentBody,
-        timeout: timeout - stopwatch.elapsed,
-        maxBytes: maxResponseBytes,
+      final response = await upstreamThrottle.sendGuarded(
+        currentUri,
+        () => _transport.send(
+          method: currentMethod,
+          url: currentUri,
+          headers: requestHeaders,
+          body: currentBody,
+          timeout: timeout - stopwatch.elapsed,
+          maxBytes: maxResponseBytes,
+        ),
+        dedupKey: _fetchDedupKey(currentMethod, currentUri, currentBody),
+        onCooldownStarted: (cooldown) =>
+            _reportUpstreamCooldown(currentUri.host, cooldown),
       );
       if (useCookies && response.setCookies.isNotEmpty) {
         if (_cookies.absorb(currentUri, response.setCookies)) {
@@ -751,6 +789,317 @@ class HostBridge {
     throw const PluginException(PluginErrorCodes.network, '重定向次数过多');
   }
 
+  // ---------- 洛雪兼容网络通道 ----------
+
+  void _lxLog(String level, String message) {
+    try {
+      onLog(level, message);
+    } catch (_) {}
+  }
+
+  /// 首次进入上游风控冷却时写全局诊断 warn（冷却期内被拦截/迟到的响应不会重复刷）。
+  void _reportUpstreamCooldown(String host, Duration cooldown) {
+    final seconds = cooldown.inSeconds;
+    KesongLog.instance.warn(
+      'plugin',
+      'plugin.upstream.cooldown',
+      message: '上游接口触发风控冷却：$host（约 ${seconds}s 后恢复）',
+      fields: <String, Object?>{'host': host, 'cooldownSeconds': seconds},
+    );
+  }
+
+  Future<Object?> _lxCheckUrl(List<Object?> args) async {
+    if (!manifest.isLxScript) {
+      throw const PluginException(
+        PluginErrorCodes.permissionDenied,
+        '当前插件不支持洛雪兼容网络通道',
+      );
+    }
+    _requirePermission('net');
+    final url = args.isEmpty ? '' : _asString(args.first, 'url');
+    return _lxGuard.isAllowedUrl(url, allowHttp: lxAllowHttp);
+  }
+
+  Future<Object?> _lxFetch(List<Object?> args) async {
+    if (!manifest.isLxScript) {
+      throw const PluginException(
+        PluginErrorCodes.permissionDenied,
+        '当前插件不支持洛雪兼容网络通道',
+      );
+    }
+    _requirePermission('net');
+    if (args.isEmpty) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        'fetch 需要 url',
+      );
+    }
+    final rawUrl = _asString(args[0], 'url').trim();
+    final opts = args.length > 1 ? _asMap(args[1]) : const <String, Object?>{};
+    final Uri parsed;
+    try {
+      parsed = await _lxGuard.ensureAllowedUrl(rawUrl, allowHttp: lxAllowHttp);
+    } on PluginException catch (error) {
+      _lxLog('warn', '洛雪请求被拦截：${error.message}');
+      rethrow;
+    }
+
+    // query 合并
+    var uri = parsed;
+    final query = opts['query'];
+    if (query is Map && query.isNotEmpty) {
+      final merged = <String, List<String>>{};
+      uri.queryParametersAll.forEach((k, v) => merged[k] = List<String>.of(v));
+      query.forEach((key, value) {
+        final k = key.toString();
+        if (value == null) return;
+        final values = value is List ? value : <Object?>[value];
+        merged.putIfAbsent(k, () => <String>[]);
+        for (final item in values) {
+          if (item != null) merged[k]!.add(item.toString());
+        }
+      });
+      final pairs = <String>[];
+      merged.forEach((key, values) {
+        final encodedKey = Uri.encodeQueryComponent(key);
+        for (final value in values) {
+          pairs.add('$encodedKey=${Uri.encodeQueryComponent(value)}');
+        }
+      });
+      uri = uri.replace(query: pairs.join('&'));
+    }
+
+    final hasBody =
+        opts.containsKey('json') ||
+        opts.containsKey('form') ||
+        opts.containsKey('body');
+    var method =
+        opts['method'] is String && (opts['method'] as String).trim().isNotEmpty
+        ? (opts['method'] as String).trim().toUpperCase()
+        : (hasBody ? 'POST' : 'GET');
+    if (!const <String>{'GET', 'POST', 'HEAD'}.contains(method)) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        '洛雪兼容通道仅允许 GET / POST / HEAD 请求',
+      );
+    }
+
+    final headers = <String, String>{};
+    final rawHeaders = opts['headers'];
+    if (rawHeaders is Map) {
+      rawHeaders.forEach((key, value) {
+        if (value == null) return;
+        final name = key.toString();
+        final lower = name.toLowerCase();
+        if (const <String>{
+          'content-length',
+          'connection',
+          'transfer-encoding',
+          'upgrade',
+        }.contains(lower)) {
+          return;
+        }
+        headers[name] = value.toString();
+      });
+    }
+    bool hasHeader(String name) =>
+        headers.keys.any((k) => k.toLowerCase() == name);
+    if (!hasHeader('user-agent')) {
+      headers['User-Agent'] = _defaultUserAgent;
+    }
+
+    Uint8List? body;
+    if (opts.containsKey('json')) {
+      if (!hasHeader('content-type')) {
+        headers['Content-Type'] = 'application/json; charset=utf-8';
+      }
+      body = Uint8List.fromList(utf8.encode(jsonEncode(opts['json'])));
+    } else if (opts.containsKey('form')) {
+      if (!hasHeader('content-type')) {
+        headers['Content-Type'] =
+            'application/x-www-form-urlencoded; charset=utf-8';
+      }
+      final form = _asMap(opts['form']);
+      final pairs = <String>[];
+      form.forEach((key, value) {
+        if (value == null) return;
+        if (value is List) {
+          for (final item in value) {
+            pairs.add(
+              '${Uri.encodeQueryComponent(key)}=${Uri.encodeQueryComponent(item.toString())}',
+            );
+          }
+        } else {
+          pairs.add(
+            '${Uri.encodeQueryComponent(key)}=${Uri.encodeQueryComponent(value.toString())}',
+          );
+        }
+      });
+      body = Uint8List.fromList(utf8.encode(pairs.join('&')));
+    } else if (opts.containsKey('body')) {
+      final rawBody = opts['body'];
+      if (rawBody != null) {
+        body = _asBytes(rawBody, what: 'body');
+        if (rawBody is String && !hasHeader('content-type')) {
+          headers['Content-Type'] = 'text/plain; charset=utf-8';
+        }
+      }
+    }
+    if (method == 'GET' || method == 'HEAD') body = null;
+
+    var timeoutMs = _defaultFetchTimeoutMs;
+    final rawTimeout = opts['timeout'];
+    if (rawTimeout is num) {
+      timeoutMs = rawTimeout.round();
+      if (timeoutMs <= 0) timeoutMs = _defaultFetchTimeoutMs;
+      if (timeoutMs > 30000) timeoutMs = 30000;
+    }
+    final timeout = Duration(milliseconds: timeoutMs);
+
+    final redirectMode = opts['redirect'] is String
+        ? (opts['redirect'] as String).toLowerCase()
+        : 'follow';
+    if (!const <String>{'follow', 'manual', 'error'}.contains(redirectMode)) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        "redirect 只能是 'follow' | 'manual' | 'error'",
+      );
+    }
+
+    if (_lxActive >= lxMaxConcurrent) {
+      _lxLog('warn', '洛雪请求并发已达上限，本次请求被拒绝');
+      throw const PluginException(PluginErrorCodes.network, '请求过于频繁，请稍后再试');
+    }
+    _lxActive++;
+    var currentUri = uri;
+    var currentMethod = method;
+    var currentBody = body;
+    final stopwatch = Stopwatch()..start();
+    final logPath =
+        '${currentUri.scheme}://${currentUri.host}${currentUri.path}';
+    try {
+      for (var hop = 0; hop < 6; hop++) {
+        final remaining = timeout - stopwatch.elapsed;
+        if (remaining <= Duration.zero) {
+          throw const PluginException(
+            PluginErrorCodes.network,
+            '请求超时，请检查网络后重试',
+          );
+        }
+        final PluginHttpResponseData response;
+        try {
+          response = await upstreamThrottle.sendGuarded(
+            currentUri,
+            () => _transport.send(
+              method: currentMethod,
+              url: currentUri,
+              headers: Map<String, String>.of(headers),
+              body: currentBody,
+              timeout: remaining,
+              maxBytes: lxMaxResponseBytes,
+            ),
+            dedupKey: _fetchDedupKey(currentMethod, currentUri, currentBody),
+            onCooldownStarted: (cooldown) {
+              _reportUpstreamCooldown(currentUri.host, cooldown);
+              _lxLog(
+                'warn',
+                '上游接口触发风控冷却：${currentUri.host}'
+                    '（约 ${cooldown.inSeconds}s 后恢复）',
+              );
+            },
+          );
+        } on PluginException catch (error) {
+          if (!isUpstreamThrottleMessage(error.message)) {
+            _lxLog('warn', '洛雪请求 $currentMethod $logPath 失败：${error.message}');
+          }
+          rethrow;
+        }
+        final location = response.headers['location'];
+        final isRedirect = const <int>{
+          301,
+          302,
+          303,
+          307,
+          308,
+        }.contains(response.status);
+        if (isRedirect && location != null && location.isNotEmpty) {
+          if (redirectMode == 'manual') {
+            _lxLog(
+              'info',
+              '洛雪请求 $currentMethod $logPath → ${response.status}（不跟随重定向）',
+            );
+            return _encodeLxFetchResponse(response, currentUri);
+          }
+          if (redirectMode == 'error') {
+            throw const PluginException(
+              PluginErrorCodes.network,
+              '请求被重定向，已按设置拒绝',
+            );
+          }
+          if (hop == 5) {
+            throw const PluginException(PluginErrorCodes.network, '重定向次数过多');
+          }
+          final Uri nextRaw;
+          try {
+            nextRaw = currentUri.resolve(location);
+          } on FormatException {
+            throw const PluginException(PluginErrorCodes.network, '重定向地址不合法');
+          }
+          final Uri next;
+          try {
+            next = await _lxGuard.ensureAllowedUrl(
+              nextRaw.toString(),
+              allowHttp: lxAllowHttp,
+            );
+          } on PluginException catch (error) {
+            _lxLog('warn', '洛雪重定向被拦截：${error.message}');
+            rethrow;
+          }
+          if (response.status == 303 ||
+              ((response.status == 301 || response.status == 302) &&
+                  currentMethod == 'POST')) {
+            currentMethod = 'GET';
+            currentBody = null;
+            headers.removeWhere(
+              (k, _) => const <String>{
+                'content-type',
+                'content-length',
+              }.contains(k.toLowerCase()),
+            );
+          }
+          currentUri = next;
+          continue;
+        }
+        final elapsedMs = stopwatch.elapsedMilliseconds;
+        final ok = response.status >= 200 && response.status < 300;
+        if (!ok || elapsedMs >= 2000) {
+          _lxLog(
+            ok ? 'info' : 'warn',
+            '洛雪请求 $currentMethod $logPath → ${response.status}'
+            '（${elapsedMs}ms）',
+          );
+        }
+        return _encodeLxFetchResponse(response, currentUri);
+      }
+      throw const PluginException(PluginErrorCodes.network, '重定向次数过多');
+    } finally {
+      _lxActive--;
+    }
+  }
+
+  Map<String, Object?> _encodeLxFetchResponse(
+    PluginHttpResponseData response,
+    Uri finalUri,
+  ) {
+    return <String, Object?>{
+      'ok': response.status >= 200 && response.status < 300,
+      'status': response.status,
+      'url': finalUri.toString(),
+      'headers': response.headers,
+      'body': response.body,
+    };
+  }
+
   Map<String, Object?> _encodeFetchResponse(
     PluginHttpResponseData response,
     Uri finalUri,
@@ -763,6 +1112,266 @@ class HostBridge {
       'body': response.body,
     };
   }
+
+  /// 供洛雪兼容 shim 核验候选链接的真实码率：发 `Range: bytes=0-4095` 流式探测，
+  Future<Object?> _lxProbeUrl(List<Object?> args) async {
+    if (!manifest.isLxScript) {
+      throw const PluginException(
+        PluginErrorCodes.hostNotAllowed,
+        '当前插件不支持洛雪兼容网络通道',
+      );
+    }
+    _requirePermission('net');
+    if (args.isEmpty) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        'probeUrl 需要 url',
+      );
+    }
+    final rawUrl = _asString(args[0], 'url').trim();
+    final opts = args.length > 1 ? _asMap(args[1]) : const <String, Object?>{};
+    final rawSeconds = opts['seconds'];
+    final seconds = rawSeconds is num ? rawSeconds.toDouble() : 0.0;
+    var timeoutMs = 3500;
+    final rawTimeout = opts['timeoutMs'];
+    if (rawTimeout is num && rawTimeout.isFinite && rawTimeout.round() > 0) {
+      timeoutMs = rawTimeout.round().clamp(1000, 8000);
+    }
+    final timeout = Duration(milliseconds: timeoutMs);
+
+    final headers = <String, String>{};
+    final rawHeaders = opts['headers'];
+    if (rawHeaders is Map) {
+      rawHeaders.forEach((key, value) {
+        if (value == null) return;
+        final name = key.toString();
+        final lower = name.toLowerCase();
+        if (const <String>{
+          'cookie',
+          'host',
+          'content-length',
+          'connection',
+          'transfer-encoding',
+          'upgrade',
+          'range',
+        }.contains(lower)) {
+          return;
+        }
+        headers[name] = value.toString();
+      });
+    }
+    headers['Range'] = 'bytes=0-4095';
+    if (!headers.keys.any((k) => k.toLowerCase() == 'user-agent')) {
+      headers['User-Agent'] = _defaultUserAgent;
+    }
+
+    Uri currentUri = await _lxGuard.ensureAllowedUrl(
+      rawUrl,
+      allowHttp: lxAllowHttp,
+    );
+    final stopwatch = Stopwatch()..start();
+
+    Map<String, Object?> buildResult({
+      required bool ok,
+      required bool reachable,
+      required bool playable,
+      required int status,
+      required int totalBytes,
+      required String contentType,
+      required List<int> headBytes,
+      String? fallbackFormat,
+      String? error,
+    }) {
+      final detected = probeAudioFormat(
+        url: currentUri.toString(),
+        contentType: contentType,
+        headBytes: headBytes,
+      );
+      final format = detected.isNotEmpty
+          ? detected
+          : (fallbackFormat ?? '').trim().toLowerCase();
+      final nonAudio = isNonAudioStream(
+        contentType: contentType,
+        headBytes: headBytes,
+        format: format,
+      );
+      final bitrate = probeBitrateBps(totalBytes, seconds);
+      final partial = playable && bitrate != null && bitrate < 40000;
+      return <String, Object?>{
+        'ok': ok,
+        'reachable': reachable,
+        'status': status,
+        'playable': playable && !nonAudio,
+        if (totalBytes > 0) 'totalBytes': totalBytes,
+        'bitrate': ?bitrate,
+        'format': format,
+        'isFlac': format == 'flac',
+        'partial': partial,
+        'contentType': contentType,
+        'error': ?error,
+      };
+    }
+
+    String headerValue(Map<String, String> map, String name) {
+      for (final entry in map.entries) {
+        if (entry.key.toLowerCase() == name) return entry.value;
+      }
+      return '';
+    }
+
+    for (var hop = 0; hop < 6; hop++) {
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        return buildResult(
+          ok: false,
+          reachable: false,
+          playable: false,
+          status: 0,
+          totalBytes: 0,
+          contentType: '',
+          headBytes: const <int>[],
+          error: '探测超时',
+        );
+      }
+      try {
+        final PluginHttpResponseData response;
+        try {
+          response = await upstreamThrottle.sendGuarded(
+            currentUri,
+            () => _transport.send(
+              method: 'GET',
+              url: currentUri,
+              headers: Map<String, String>.of(headers),
+              body: null,
+              timeout: remaining,
+              maxBytes: 64 * 1024,
+            ),
+            onCooldownStarted: (cooldown) {
+              _reportUpstreamCooldown(currentUri.host, cooldown);
+              _lxLog(
+                'warn',
+                '上游探测触发风控冷却：${currentUri.host}'
+                    '（约 ${cooldown.inSeconds}s 后恢复）',
+              );
+            },
+          );
+        } on PluginException catch (error) {
+          // 服务器忽略 Range 直接返回完整音频时传输层会因超过 64KB 主动中止；
+          // 此时补一次 HEAD 拿 Content-Length / Content-Type，不下载整文件。
+          if (error.message.contains('响应过大')) {
+            final headRemaining = timeout - stopwatch.elapsed;
+            Map<String, String> headHeaders = responseHeadersFallback;
+            int headStatus = 200;
+            if (headRemaining > Duration.zero) {
+              try {
+                final head = await upstreamThrottle.sendGuarded(
+                  currentUri,
+                  () => _transport.send(
+                    method: 'HEAD',
+                    url: currentUri,
+                    headers: <String, String>{...headers}..remove('Range'),
+                    body: null,
+                    timeout: headRemaining,
+                    maxBytes: 1024,
+                  ),
+                );
+                headHeaders = head.headers;
+                headStatus = head.status;
+              } catch (_) {}
+            }
+            final headOk = headStatus >= 200 && headStatus < 400;
+            final total = headOk ? (probeTotalBytes(headHeaders) ?? 0) : 0;
+            final ct = headerValue(headHeaders, 'content-type');
+            return buildResult(
+              ok: headOk,
+              reachable: true,
+              playable: headOk,
+              status: headStatus,
+              totalBytes: total,
+              contentType: ct,
+              headBytes: const <int>[],
+              fallbackFormat: opts['format'] is String
+                  ? opts['format'] as String
+                  : null,
+            );
+          }
+          if (isUpstreamThrottleMessage(error.message)) rethrow;
+          return buildResult(
+            ok: false,
+            reachable: false,
+            playable: false,
+            status: 0,
+            totalBytes: 0,
+            contentType: '',
+            headBytes: const <int>[],
+            error: error.message,
+          );
+        }
+
+        final contentType = headerValue(response.headers, 'content-type');
+        final locationRaw = headerValue(response.headers, 'location');
+        final location = locationRaw.isEmpty ? null : locationRaw;
+        final isRedirect = const <int>{
+          301,
+          302,
+          303,
+          307,
+          308,
+        }.contains(response.status);
+        if (isRedirect && location != null && location.isNotEmpty) {
+          final nextRaw = currentUri.resolve(location);
+          currentUri = await _lxGuard.ensureAllowedUrl(
+            nextRaw.toString(),
+            allowHttp: lxAllowHttp,
+          );
+          continue;
+        }
+
+        final isOk = response.status >= 200 && response.status < 300;
+        final totalBytes = isOk ? (probeTotalBytes(response.headers) ?? 0) : 0;
+        final headBytes = response.body.length <= 64
+            ? response.body
+            : response.body.sublist(0, 64);
+        return buildResult(
+          ok: isOk,
+          reachable: true,
+          playable: isOk,
+          status: response.status,
+          totalBytes: totalBytes,
+          contentType: contentType,
+          headBytes: headBytes,
+          fallbackFormat: opts['format'] is String
+              ? opts['format'] as String
+              : null,
+        );
+      } on PluginException {
+        rethrow;
+      } on FormatException {
+        return buildResult(
+          ok: false,
+          reachable: false,
+          playable: false,
+          status: 0,
+          totalBytes: 0,
+          contentType: '',
+          headBytes: const <int>[],
+          error: '重定向地址不合法',
+        );
+      }
+    }
+    return buildResult(
+      ok: false,
+      reachable: false,
+      playable: false,
+      status: 0,
+      totalBytes: 0,
+      contentType: '',
+      headBytes: const <int>[],
+      error: '重定向次数过多',
+    );
+  }
+
+  static const Map<String, String> responseHeadersFallback = <String, String>{};
 
   // ---------- host.crypto ----------
 

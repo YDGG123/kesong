@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/state/app_settings.dart';
+import '../../core/diagnostics/kesong_log.dart';
 import 'data/community_resolvers.dart';
 import 'data/kesong_http.dart';
 import 'data/lyric_fallback.dart';
@@ -16,9 +17,11 @@ import 'data/source_registry.dart';
 import 'engine/kesong_player_bridge.dart';
 import 'engine/playback_clock.dart';
 import 'engine/player_engine.dart';
+import '../account/source_membership.dart';
 import '../library/cache_controller.dart';
 import '../library/library_controller.dart';
 import '../library/models/cache_models.dart';
+import '../plugins/capabilities/plugin_upstream_throttle.dart';
 import 'models/lyric.dart';
 import 'models/quality_preference.dart';
 import 'models/song_match.dart';
@@ -56,6 +59,15 @@ class SleepTimerState {
 
   /// 播完当前曲目后暂停。
   final bool atTrackEnd;
+}
+
+/// 导出前准备缓存的结果：返回可用条目与降级/复用旧缓存的说明。
+@immutable
+class ExportPreparation {
+  const ExportPreparation({required this.entry, this.note});
+
+  final CacheEntry entry;
+  final String? note;
 }
 
 @immutable
@@ -193,6 +205,11 @@ final playerEngineProvider = Provider<PlayerEngine>((ref) {
   return engine;
 });
 
+/// 取流/播放失败后，自动跳到下一首前的单次重试间隔。
+final playbackRetryDelayProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 350),
+);
+
 /// 插件纯音源提供的社区解析器（由 PluginManager 在插件启动/停止时整体写入）。
 class PluginCommunityResolversNotifier
     extends Notifier<List<CommunityResolver>> {
@@ -284,9 +301,13 @@ class PlayerController extends Notifier<PlayerState> {
   Timer? _sleepTimer;
   int _loadToken = 0;
   double _pendingStartAt = 0;
+  String _activeAttemptId = '';
 
   /// 本轮播放里已经失败并自动跳过的曲目 id；成功开播或用户手动选曲时清空。
   final Set<String> _failedTrackIds = <String>{};
+
+  /// 本轮已经自动重试过一次的曲目 id；避免网络抖动时直接连续跳歌。
+  final Set<String> _retriedTrackIds = <String>{};
   Map<String, double> _offsets = <String, double>{};
   final Random _random = Random();
 
@@ -333,7 +354,9 @@ class PlayerController extends Notifier<PlayerState> {
       }
     }
     _failedTrackIds.clear();
-    // 队列与来源必须一次写入：FM 控制器靠 queueOrigin 判断是否在播。
+    _retriedTrackIds.clear();
+    // 队列与来源必须一次写入：FM 控制器靠 queueOrigin 判断是否在播，
+    // 分两次改会先看到旧来源 normal，把刚开播的私人 FM 误停。
     state = state.copyWith(
       queue: List<Track>.unmodifiable(list),
       index: at,
@@ -346,6 +369,7 @@ class PlayerController extends Notifier<PlayerState> {
     if (index < 0 || index >= state.queue.length) return;
     // 手动点播/切歌重新建立一次失败记录，允许再次尝试之前失败过的曲目。
     _failedTrackIds.clear();
+    _retriedTrackIds.clear();
     await _playAt(index, autoPlay: autoPlay);
   }
 
@@ -424,14 +448,60 @@ class PlayerController extends Notifier<PlayerState> {
     if (state.track == null) return;
     final maxDuration = state.duration > 0 ? state.duration : double.infinity;
     final target = seconds.clamp(0.0, maxDuration).toDouble();
+    final fromPos = _clock.position;
     _clock.seekTo(target);
+    final attemptTag = _activeAttemptId.isEmpty ? null : _activeAttemptId;
+    KesongLog.instance.info(
+      'playback',
+      'playback.seek.start',
+      message: '用户发起进度定位',
+      fields: <String, Object?>{
+        'from': fromPos,
+        'to': target,
+        'status': state.status.name,
+        'resolver': state.resolverName,
+        'bitrate': state.playbackBitrate,
+      },
+      attemptId: attemptTag,
+    );
     if (state.status == PlaybackStatus.idle) {
       _pendingStartAt = target;
       unawaited(_saveSession());
       return;
     }
     try {
-      await _engine.seek(target);
+      final outcome = await _engine.seek(target);
+      {
+        final driftSec = (outcome.position - target).abs();
+        final fields = <String, Object?>{
+          'target': outcome.target,
+          'actual': outcome.position,
+          'finished': outcome.finished,
+          'elapsedMs': outcome.elapsedMs,
+          'driftSec': driftSec,
+        };
+        if (!outcome.finished || driftSec > 1.5) {
+          KesongLog.instance.warn(
+            'playback',
+            'playback.seek.drift',
+            message: '原生进度落点偏离目标（疑似流不支持随机定位退回开头或定位被取消）',
+            fields: fields,
+            attemptId: attemptTag,
+          );
+          // 原生已退回实际播放点（如 0），把本地时钟对齐到真实位置，避免 UI 与声音脱节。
+          if (outcome.position.isFinite && outcome.position >= 0) {
+            _clock.seekTo(outcome.position);
+          }
+        } else {
+          KesongLog.instance.info(
+            'playback',
+            'playback.seek.ok',
+            message: '进度定位已落到目标位置',
+            fields: fields,
+            attemptId: attemptTag,
+          );
+        }
+      }
     } on PlayerEngineException catch (error) {
       _setError(error.message);
     }
@@ -510,6 +580,7 @@ class PlayerController extends Notifier<PlayerState> {
     final track = state.track;
     if (track == null) return;
     _failedTrackIds.clear();
+    _retriedTrackIds.clear();
     final at = _clock.position;
     await _loadAndPlay(
       track,
@@ -641,7 +712,7 @@ class PlayerController extends Notifier<PlayerState> {
     unawaited(_saveSession());
   }
 
-  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除。
+  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除；
   Future<bool> dismissTrack(Track track) async {
     if (state.queue.isEmpty) return false;
     bool matches(Track item) => sameTrack(item, track);
@@ -822,21 +893,104 @@ class PlayerController extends Notifier<PlayerState> {
     return removed;
   }
 
-  /// 不切歌、手动把某首歌取流并离线缓存（歌曲更多菜单里的「离线缓存」）。
-  Future<void> cacheTrackOffline(Track track) async {
+  /// 下载并保留某首歌：已有自动缓存直接转为已下载，不重复下载；
+  Future<void> downloadTrackOffline(Track track) async {
     await _cache.ensureReady();
-    if (_cache.entryFor(track.id) != null) return;
+    final existing = _cache.entryFor(track.id);
+    if (existing != null) {
+      if (!existing.downloaded) await _cache.markDownloaded(track.id);
+      return;
+    }
     final preference = ref.read(appSettingsProvider).qualityPreference;
-    final resolved = await ref
-        .read(musicCatalogProvider)
-        .resolve(track, preference: preference);
-    await _cache.cachePlayback(
+    final resolved = await _resolveTrack(track, preference);
+    await _cache.cachePlaybackResult(
       track: track,
       url: resolved.url,
       via: resolved.via,
       resolverName: resolved.resolverName,
       preference: preference,
+      downloaded: true,
     );
+  }
+
+  /// 兼容旧调用：离线缓存现已升级为下载保留。
+  Future<void> cacheTrackOffline(Track track) => downloadTrackOffline(track);
+
+  /// 导出前准备：优先按用户音质偏好取流；已有达标缓存直接复用并转为下载保留；
+  Future<ExportPreparation> prepareExportEntry(
+    Track track, {
+    AudioQualityPreference? preference,
+  }) async {
+    final pref = preference ?? ref.read(appSettingsProvider).qualityPreference;
+    await _cache.ensureReady();
+    final existing = _cache.entryFor(track.id);
+    final usable =
+        existing != null && existing.file.isNotEmpty && existing.size > 0;
+    if (usable && existing.meetsPreference(pref)) {
+      final entry = existing.downloaded
+          ? existing
+          : (await _cache.markDownloaded(track.id) ?? existing);
+      return ExportPreparation(entry: entry);
+    }
+    try {
+      final resolved = await _resolveTrack(track, pref);
+      final entry = await _cache.cachePlaybackResult(
+        track: track,
+        url: resolved.url,
+        via: resolved.via,
+        resolverName: resolved.resolverName,
+        preference: pref,
+        downloaded: true,
+      );
+      final latest = _cache.entryFor(track.id) ?? entry;
+      final note = latest.meetsPreference(pref)
+          ? null
+          : '音源没有${_qualityName(pref)}音质，已按${latest.qualityLabel}导出';
+      return ExportPreparation(entry: latest, note: note);
+    } catch (_) {
+      if (usable) {
+        final entry = existing.downloaded
+            ? existing
+            : (await _cache.markDownloaded(track.id) ?? existing);
+        _cache.dismissProgress(track.id);
+        return ExportPreparation(
+          entry: entry,
+          note: '在线获取失败，已导出已有的${entry.qualityLabel}缓存',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  static String _qualityName(AudioQualityPreference pref) => switch (pref) {
+    AudioQualityPreference.lossless => '无损',
+    AudioQualityPreference.high => '高品',
+    AudioQualityPreference.standard => '标准',
+  };
+
+  /// 按来源会员预判选择取流策略：会员官方优先，非会员/未知官方与补源并发。
+  Future<ResolvedPlay> _resolveTrack(
+    Track track,
+    AudioQualityPreference preference, {
+    String? attemptId,
+  }) {
+    final memberships = ref.read(sourceMembershipSnapshotProvider);
+    final refreshMembership = ref.read(membershipRefreshProvider);
+    return ref
+        .read(musicCatalogProvider)
+        .resolve(
+          track,
+          preference: preference,
+          preferOfficialFor: (MusicSource source) =>
+              memberships.forSource(source.id).isActive,
+          onPreferredOfficialFailed: (MusicSource source) {
+            unawaited(refreshMembership(source.id).catchError((Object _) {}));
+          },
+          attemptId: attemptId,
+          // 跨源酷狗 FLAC 来自酷狗官方插件会员权益：仅酷狗会员有效才启用跨源首发窗口，
+          // 未登录/非会员直接走同源链原逻辑，不白搜酷狗也不白等窗口。
+          enableCrossSourceLossless: memberships.forSource('kugou').isActive,
+        );
   }
 
   // MARK: - 内部加载
@@ -845,8 +999,32 @@ class PlayerController extends Notifier<PlayerState> {
     Track track, {
     required double startAt,
     required bool autoPlay,
+    String? retryOf,
   }) async {
     final token = ++_loadToken;
+    final attemptId = newKesongAttemptId();
+    _activeAttemptId = attemptId;
+    final log = KesongLog.instance;
+    final requestedPreference = ref.read(appSettingsProvider).qualityPreference;
+    log.info(
+      'playback',
+      'play.start',
+      message: '${track.title} · ${track.artist}',
+      fields: <String, Object?>{
+        'source': track.source.id,
+        'ref': track.ref,
+        'title': track.title,
+        'artist': track.artist,
+        'preference': requestedPreference.name,
+        'autoPlay': autoPlay,
+        'startAt': startAt,
+        'queueIndex': state.index,
+        'queueLength': state.queue.length,
+        'mode': state.mode.name,
+        if (retryOf != null && retryOf.isNotEmpty) 'retryOf': retryOf,
+      },
+      attemptId: attemptId,
+    );
     _pendingStartAt = startAt;
     _stopSaveTimer();
     _clock.reset(position: startAt);
@@ -877,12 +1055,28 @@ class PlayerController extends Notifier<PlayerState> {
     final cached = _cache.entryFor(track.id);
     if (cached != null && cached.file.isNotEmpty) {
       final cachedBitrate = _cachedBitrateOf(cached);
-      final cachedRank = qualityRankForBitrate(cachedBitrate);
+      final cachedRank = qualityRankForBitrate(
+        cachedBitrate,
+        format: cached.file.toLowerCase().endsWith('.flac') ? 'flac' : null,
+      );
       // 用户要更高音质而缓存只是低档时，先试在线升级；在线失败再回放缓存。
+      // 「上次升级没换到更好文件」只在 TTL 有效期内跳过，过期后自动恢复尝试在线升级。
       final shouldUpgrade =
           preference != AudioQualityPreference.standard &&
           cachedRank < preference.expectedRank &&
-          cached.upgradeSkippedFor != preference.name;
+          !cached.isUpgradeSkippedRecently(preference);
+      log.info(
+        'playback',
+        shouldUpgrade ? 'playback.cache.upgrade' : 'playback.cache.try',
+        message: shouldUpgrade ? '缓存音质低于偏好，尝试在线升级' : '命中离线缓存，直接播放',
+        fields: <String, Object?>{
+          'cachedBitrate': cachedBitrate,
+          'cachedQuality': cached.qualityLabel,
+          'preference': preference.name,
+          'downloaded': cached.downloaded,
+        },
+        attemptId: attemptId,
+      );
       if (!shouldUpgrade) {
         final playedLocal = await _tryPlayCached(
           track: track,
@@ -890,8 +1084,23 @@ class PlayerController extends Notifier<PlayerState> {
           token: token,
           startAt: startAt,
           autoPlay: autoPlay,
+          attemptId: attemptId,
         );
-        if (playedLocal) return;
+        if (playedLocal) {
+          log.info(
+            'playback',
+            'playback.ready',
+            message: '${track.title} · 离线缓存播放',
+            fields: <String, Object?>{
+              'via': cached.viaSource,
+              'resolver': '离线缓存',
+              'bitrate': cachedBitrate,
+              'quality': cached.qualityLabel,
+            },
+            attemptId: attemptId,
+          );
+          return;
+        }
         if (token != _loadToken) return;
       }
     }
@@ -901,11 +1110,21 @@ class PlayerController extends Notifier<PlayerState> {
 
     ResolvedPlay resolved;
     try {
-      resolved = await ref
-          .read(musicCatalogProvider)
-          .resolve(track, preference: preference);
+      resolved = await _resolveTrack(track, preference, attemptId: attemptId);
     } on SourceException catch (error) {
       if (token != _loadToken) return;
+      log.error(
+        'playback',
+        'playback.resolve.error',
+        message: error.message,
+        fields: <String, Object?>{
+          'errorType': 'source',
+          'preference': preference.name,
+          'hasCache': cached != null && cached.file.isNotEmpty,
+          'trace': error.trace,
+        },
+        attemptId: attemptId,
+      );
       if (cached != null &&
           cached.file.isNotEmpty &&
           await _tryPlayCached(
@@ -914,7 +1133,15 @@ class PlayerController extends Notifier<PlayerState> {
             token: token,
             startAt: startAt,
             autoPlay: autoPlay,
+            attemptId: attemptId,
           )) {
+        log.warn(
+          'playback',
+          'playback.cache.fallback',
+          message: '在线取流失败，回退到已有缓存',
+          fields: <String, Object?>{'failed': error.message},
+          attemptId: attemptId,
+        );
         return;
       }
       if (token != _loadToken) return;
@@ -923,11 +1150,26 @@ class PlayerController extends Notifier<PlayerState> {
             ? error.trace.join('\n')
             : error.message,
       );
-      await _handlePlaybackFailure(error.message, token: token);
+      await _handlePlaybackFailure(
+        error.message,
+        token: token,
+        trace: error.trace,
+      );
       await lyricFuture;
       return;
     } on KesongHttpException catch (error) {
       if (token != _loadToken) return;
+      log.error(
+        'playback',
+        'playback.resolve.error',
+        message: error.message,
+        fields: <String, Object?>{
+          'errorType': 'http',
+          'statusCode': error.statusCode,
+          'preference': preference.name,
+        },
+        attemptId: attemptId,
+      );
       if (cached != null &&
           cached.file.isNotEmpty &&
           await _tryPlayCached(
@@ -936,7 +1178,15 @@ class PlayerController extends Notifier<PlayerState> {
             token: token,
             startAt: startAt,
             autoPlay: autoPlay,
+            attemptId: attemptId,
           )) {
+        log.warn(
+          'playback',
+          'playback.cache.fallback',
+          message: '在线取流失败，回退到已有缓存',
+          fields: <String, Object?>{'failed': error.message},
+          attemptId: attemptId,
+        );
         return;
       }
       if (token != _loadToken) return;
@@ -945,6 +1195,16 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     } catch (error) {
       if (token != _loadToken) return;
+      log.error(
+        'playback',
+        'playback.resolve.error',
+        message: '取流失败：$error',
+        fields: <String, Object?>{
+          'errorType': 'unexpected',
+          'preference': preference.name,
+        },
+        attemptId: attemptId,
+      );
       if (cached != null &&
           cached.file.isNotEmpty &&
           await _tryPlayCached(
@@ -953,7 +1213,15 @@ class PlayerController extends Notifier<PlayerState> {
             token: token,
             startAt: startAt,
             autoPlay: autoPlay,
+            attemptId: attemptId,
           )) {
+        log.warn(
+          'playback',
+          'playback.cache.fallback',
+          message: '在线取流失败，回退到已有缓存',
+          fields: <String, Object?>{'failed': '$error'},
+          attemptId: attemptId,
+        );
         return;
       }
       if (token != _loadToken) return;
@@ -965,8 +1233,36 @@ class PlayerController extends Notifier<PlayerState> {
     final playUrl = resolved.url;
     final activeSource = resolved.via.source;
     String? resolverName = resolved.resolverName;
+    log.info(
+      'playback',
+      'playback.resolve.ok',
+      message:
+          '${track.title} · ${resolved.via.source.label}${resolverName == null ? '官方' : ' · $resolverName'}',
+      fields: <String, Object?>{
+        'via': activeSource.id,
+        'viaRef': resolved.via.ref,
+        'resolver': resolverName ?? 'official',
+        'bitrate': playUrl.bitrate,
+        'format': playUrl.format,
+        'partial': playUrl.partial,
+        'actualQuality': resolved.actualQuality,
+        'preference': preference.name,
+      },
+      attemptId: attemptId,
+    );
 
     try {
+      log.info(
+        'playback',
+        'playback.engine.load',
+        message: '交给播放内核加载',
+        fields: <String, Object?>{
+          'bitrate': playUrl.bitrate,
+          'format': playUrl.format,
+          'hasHeaders': playUrl.headers.isNotEmpty,
+        },
+        attemptId: attemptId,
+      );
       await _engine.load(
         LoadRequest(
           url: playUrl.url,
@@ -984,6 +1280,17 @@ class PlayerController extends Notifier<PlayerState> {
         await _engine.seek(startAt);
         _clock.seekTo(startAt);
       }
+      log.info(
+        'playback',
+        'playback.engine.loaded',
+        message: '播放内核已就绪',
+        fields: <String, Object?>{
+          'autoPlay': autoPlay,
+          'bitrate': playUrl.bitrate,
+          'resolver': resolverName ?? 'official',
+        },
+        attemptId: attemptId,
+      );
       if (autoPlay) {
         _clock.setPlaying(true);
         state = state.copyWith(
@@ -1007,6 +1314,8 @@ class PlayerController extends Notifier<PlayerState> {
           playbackPreference: preference,
         );
       }
+      // 保留 _retriedTrackIds：同一首自动重试恢复后再次失败就直接跳过，
+      // 避免引擎反复报错时无限原地重试；手动选曲时会重新清空。
       if (token == _loadToken) _failedTrackIds.clear();
       _library.touchRecent(track);
       // 边听边自动缓存，失败不在播放页打扰；换源/更高音质会在后台重下再替换。
@@ -1021,13 +1330,37 @@ class PlayerController extends Notifier<PlayerState> {
       );
     } on PlayerEngineException catch (error) {
       if (token != _loadToken) return;
+      log.error(
+        'playback',
+        'playback.engine.error',
+        message: error.message,
+        fields: <String, Object?>{
+          'errorType': 'engine',
+          'bitrate': playUrl.bitrate,
+          'resolver': resolverName ?? 'official',
+        },
+        attemptId: attemptId,
+      );
       await _handlePlaybackFailure(error.message, token: token);
     } catch (error) {
       if (token != _loadToken) return;
+      log.error(
+        'playback',
+        'playback.engine.error',
+        message: '播放失败：$error',
+        fields: <String, Object?>{
+          'errorType': 'unexpected',
+          'bitrate': playUrl.bitrate,
+          'resolver': resolverName ?? 'official',
+        },
+        attemptId: attemptId,
+      );
       await _handlePlaybackFailure('播放失败：$error', token: token);
     }
     await lyricFuture;
-    // 原生 load 会清空旧歌的歌词时间轴（iOS 在 loadTrack 里重置 lyricRows。
+    // 原生 load 会清空旧歌的歌词时间轴（iOS 在 loadTrack 里重置 lyricRows，
+    // 安卓 MediaMetadata 也按新歌重建）。歌词比取流先回来时，之前那次同步会被
+    // 这次 load 清掉，蓝牙/手表就再也看不到歌词；所以 load 完成后必须再同步一次。
     if (token == _loadToken) await _syncLyricToNative();
     // 换源后主源没有可用歌词时，再用实际出声的音源补一次。
     if (token == _loadToken &&
@@ -1046,6 +1379,7 @@ class PlayerController extends Notifier<PlayerState> {
     required int token,
     required double startAt,
     required bool autoPlay,
+    String? attemptId,
   }) async {
     try {
       await _engine.load(
@@ -1090,6 +1424,8 @@ class PlayerController extends Notifier<PlayerState> {
           playbackPreference: cachedPreference,
         );
       }
+      // 保留 _retriedTrackIds：同一首自动重试恢复后再次失败就直接跳过，
+      // 避免引擎反复报错时无限原地重试；手动选曲时会重新清空。
       if (token == _loadToken) _failedTrackIds.clear();
       _cache.touch(entry.id);
       _library.touchRecent(track);
@@ -1108,8 +1444,15 @@ class PlayerController extends Notifier<PlayerState> {
       }
       unawaited(_loadLyric(track, token));
       return true;
-    } catch (_) {
+    } catch (error) {
       // 缓存文件可能被系统清理或损坏：删掉坏条目，回落在线取流。
+      KesongLog.instance.warn(
+        'playback',
+        'playback.cache.invalid',
+        message: '缓存文件不可用，已移除坏条目并回落在线取流',
+        fields: <String, Object?>{'error': '$error'},
+        attemptId: attemptId,
+      );
       await _cache.remove(entry.id);
       return false;
     }
@@ -1180,8 +1523,8 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 从失败曲目出发找一个本轮还没失败过的下一首；没有则返回 null。
-  int? _nextAutoSkipIndex(Track failed) {
-    _failedTrackIds.add(failed.id);
+  int? _nextAutoSkipIndex(Track failed, {bool markFailed = true}) {
+    if (markFailed) _failedTrackIds.add(failed.id);
     final queue = state.queue;
     if (queue.length <= 1) return null;
     final current = state.index;
@@ -1207,14 +1550,138 @@ class PlayerController extends Notifier<PlayerState> {
     return null;
   }
 
-  /// 取流/播放失败：队列里还有没失败过的下一首就自动跳过，全部失败才停在错误态。
-  Future<void> _handlePlaybackFailure(String message, {int? token}) async {
+  /// 上游已明确给出业务结论（会员墙、版权/无数据、脚本明确无可用地址等）：
+  bool _isDefinitiveUpstreamReject(String message, List<String> trace) {
+    const markers = <String>[
+      '会员',
+      'VIP',
+      'vip',
+      '无数据',
+      '版权',
+      '未配置',
+      '@hyw_key',
+      '104003',
+      '没找到匹配',
+      '没给播放地址',
+      '洛雪脚本未返回可用播放地址',
+    ];
+    bool hit(String text) => markers.any(text.contains);
+    if (hit(message)) return true;
+    return trace.take(8).any(hit);
+  }
+
+  /// 取流/播放失败：队列里还有下一首时先原地重试一次，仍失败才自动跳过；
+  Future<void> _handlePlaybackFailure(
+    String message, {
+    int? token,
+    List<String> trace = const <String>[],
+  }) async {
     if (token != null && token != _loadToken) return;
     _clock.setPlaying(false);
     _stopSaveTimer();
     final failed = state.track;
+    final failedAttemptId = _activeAttemptId;
+    final log = KesongLog.instance;
+    // 上游接口正在风控冷却/限流时，不做隔几百毫秒的原地整链重打（避免继续给上游加压）；
+    // 直接在下方走跳下一首逻辑，由新曲目或后续冷却结束后的播放自然恢复。
+    final throttleLines = trace
+        .where(isUpstreamThrottleMessage)
+        .take(2)
+        .toList(growable: false);
+    final throttled =
+        isUpstreamThrottleMessage(message) || throttleLines.isNotEmpty;
+    if (failed != null &&
+        !_retriedTrackIds.contains(failed.id) &&
+        throttled &&
+        _nextAutoSkipIndex(failed, markFailed: false) != null) {
+      log.info(
+        'playback',
+        'playback.retry.skip_throttle',
+        message: '检测到上游风控冷却，跳过原地重试直接换歌',
+        fields: <String, Object?>{
+          'title': failed.title,
+          'ref': failed.ref,
+          'reason': isUpstreamThrottleMessage(message)
+              ? message
+              : throttleLines.first,
+        },
+        attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
+      );
+    }
+    final definitiveReject = _isDefinitiveUpstreamReject(message, trace);
+    if (failed != null &&
+        !_retriedTrackIds.contains(failed.id) &&
+        !throttled &&
+        definitiveReject &&
+        _nextAutoSkipIndex(failed, markFailed: false) != null) {
+      log.info(
+        'playback',
+        'playback.retry.skip_definitive',
+        message: '上游已明确返回会员/无数据等业务失败，跳过原地重试直接换歌',
+        fields: <String, Object?>{
+          'title': failed.title,
+          'ref': failed.ref,
+          'reason': message,
+        },
+        attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
+      );
+    }
+    if (failed != null &&
+        !_retriedTrackIds.contains(failed.id) &&
+        !throttled &&
+        !definitiveReject &&
+        _nextAutoSkipIndex(failed, markFailed: false) != null) {
+      _retriedTrackIds.add(failed.id);
+      final delay = ref.read(playbackRetryDelayProvider);
+      log.warn(
+        'playback',
+        'playback.retry',
+        message: message,
+        fields: <String, Object?>{
+          'title': failed.title,
+          'ref': failed.ref,
+          'source': failed.source.id,
+          'delayMs': delay.inMilliseconds,
+          'queueLength': state.queue.length,
+        },
+        attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
+      );
+      if (delay > Duration.zero) await Future<void>.delayed(delay);
+      if (token != null && token != _loadToken) return;
+      if (state.track?.id != failed.id) return;
+      state = state.copyWith(
+        status: PlaybackStatus.loading,
+        buffering: false,
+        errorMessage: null,
+        resolveNote: null,
+      );
+      await _loadAndPlay(
+        failed,
+        startAt: 0,
+        autoPlay: true,
+        retryOf: failedAttemptId,
+      );
+      return;
+    }
     final nextIndex = failed == null ? null : _nextAutoSkipIndex(failed);
     if (nextIndex != null) {
+      final nextTrack = state.queue[nextIndex];
+      log.error(
+        'playback',
+        'playback.skip',
+        message: message,
+        fields: <String, Object?>{
+          'title': failed?.title,
+          'ref': failed?.ref,
+          'source': failed?.source.id,
+          'nextIndex': nextIndex,
+          'nextTitle': nextTrack.title,
+          'nextRef': nextTrack.ref,
+          'failedInRound': _failedTrackIds.length,
+          'queueLength': state.queue.length,
+        },
+        attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
+      );
       state = state.copyWith(
         index: nextIndex,
         status: PlaybackStatus.loading,
@@ -1222,9 +1689,27 @@ class PlayerController extends Notifier<PlayerState> {
         errorMessage: null,
         resolveNote: null,
       );
-      await _loadAndPlay(state.queue[nextIndex], startAt: 0, autoPlay: true);
+      await _loadAndPlay(
+        nextTrack,
+        startAt: 0,
+        autoPlay: true,
+        retryOf: failedAttemptId,
+      );
       return;
     }
+    log.error(
+      'playback',
+      'playback.stop',
+      message: message,
+      fields: <String, Object?>{
+        'title': failed?.title,
+        'ref': failed?.ref,
+        'source': failed?.source.id,
+        'failedInRound': _failedTrackIds.length,
+        'queueLength': state.queue.length,
+      },
+      attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
+    );
     _setError(message);
   }
 
@@ -1250,6 +1735,7 @@ class PlayerController extends Notifier<PlayerState> {
             (state.duration <= 0 ||
                 (state.duration - event.duration).abs() > 0.8)) {
           state = state.copyWith(duration: event.duration);
+          _backfillCacheDuration(event.duration);
         }
       case EngineBufferingEvent():
         if (state.buffering != event.buffering) {
@@ -1281,6 +1767,12 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
+  void _backfillCacheDuration(double duration) {
+    final track = state.track;
+    if (track == null || duration <= 1) return;
+    unawaited(_cache.backfillDuration(track.id, duration));
+  }
+
   bool _resumeAfterInterruption = false;
 
   void _handleStateEvent(EngineStateEvent event) {
@@ -1290,6 +1782,7 @@ class PlayerController extends Notifier<PlayerState> {
             event.duration! > 0 &&
             (state.duration - event.duration!).abs() > 0.3) {
           state = state.copyWith(duration: event.duration);
+          _backfillCacheDuration(event.duration!);
         }
         _clock.setDuration(event.duration ?? state.duration);
       case 'playing':
@@ -1311,7 +1804,19 @@ class PlayerController extends Notifier<PlayerState> {
         state = const PlayerState();
       case 'error':
         if (state.track != null && state.status != PlaybackStatus.error) {
-          unawaited(_handlePlaybackFailure(event.message ?? '音频加载失败'));
+          final message = event.message ?? '音频加载失败';
+          KesongLog.instance.error(
+            'playback',
+            'playback.engine.event.error',
+            message: message,
+            fields: <String, Object?>{
+              'title': state.track?.title,
+              'ref': state.track?.ref,
+              'bitrate': state.playbackBitrate,
+            },
+            attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+          );
+          unawaited(_handlePlaybackFailure(message));
         }
       case 'loading':
         break;
@@ -1349,7 +1854,7 @@ class PlayerController extends Notifier<PlayerState> {
     await next();
   }
 
-  /// 原生播完当前曲后从头重播（循环场景）。
+  /// 原生播完当前曲后从头重播（循环场景）。seek 与 play 失败都要收口成错误态，
   Future<void> _restartCurrent() async {
     try {
       _clock.seekTo(0);

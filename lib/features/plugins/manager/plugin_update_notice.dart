@@ -53,7 +53,7 @@ class PluginUpdateNoticeState {
   }
 }
 
-/// 启动/回前台时的插件更新检查，行为对齐 App 本体自动检查。
+/// 启动/回前台时的插件更新检查，行为对齐 App 本体自动检查：
 class PluginUpdateNoticeController extends Notifier<PluginUpdateNoticeState> {
   bool _bootstrapped = false;
   bool _inFlight = false;

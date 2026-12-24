@@ -261,11 +261,11 @@ void main() {
 
     await tester.tap(find.text('每日推荐'));
     await tester.pumpAndSettle();
-    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    expect(find.text('请先在「我的」右上角「插件」中启用账号插件'), findsOneWidget);
 
     await tester.tap(find.text('私人 FM'));
     await tester.pumpAndSettle();
-    expect(find.text('请先在「设置 › 关于 › 插件」启用账号插件'), findsOneWidget);
+    expect(find.text('请先在「我的」右上角「插件」中启用账号插件'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
@@ -733,6 +733,11 @@ void main() {
     expect(find.text('“稻香” · 2 个源 · 2 首'), findsOneWidget);
     expect(find.text('QQ 音乐 未响应'), findsOneWidget);
     expect(find.text('QQ 音乐 没搜成，先显示其余音源的结果'), findsOneWidget);
+    final retrySize = tester.getSize(
+      find.byKey(const ValueKey<String>('search-partial-retry')),
+    );
+    expect(retrySize.height, greaterThanOrEqualTo(44));
+    expect(retrySize.width, greaterThanOrEqualTo(44));
 
     app.qq.onSearch = (keyword) async =>
         SearchResult(tracks: <Track>[kQqTrackA], total: 1);
@@ -803,7 +808,7 @@ void main() {
     expect(find.text('正在播放'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
     expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
-    expect(find.text('酷狗 · 高品 · 无损不可用'), findsOneWidget);
+    expect(find.text('酷狗 · 高品'), findsOneWidget);
     expect(app.engine.loads, hasLength(1));
     expect(app.engine.loads.single.title, '稻香');
 
@@ -1192,29 +1197,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('触感与减弱动效开关生效并持久于本次会话', (tester) async {
+  testWidgets('体验开关（触感、滑动切页、减弱动效）生效并持久于本次会话', (tester) async {
     await _pumpApp(tester);
 
     await _openSettings(tester);
     await tester.scrollUntilVisible(
-      find.text('触感反馈'),
+      find.text('减弱动效'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
 
     final switches = find.byType(Switch);
-    expect(switches, findsNWidgets(2));
+    expect(switches, findsNWidgets(3));
+    Switch switchOf(String key) => tester.widget<Switch>(
+      find.descendant(
+        of: find.byKey(ValueKey<String>(key)),
+        matching: find.byType(Switch),
+      ),
+    );
+    Finder switchFinder(String key) => find.descendant(
+      of: find.byKey(ValueKey<String>(key)),
+      matching: find.byType(Switch),
+    );
 
-    await tester.tap(switches.at(0));
+    await tester.tap(switchFinder('settings-haptics-switch'));
     await tester.pumpAndSettle();
-    await tester.tap(switches.at(1));
+    await tester.tap(switchFinder('settings-reduce-motion-switch'));
+    await tester.pumpAndSettle();
+    await tester.tap(switchFinder('settings-swipe-switch'));
     await tester.pumpAndSettle();
 
     final ctx = tester.element(find.text('设置与外观'));
     final settings = ProviderScope.containerOf(ctx).read(appSettingsProvider);
     expect(settings.hapticsEnabled, isFalse);
     expect(settings.reduceMotion, isTrue);
+    expect(settings.swipeSwitchEnabled, isFalse);
+    expect(switchOf('settings-swipe-switch').value, isFalse);
+
+    // 点整行文字也能切换开关，不用非得精准戳到右侧小开关。
+    await tester.tap(find.text('触感反馈'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('减弱动效'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('左右滑动切换页面'));
+    await tester.pumpAndSettle();
+    final afterRowTap = ProviderScope.containerOf(ctx)
+        .read(appSettingsProvider);
+    expect(afterRowTap.hapticsEnabled, isTrue);
+    expect(afterRowTap.reduceMotion, isFalse);
+    expect(afterRowTap.swipeSwitchEnabled, isTrue);
   });
 
   testWidgets('设置页不暴露开发者入口，第三方组件许可收在页脚小字', (tester) async {
@@ -1265,10 +1297,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('关于'), findsOneWidget);
-    // 关于卡显示版本号，旧页脚里重复的「可颂 x.y.z」已移除。
+    // 关于卡只保留功能行：版本、QQ 群、开源主页、检查更新；品牌信息收进页脚。
     expect(find.text('版本'), findsOneWidget);
-    expect(find.text('可颂音乐'), findsOneWidget);
-    expect(find.text('Kesong Music'), findsOneWidget);
+    expect(find.text('开源主页'), findsOneWidget);
+    expect(find.text('可颂音乐'), findsNothing);
     expect(find.textContaining(RegExp(r'^可颂 \d')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -1473,6 +1505,8 @@ void main() {
     expect(find.byKey(const Key('library-update-banner')), findsOneWidget);
     expect(find.text('可颂音乐 2.1.0 可更新'), findsOneWidget);
     expect(find.byKey(const Key('settings-update-dot')), findsOneWidget);
+    expect(find.byKey(const Key('library-plugins-entry')), findsOneWidget);
+    expect(find.byKey(const Key('library-plugins-entry-dot')), findsNothing);
 
     // 点更新条进入更新面板，复用已拿到的状态，不再重复请求清单。
     await tester.tap(find.text('可颂音乐 2.1.0 可更新'));
@@ -1635,4 +1669,265 @@ void main() {
     expect(find.text('有新版本 2.10.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  // ── 发现 / 我的 左右滑动切页 ──────────────────────────────────────────
+
+  testWidgets('发现与我的支持整页跟手左右滑动切换，切走再回搜索词与结果都还在', (tester) async {
+    await _pumpApp(tester);
+    await _openSearch(tester);
+    await tester.enterText(find.byType(TextField), '稻香');
+    await tester.pump(const Duration(milliseconds: 520));
+    await tester.pumpAndSettle();
+    expect(find.text('“稻香” · 3 个源 · 2 首'), findsOneWidget);
+
+    final navCenter = tester.getCenter(find.text('发现'));
+    final gesture = await tester.startGesture(const Offset(320, 320));
+    await tester.pump();
+    var stamp = Duration.zero;
+    for (var i = 0; i < 5; i++) {
+      stamp += const Duration(milliseconds: 16);
+      await gesture.moveBy(const Offset(-20, 0), timeStamp: stamp);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    // 跟手：两页同时在场上，发现页左移出屏、我的页从右侧滑进来，底栏保持不动。
+    const summary = '“稻香” · 3 个源 · 2 首';
+    expect(find.text(summary), findsOneWidget);
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(tester.getTopLeft(find.text(summary)).dx, lessThan(0));
+    expect(tester.getTopLeft(find.text('我的音乐')).dx, lessThan(390));
+    expect(
+      tester.getCenter(find.text('发现')).dx,
+      moreOrLessEquals(navCenter.dx, epsilon: 0.01),
+    );
+
+    for (var i = 0; i < 6; i++) {
+      stamp += const Duration(milliseconds: 16);
+      await gesture.moveBy(const Offset(-20, 0), timeStamp: stamp);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    stamp += const Duration(milliseconds: 16);
+    await gesture.up(timeStamp: stamp);
+    await tester.pumpAndSettle();
+
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text(summary), findsNothing);
+
+    // 在我的页右滑回发现：搜索词和搜索结果原样保留（分支保活）。
+    await _dragHorizontal(tester, const Offset(120, 420), 200);
+    expect(find.text(summary), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      '稻香',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('滑动切页按 1/4 屏宽和甩动速度判定，慢速小幅拖动会回弹', (tester) async {
+    await _pumpApp(tester);
+    // 发现页继续往右滑：没有上一页，橡皮筋回弹。
+    await _dragHorizontal(tester, const Offset(120, 320), 200);
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+
+    // 慢速拖 50px（约 13% 屏宽）不过阈值，回弹。
+    await _dragHorizontal(
+      tester,
+      const Offset(320, 320),
+      -50,
+      steps: 10,
+      stepDuration: const Duration(milliseconds: 50),
+    );
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+
+    // 慢速拖 140px（约 36% 屏宽）过阈值，哪怕没甩也切换。
+    await _dragHorizontal(
+      tester,
+      const Offset(320, 320),
+      -140,
+      steps: 14,
+      stepDuration: const Duration(milliseconds: 35),
+    );
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsNothing);
+
+    // 我的页慢速小幅右拖：回弹留在我的。
+    await _dragHorizontal(
+      tester,
+      const Offset(80, 420),
+      50,
+      steps: 10,
+      stepDuration: const Duration(milliseconds: 50),
+    );
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsNothing);
+
+    // 快速甩一下（位移不到阈值但甩速够）也能切回发现。
+    await _dragHorizontal(
+      tester,
+      const Offset(80, 420),
+      80,
+      steps: 5,
+      stepDuration: const Duration(milliseconds: 10),
+    );
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('屏幕左右边缘 20dp 内起手横滑不切页，离开边缘后正常', (tester) async {
+    await _pumpApp(tester);
+    // 右边缘起手左滑（位移已超阈值），被边缘保护拦住。
+    await _dragHorizontal(
+      tester,
+      const Offset(386, 320),
+      -140,
+      steps: 14,
+      stepDuration: const Duration(milliseconds: 35),
+    );
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(find.text('我的音乐'), findsOneWidget);
+
+    // 左边缘起手右滑，同样不切回发现。
+    await _dragHorizontal(
+      tester,
+      const Offset(4, 420),
+      140,
+      steps: 14,
+      stepDuration: const Duration(milliseconds: 35),
+    );
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsNothing);
+
+    // 离左边缘稍远（30dp）起手右滑就能正常切回。
+    await _dragHorizontal(
+      tester,
+      const Offset(30, 420),
+      140,
+      steps: 14,
+      stepDuration: const Duration(milliseconds: 35),
+    );
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('关闭左右滑动切换页面后横滑不切页，底部导航仍可切', (tester) async {
+    await _pumpApp(tester);
+    final ctx = tester.element(
+      find.byKey(const ValueKey<String>('kesong-branch-pager')),
+    );
+    ProviderScope.containerOf(ctx)
+        .read(appSettingsProvider.notifier)
+        .setSwipeSwitchEnabled(false);
+    await tester.pumpAndSettle();
+
+    await _dragHorizontal(tester, const Offset(320, 320), -220);
+    expect(find.text('想听点什么？'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsNothing);
+
+    await tester.tap(find.text('发现'));
+    await tester.pumpAndSettle();
+    expect(find.text('想听点什么？'), findsOneWidget);
+  });
+
+  testWidgets('开启减弱动效时横滑不跟手，松手直接切页', (tester) async {
+    await _pumpApp(tester);
+    final ctx = tester.element(
+      find.byKey(const ValueKey<String>('kesong-branch-pager')),
+    );
+    ProviderScope.containerOf(ctx)
+        .read(appSettingsProvider.notifier)
+        .setReduceMotion(true);
+    await tester.pump();
+
+    final discoveryLeft = tester.getTopLeft(find.text('想听点什么？'));
+    final gesture = await tester.startGesture(const Offset(320, 320));
+    await tester.pump();
+    // 慢速拖 160px（无甩速、但超过 1/4 屏宽）。
+    for (var i = 0; i < 16; i++) {
+      await gesture.moveBy(const Offset(-10, 0));
+      await tester.pump(const Duration(milliseconds: 35));
+    }
+    // 不跟手：拖动途中页面纹丝不动，分支也还没切。
+    expect(tester.getTopLeft(find.text('想听点什么？')), discoveryLeft);
+    expect(find.text('我的音乐'), findsNothing);
+
+    await gesture.up();
+    await tester.pump();
+    // 松手一帧内直接切到我的，不用等 380ms 的过渡动画。
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text('想听点什么？'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('页内横向列表优先：在可滚动的音源筛选条上横滑只滚列表不切分支', (tester) async {
+    await _pumpApp(tester);
+    // 收到 340dp 让 3 个音源胶囊超出屏宽，筛选条变成真正可横向滚动的列表。
+    tester.view.physicalSize = const Size(340 * 3, 740 * 3);
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.pump(const Duration(milliseconds: 520));
+    await tester.pumpAndSettle();
+    expect(find.text('“晴天” · 3 个源 · 2 首'), findsOneWidget);
+
+    final chipBar = find
+        .byWidgetPredicate(
+          (w) =>
+              w is SingleChildScrollView &&
+              w.scrollDirection == Axis.horizontal,
+        )
+        .first;
+    final scrollable = find.descendant(
+      of: chipBar,
+      matching: find.byType(Scrollable),
+    );
+    final before = tester.state<ScrollableState>(scrollable).position.pixels;
+    final rect = tester.getRect(chipBar);
+    await _dragHorizontal(
+      tester,
+      rect.center,
+      -120,
+      steps: 12,
+      stepDuration: const Duration(milliseconds: 16),
+    );
+    final after = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(after, greaterThan(before));
+    expect(find.text('“晴天” · 3 个源 · 2 首'), findsOneWidget);
+    expect(find.text('我的音乐'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// 在 [start] 按下并横向拖 [dx]：每步间隔 [stepDuration]，用来控制甩动速度。
+Future<void> _dragHorizontal(
+  WidgetTester tester,
+  Offset start,
+  double dx, {
+  int steps = 12,
+  Duration stepDuration = const Duration(milliseconds: 16),
+}) async {
+  final gesture = await tester.startGesture(start);
+  await tester.pump();
+  var stamp = Duration.zero;
+  for (var i = 0; i < steps; i++) {
+    stamp += stepDuration;
+    await gesture.moveBy(Offset(dx / steps, 0), timeStamp: stamp);
+    await tester.pump(stepDuration);
+  }
+  stamp += stepDuration;
+  await gesture.up(timeStamp: stamp);
+  await tester.pumpAndSettle();
 }

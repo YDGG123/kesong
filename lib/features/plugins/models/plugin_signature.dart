@@ -96,7 +96,7 @@ class PluginSignatureFile {
   );
   static final RegExp _digestPattern = RegExp(r'^[0-9a-f]{64}$');
 
-  /// 严格解析签名文件；字段缺失、算法不支持、Base64 非法或长度不对都抛。
+  /// 严格解析签名文件；字段缺失、算法不支持、Base64 非法或长度不对都抛
   static PluginSignatureFile parseBytes(Uint8List bytes) {
     if (bytes.length > kPluginSignatureMaxBytes) {
       throw const PluginException(

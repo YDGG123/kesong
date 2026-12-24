@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
 import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_logo_mark.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
@@ -29,6 +31,7 @@ import '../player/widgets/cover_art.dart';
 import '../player/widgets/track_actions_sheet.dart';
 import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import 'search_controller.dart';
+import '../../core/diagnostics/kesong_navigation_log.dart';
 
 const List<String> _kQuickSearches = <String>['稻香', '青花瓷', '晴天'];
 const Duration _kDebounce = Duration(milliseconds: 450);
@@ -63,7 +66,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   final ScrollController _scroll = ScrollController();
   Timer? _debounce;
 
-  /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜。
+  /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜；
   bool _searchMode = false;
 
   @override
@@ -188,6 +191,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
     final account = ref.watch(activeAccountProvider).state;
     final sourceChoices = _sourceChoicesFrom(ref.watch(enabledSourcesProvider));
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscapeHome(
+        context,
+        search,
+        account,
+        hasPlayer,
+        sourceChoices,
+      );
+    }
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -197,10 +209,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           KesongGutter.page,
           _searchMode ? 10 : 14,
           KesongGutter.page,
-          hasPlayer ? 214 : 132,
+          kesongShellBottomClearance(context, hasPlayer: hasPlayer),
         ),
         children: <Widget>[
           // 搜索态聚焦搜索框：品牌头平滑收起，给最近搜索/试试搜腾出空间。
+          // 保持列表子项位置稳定，避免搜索态切换时重建搜索框丢失输入焦点。
           AnimatedSize(
             duration: KesongMotion.normal,
             curve: KesongMotion.emphasized,
@@ -360,7 +373,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                   index: index,
                                 ),
                           );
-                          context.push('/player');
+                          unawaited(
+                            openKesongPlayer<void>(context, 'search_results'),
+                          );
                         },
                         onRetry: () => unawaited(
                           ref.read(searchControllerProvider.notifier).retry(),
@@ -374,6 +389,199 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLandscapeHome(
+    BuildContext context,
+    SearchState search,
+    AccountState account,
+    bool hasPlayer,
+    List<_SourceChoice> sourceChoices,
+  ) {
+    final bottomInset = kesongShellBottomClearance(
+      context,
+      hasPlayer: hasPlayer,
+    );
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          KesongSpace.xs,
+          8,
+          KesongSpace.xs,
+          0,
+        ),
+        child: Column(
+          children: <Widget>[
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final field = KesongSearchField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  height: 44,
+                  radius: KesongRadius.pill,
+                  onSubmitted: _onSubmitted,
+                  onClear: () {
+                    _debounce?.cancel();
+                    ref.read(searchControllerProvider.notifier).clearQuery();
+                  },
+                );
+                if (_searchMode) {
+                  return Row(
+                    children: <Widget>[
+                      Expanded(child: field),
+                      const SizedBox(width: 6),
+                      _SearchCancelButton(onTap: _cancelSearch),
+                    ],
+                  );
+                }
+                final searchW = math.min(324.0, constraints.maxWidth * 0.46);
+                return Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _LandscapeGreeting(
+                        loggedIn: account.isLoggedIn,
+                        displayName: account.displayName,
+                      ),
+                    ),
+                    const SizedBox(width: KesongSpace.md),
+                    SizedBox(width: searchW, child: field),
+                  ],
+                );
+              },
+            ),
+            if (_searchMode) ...<Widget>[
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 44,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: <Widget>[
+                      for (
+                        var i = 0;
+                        i < sourceChoices.length;
+                        i++
+                      ) ...<Widget>[
+                        if (i > 0) const SizedBox(width: KesongSpace.xs),
+                        KesongPillChip(
+                          label: sourceChoices[i].label,
+                          selected: search.source == sourceChoices[i].source,
+                          icon: sourceChoices[i].icon,
+                          dense: true,
+                          onTap: () =>
+                              unawaited(_selectSource(sourceChoices[i].source)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Expanded(
+              child: switch (search.phase) {
+                SearchPhase.idle =>
+                  _searchMode
+                      ? ListView(
+                          key: const ValueKey<String>('landscape-search-idle'),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: EdgeInsets.only(bottom: bottomInset),
+                          children: <Widget>[
+                            _SearchIdle(
+                              history: search.history,
+                              onHistory: _useWord,
+                              onRemoveHistory: (word) => unawaited(
+                                ref
+                                    .read(searchControllerProvider.notifier)
+                                    .removeHistory(word),
+                              ),
+                              onClearHistory: () => unawaited(
+                                ref
+                                    .read(searchControllerProvider.notifier)
+                                    .clearHistory(),
+                              ),
+                              onQuickSearch: _useWord,
+                            ),
+                          ],
+                        )
+                      : ListView(
+                          key: const ValueKey<String>(
+                            'home-discovery-landscape',
+                          ),
+                          controller: _scroll,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.only(bottom: bottomInset),
+                          children: <Widget>[
+                            _HomeDiscovery(
+                              key: const ValueKey<String>(
+                                'home-discovery-landscape-body',
+                              ),
+                              landscape: true,
+                              onStartSearch: () {
+                                setState(() => _searchMode = true);
+                                _focusNode.requestFocus();
+                              },
+                            ),
+                          ],
+                        ),
+                SearchPhase.loading => _ResultsLoading(query: search.query),
+                SearchPhase.error => ListView(
+                  key: ValueKey<String>(
+                    'land-error-${search.query}-${search.source}',
+                  ),
+                  padding: EdgeInsets.only(bottom: bottomInset),
+                  children: <Widget>[
+                    _SearchError(
+                      query: search.query,
+                      source: search.source,
+                      message: search.error ?? '搜索没成功',
+                      onRetry: () => unawaited(
+                        ref.read(searchControllerProvider.notifier).retry(),
+                      ),
+                    ),
+                  ],
+                ),
+                SearchPhase.ready =>
+                  search.tracks.isEmpty
+                      ? _SearchEmpty(
+                          query: search.query,
+                          source: search.source,
+                          onReset: _resetSearch,
+                        )
+                      : _SearchResults(
+                          state: search,
+                          onPlay: (index) {
+                            KesongHaptics.tap();
+                            unawaited(
+                              ref
+                                  .read(playerControllerProvider.notifier)
+                                  .playTrack(
+                                    search.tracks[index],
+                                    queue: search.tracks,
+                                    index: index,
+                                  ),
+                            );
+                            unawaited(
+                              openKesongPlayer<void>(context, 'search_results'),
+                            );
+                          },
+                          onRetry: () => unawaited(
+                            ref.read(searchControllerProvider.notifier).retry(),
+                          ),
+                          onLoadMore: () => unawaited(
+                            ref
+                                .read(searchControllerProvider.notifier)
+                                .loadMore(),
+                          ),
+                        ),
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -460,9 +668,14 @@ class _SearchCancelButton extends StatelessWidget {
 
 /// 发现首页：不常驻搜索筛选与历史，只保留值得逛的入口。
 class _HomeDiscovery extends ConsumerWidget {
-  const _HomeDiscovery({super.key, required this.onStartSearch});
+  const _HomeDiscovery({
+    super.key,
+    required this.onStartSearch,
+    this.landscape = false,
+  });
 
   final VoidCallback onStartSearch;
+  final bool landscape;
 
   Future<void> _openGated(
     BuildContext context,
@@ -521,7 +734,7 @@ class _HomeDiscovery extends ConsumerWidget {
           .read(playerControllerProvider.notifier)
           .playTrack(recents[index], queue: recents, index: index),
     );
-    context.push('/player');
+    await openKesongPlayer<void>(context, 'search_recents');
   }
 
   @override
@@ -606,6 +819,16 @@ class _HomeDiscovery extends ConsumerWidget {
               _openGated(context, loggedIn, recommendationsReady, '/fm'),
         ),
     ];
+    if (landscape) {
+      return _buildLandscape(
+        context,
+        ref,
+        loggedIn,
+        recommendationsReady,
+        recents,
+        pluginEntries,
+      );
+    }
     // 推荐入口两列排布；「账号歌单」始终单独占一行长条，各账号观感一致。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -669,6 +892,447 @@ class _HomeDiscovery extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLandscape(
+    BuildContext context,
+    WidgetRef ref,
+    bool loggedIn,
+    bool recommendationsReady,
+    List<Track> recents,
+    List<PluginRecommendationEntry> pluginEntries,
+  ) {
+    final colors = KesongColors.of(context);
+    final entries = <_LandBentoData>[
+      const _LandBentoData(
+        title: '每日推荐',
+        subtitle: '每天按口味换一批',
+        icon: Icons.wb_sunny_rounded,
+        palette: 0,
+      ),
+      if (pluginEntries.isNotEmpty)
+        for (final entry in pluginEntries)
+          _LandBentoData(
+            title: entry.name,
+            subtitle: entry.hint.isNotEmpty
+                ? entry.hint
+                : (entry.icon == 'heart' || entry.id == 'guess')
+                ? '越听越懂你'
+                : '为你连续推荐',
+            icon: (entry.icon == 'heart' || entry.id == 'guess')
+                ? Icons.favorite_rounded
+                : Icons.radio_rounded,
+            palette: (entry.icon == 'heart' || entry.id == 'guess') ? 2 : 1,
+          )
+      else
+        const _LandBentoData(
+          title: '私人 FM',
+          subtitle: '不知道听什么就听它',
+          icon: Icons.radio_rounded,
+          palette: 1,
+        ),
+      const _LandBentoData(
+        title: '账号歌单',
+        subtitle: '同步歌单与我喜欢',
+        icon: Icons.queue_music_rounded,
+        palette: 2,
+      ),
+    ];
+    void onTapBento(int index) {
+      if (index == 0) {
+        _openGated(context, loggedIn, recommendationsReady, '/daily');
+      } else if (index == entries.length - 1) {
+        context.go('/library');
+      } else {
+        if (pluginEntries.isNotEmpty) {
+          _openFmEntry(
+            context,
+            ref,
+            loggedIn,
+            recommendationsReady,
+            pluginEntries[index - 1],
+          );
+        } else {
+          _openGated(context, loggedIn, recommendationsReady, '/fm');
+        }
+      }
+    }
+
+    final cols = entries.length >= 4 ? 4 : math.max(3, entries.length);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const _LandSectionHeader(title: '听点什么', subtitle: '从这里开始，随便听听'),
+        const SizedBox(height: KesongSpace.xs),
+        GridView.builder(
+          key: const Key('land-bento-grid'),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: entries.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisSpacing: KesongSpace.sm,
+            crossAxisSpacing: KesongSpace.sm + 1,
+            mainAxisExtent: 104,
+          ),
+          itemBuilder: (context, index) {
+            final item = entries[index];
+            final (start, end, iconColor) = switch (item.palette) {
+              0 => (colors.warmStart, colors.warmEnd, colors.accentInk),
+              2 => (colors.sageStart, colors.sageEnd, colors.inkSoft),
+              _ => (colors.coolStart, colors.coolEnd, colors.coolInk),
+            };
+            return _LandscapeBentoTile(
+              data: item,
+              start: start,
+              end: end,
+              iconColor: iconColor,
+              onTap: () => onTapBento(index),
+            );
+          },
+        ),
+        if (recents.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KesongSpace.sm),
+          _LandSectionHeader(
+            title: '接着听',
+            subtitle: '上次听到这儿',
+            actionLabel: '最近播放',
+            onAction: () => context.push('/recents'),
+          ),
+          const SizedBox(height: KesongSpace.xs),
+          GridView.builder(
+            key: const Key('land-recents-grid'),
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: recents.take(6).length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: KesongSpace.sm,
+              crossAxisSpacing: KesongSpace.sm + 1,
+              mainAxisExtent: 62,
+            ),
+            itemBuilder: (context, index) => _LandscapeRecentTile(
+              track: recents[index],
+              onTap: () => _playRecent(context, ref, recents, index),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LandBentoData {
+  const _LandBentoData({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.palette,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final int palette;
+}
+
+class _LandscapeGreeting extends StatelessWidget {
+  const _LandscapeGreeting({required this.loggedIn, required this.displayName});
+
+  final bool loggedIn;
+  final String displayName;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final greeting = kesongGreetingForHour(DateTime.now().hour);
+    return Row(
+      children: <Widget>[
+        const KesongLogoMark(size: 42),
+        const SizedBox(width: 11),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                loggedIn ? '$greeting，$displayName' : '可颂 · 耳朵的小面包房',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 11,
+                  color: colors.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '想听点什么？',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontSize: 21,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LandSectionHeader extends StatelessWidget {
+  const _LandSectionHeader({
+    required this.title,
+    this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (subtitle != null) ...<Widget>[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10.5,
+                color: colors.muted,
+              ),
+            ),
+          ),
+        ],
+        if (actionLabel != null && onAction != null) ...<Widget>[
+          const Spacer(),
+          KesongPressable(
+            onTap: onAction,
+            haptic: false,
+            scale: 0.95,
+            child: SizedBox(
+              height: KesongTouch.minTarget,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      actionLabel!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        color: colors.accentInk,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 15,
+                      color: colors.accentInk,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LandscapeBentoTile extends StatelessWidget {
+  const _LandscapeBentoTile({
+    required this.data,
+    required this.start,
+    required this.end,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  final _LandBentoData data;
+  final Color start;
+  final Color end;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return KesongPressable(
+      onTap: onTap,
+      scale: 0.97,
+      semanticLabel: '${data.title}，${data.subtitle}',
+      child: KesongCard(
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+        radius: KesongRadius.xl,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[start, end],
+        ),
+        border: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceAt(0.62),
+                    borderRadius: BorderRadius.circular(KesongRadius.sm + 3),
+                  ),
+                  child: Icon(data.icon, size: 18, color: iconColor),
+                ),
+                const Spacer(),
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceAt(0.5),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.arrow_outward_rounded,
+                    size: 13,
+                    color: colors.inkSoft,
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              data.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              data.subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10,
+                color: colors.inkSoft,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LandscapeRecentTile extends ConsumerWidget {
+  const _LandscapeRecentTile({required this.track, required this.onTap});
+
+  final Track track;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final localPath = ref.watch(
+      cacheControllerProvider.select(
+        (state) => state.entries[track.id]?.coverPath,
+      ),
+    );
+    return KesongPressable(
+      onTap: onTap,
+      scale: 0.97,
+      semanticLabel: '播放 ${track.title}，${track.artist}',
+      child: KesongCard(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        radius: KesongRadius.lg,
+        shadow: false,
+        child: Row(
+          children: <Widget>[
+            KesongCoverArt(
+              cover: track.cover,
+              localPath: localPath,
+              size: 42,
+              radius: KesongRadius.sm + 3,
+              iconSize: 22,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    track.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: colors.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.play_arrow_rounded,
+                size: 16,
+                color: colors.accentInk,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1222,15 +1886,21 @@ class _PartialFailureNotice extends ConsumerWidget {
             ),
           ),
           KesongPressable(
+            key: const ValueKey<String>('search-partial-retry'),
             onTap: onRetry,
             semanticLabel: '重试搜索',
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              child: Text(
-                '重试',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.accentInk,
-                  fontWeight: FontWeight.w700,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: KesongTouch.minTarget,
+                minHeight: KesongTouch.minTarget,
+              ),
+              child: Center(
+                child: Text(
+                  '重试',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.accentInk,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),

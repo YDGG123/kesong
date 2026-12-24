@@ -1,14 +1,30 @@
+/// 是否为 FLAC 无损容器标识。
+bool isFlacFormat(String? format) =>
+    format != null && format.trim().toLowerCase().startsWith('flac');
+
 /// 实际播放音质换算：用真实码率说话，不照抄搜索页标称的「无损/HQ」。
-String qualityLabelForBitrate(int? bitrate) {
-  final kbps = (bitrate ?? 0) ~/ 1000;
-  if (kbps >= 700) return '无损';
-  if (kbps >= 192) return '高品';
-  if (kbps > 0) return '标准';
-  return '';
+String qualityLabelForBitrate(int? bitrate, {String? format}) {
+  final rank = qualityRankForBitrate(bitrate, format: format);
+  return switch (rank) {
+    3 => '无损',
+    2 => '高品',
+    1 => '标准',
+    _ => '',
+  };
 }
 
 /// 0 = 未知，1 = 标准，2 = 高品，3 = 无损。
-int qualityRankForBitrate(int? bitrate) {
+int bitrateForQualityRank(int? rank) {
+  return switch (rank) {
+    3 => 700000,
+    2 => 320000,
+    1 => 128000,
+    _ => 0,
+  };
+}
+
+int qualityRankForBitrate(int? bitrate, {String? format}) {
+  if (isFlacFormat(format)) return 3;
   final kbps = (bitrate ?? 0) ~/ 1000;
   if (kbps >= 700) return 3;
   if (kbps >= 192) return 2;
@@ -38,12 +54,12 @@ enum AudioQualityPreference {
     for (final value in AudioQualityPreference.values) {
       if (value.name == name) return value;
     }
-    return AudioQualityPreference.lossless;
+    return AudioQualityPreference.high;
   }
 
   /// 实际音质低于偏好时给一句简短提示；达标或码率未知时返回 null。
-  String? degradeHint(int? bitrate) {
-    final rank = qualityRankForBitrate(bitrate);
+  String? degradeHint(int? bitrate, {String? format}) {
+    final rank = qualityRankForBitrate(bitrate, format: format);
     if (rank == 0 || rank >= expectedRank) return null;
     return switch (this) {
       AudioQualityPreference.lossless => '无损不可用',

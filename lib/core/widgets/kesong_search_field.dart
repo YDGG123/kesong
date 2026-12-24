@@ -15,6 +15,8 @@ class KesongSearchField extends StatefulWidget {
     this.onClear,
     this.autofocus = false,
     this.textInputAction = TextInputAction.search,
+    this.height = 52,
+    this.radius = KesongRadius.lg,
   });
 
   final TextEditingController controller;
@@ -25,6 +27,8 @@ class KesongSearchField extends StatefulWidget {
   final VoidCallback? onClear;
   final bool autofocus;
   final TextInputAction textInputAction;
+  final double height;
+  final double radius;
 
   @override
   State<KesongSearchField> createState() => _KesongSearchFieldState();
@@ -76,11 +80,11 @@ class _KesongSearchFieldState extends State<KesongSearchField> {
     return AnimatedContainer(
       duration: KesongMotion.normal,
       curve: KesongMotion.standard,
-      height: 52,
+      height: widget.height,
       padding: const EdgeInsets.only(left: KesongSpace.md, right: 6),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(KesongRadius.lg),
+        borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
           color: _focused
               ? colors.accent.withValues(alpha: 0.65)

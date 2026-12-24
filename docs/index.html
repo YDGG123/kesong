@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ydgg123.cv/">
 <meta property="og:title" content="可颂音乐 · Kesong Music">
-<meta property="og:description" content="把歌，烤得刚刚好；再冒个泡。可颂音乐 1.0.3 正式版现已发布。">
+<meta property="og:description" content="把歌，烤得刚刚好；再冒个泡。可颂音乐 1.0.7 正式版现已发布。">
 <meta property="og:image" content="https://ydgg123.cv/assets/og-cover.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -330,6 +330,23 @@ section.block{padding:88px 0}
 .dl-links a{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:var(--pill);background:var(--glass-strong);border:1px solid var(--border);font-weight:800;font-size:12px;transition:transform .2s var(--ease),background .2s}
 .dl-links a:hover{transform:translateY(-1px);background:var(--surface)}
 
+/* ---------- 横屏专区 ---------- */
+.land-wrap{display:grid;gap:26px}
+.land-card{border-radius:32px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft);overflow:hidden}
+.land-card .land-img{display:block;width:100%;height:auto;border-bottom:1px solid var(--border)}
+.land-card-body{padding:24px 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.land-card-body h3{font-size:19px;font-weight:900;letter-spacing:-.01em}
+.land-card-body p{font-size:13.5px;color:var(--ink-soft);line-height:1.7;margin-top:6px}
+.pill-row{display:flex;flex-wrap:wrap;gap:10px}
+.pill-row span{padding:7px 14px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-ink);font-size:12.5px;font-weight:800}
+.vip-note{margin-top:18px;border-radius:22px;background:var(--surface-soft);border:1px solid var(--border);overflow:hidden}
+.vip-note summary{list-style:none;display:flex;align-items:center;gap:10px;padding:17px 22px;cursor:pointer;font-size:14px;font-weight:900;user-select:none}
+.vip-note summary::-webkit-details-marker{display:none}
+.vip-note summary .caret{margin-left:auto;width:18px;height:18px;color:var(--muted);transition:transform .25s var(--ease)}
+.vip-note[open] summary .caret{transform:rotate(180deg)}
+.vip-note-body{padding:0 22px 20px;font-size:13.5px;line-height:1.85;color:var(--ink-soft)}
+.vip-note-body p+p{margin-top:10px}
+
 /* ---------- 更新日志 ---------- */
 .release-card{display:grid;grid-template-columns:220px 1fr;gap:30px;padding:32px;border-radius:32px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft)}
 .release-ver .tag{display:inline-flex;padding:6px 11px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;font-weight:900}
@@ -570,6 +587,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
     <nav class="nav" aria-label="主导航">
       <a href="#features">功能</a>
       <a href="#gallery">界面</a>
+      <a href="#landscape">横屏</a>
       <a href="#download">下载</a>
       <a href="#updates">更新</a>
       <a href="#faq">常见问题</a>
@@ -597,6 +615,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
     <nav class="mobile-links" aria-label="移动端导航">
       <a href="#features">功能</a>
       <a href="#gallery">界面</a>
+      <a href="#landscape">横屏</a>
       <a href="#download">下载</a>
       <a href="#updates">更新</a>
       <a href="#faq">常见问题</a>
@@ -618,7 +637,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
   <section class="hero" id="top">
     <div class="wrap hero-inner">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot"></span>可颂音乐 · Kesong Music · v1.0.3 正式版</span>
+        <span class="eyebrow"><span class="dot"></span>可颂音乐 · Kesong Music · v1.0.7 正式版</span>
         <h1><span class="line1">把歌，烤得刚刚好；</span><br><span class="hl">再冒个泡。</span></h1>
         <p class="hero-lead">一只爱听歌的酥酥，把多平台搜歌、逐字歌词、歌词海报和离线缓存，装进一间暖乎乎的小面包房。没有冷冰冰的推荐，只有刚好对味的那首歌。</p>
         <div class="hero-cta">
@@ -756,7 +775,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
           <p>启动和回到前台时静默检查更新，发现新版只在「我的」tab、更新条和关于行提示，不弹窗打断你听歌。</p>
           <div class="fvis update-mock" aria-hidden="true">
             <span class="ub-ic"><svg class="icon"><use href="#i-cloud"></use></svg></span>
-            <span>可颂音乐 1.0.3 可更新</span>
+            <span>可颂音乐 1.0.7 可更新</span>
             <span class="ub-view">查看</span>
           </div>
         </article>
@@ -819,6 +838,39 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
   </section>
 
   <!-- ============ 下载 ============ -->
+  <!-- ============ 手机横屏 ============ -->
+  <section class="block soft-band" id="landscape">
+    <div class="wrap">
+      <div class="sec-head" data-reveal>
+        <span class="sec-tag">手机横屏 · 重新排布</span>
+        <h2>横屏，也自成一派</h2>
+        <p>不是把竖屏简单拉宽。左侧常驻导航与停靠 Dock 随手可达；播放页左边留给沉浸歌词，右边留给顺手控制。</p>
+      </div>
+      <div class="land-wrap">
+        <div class="land-card" data-reveal>
+          <img class="land-img" src="assets/landscape-hero.webp" srcset="assets/landscape-hero-sm.webp 1280w, assets/landscape-hero.webp 1920w" sizes="(max-width: 900px) 94vw, 1120px" alt="可颂音乐 1.0.7 横屏主视觉：横屏首页与左歌词右控制台双机展示" width="1920" height="1080" loading="lazy" decoding="async">
+          <div class="land-card-body">
+            <div>
+              <h3>横过来，每一步都在顺手的位置</h3>
+              <p>导航、歌词、控制台与弹层，都为横屏重新排布。</p>
+            </div>
+            <div class="pill-row"><span>左歌词 · 右控制台</span><span>常驻导航 Rail</span><span>底部停靠 Dock</span><span>右侧抽屉弹层</span></div>
+          </div>
+        </div>
+        <div class="land-card" data-reveal>
+          <img class="land-img" src="assets/landscape-detail.webp" srcset="assets/landscape-detail-sm.webp 1280w, assets/landscape-detail.webp 1920w" sizes="(max-width: 900px) 94vw, 1120px" alt="横屏播放页双栏：左边沉浸歌词，右边常驻控制台" width="1920" height="1080" loading="lazy" decoding="async">
+          <div class="land-card-body">
+            <div>
+              <h3>左边沉浸歌词，右边顺手控制</h3>
+              <p>歌词态与封面态共用同一张控制台卡——看词、调倍速、切模式、开队列，都不用退出歌词。</p>
+            </div>
+            <div class="pill-row"><span>上下拖动预览 · 点箭头跳转</span><span>轻点「封面」切回封面态</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="block" id="download">
     <div class="wrap">
       <div class="download-panel" data-reveal>
@@ -828,7 +880,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
             <h2 style="margin-top:12px">把可颂带回家</h2>
             <p>选择你的设备下载安装包。Android 正式版支持覆盖安装，歌单、喜欢和设置都会保留在本地。</p>
           </div>
-          <span class="ver-pill"><i></i>v1.0.3 · 2026-12-22</span>
+          <span class="ver-pill"><i></i>v1.0.7 · 2026-12-24</span>
         </div>
 
         <div class="dl-grid">
@@ -840,23 +892,23 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
             </div>
             <p class="dl-desc">绝大多数近年手机选 <b>arm64-v8a</b> 即可；较老的 32 位设备选 <b>armeabi-v7a</b>。安装时如提示“未知来源”，允许当前浏览器或文件管理器安装即可。</p>
             <div class="dl-actions">
-              <a class="btn btn-primary btn-block" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.3/kesong-1.0.3-arm64-v8a.apk" rel="noopener">
+              <a class="btn btn-primary btn-block" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-arm64-v8a.apk" rel="noopener">
                 <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-                下载 arm64-v8a · 26.7 MB
+                下载 arm64-v8a · 28.6 MB
               </a>
-              <a class="dl-minor" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.3/kesong-1.0.3-armeabi-v7a.apk" rel="noopener">
-                armeabi-v7a 兼容包 · 24.5 MB
+              <a class="dl-minor" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-armeabi-v7a.apk" rel="noopener">
+                armeabi-v7a 兼容包 · 26.7 MB
               </a>
             </div>
             <details class="hash-details">
               <summary>查看 APK 校验信息（SHA-256）</summary>
               <div class="hash-row">
-                <code>kesong-1.0.3-arm64-v8a.apk · 8aa9efff01cc9a79029d8bac6c6763a2fa96c75f4cc12a5db9d7a08a4e2ba562</code>
-                <button type="button" class="copy-btn" data-copy="8aa9efff01cc9a79029d8bac6c6763a2fa96c75f4cc12a5db9d7a08a4e2ba562">复制</button>
+                <code>kesong-1.0.7-arm64-v8a.apk · 86a8e90966e7a098ea31c0d2fc21745c63de629a38c214189d74e060cd5d955f</code>
+                <button type="button" class="copy-btn" data-copy="86a8e90966e7a098ea31c0d2fc21745c63de629a38c214189d74e060cd5d955f">复制</button>
               </div>
               <div class="hash-row">
-                <code>kesong-1.0.3-armeabi-v7a.apk · a795bb1b4c7f6eca8ed234f82fbd08c68640bbac86b73ef89d3ccba3f2e9f3be</code>
-                <button type="button" class="copy-btn" data-copy="a795bb1b4c7f6eca8ed234f82fbd08c68640bbac86b73ef89d3ccba3f2e9f3be">复制</button>
+                <code>kesong-1.0.7-armeabi-v7a.apk · 2191ae5fa31c84408d6730de39975b796d4b8dd8a0f88334324240157c2c834a</code>
+                <button type="button" class="copy-btn" data-copy="2191ae5fa31c84408d6730de39975b796d4b8dd8a0f88334324240157c2c834a">复制</button>
               </div>
             </details>
             <p class="dl-note">需要系统安装权限；覆盖安装同一签名的新版会保留本地数据。</p>
@@ -870,11 +922,11 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
             </div>
             <p class="dl-desc">iOS 版提供 <b>unsigned IPA</b>，需要通过 TrollStore 或你自己的签名工具安装。它不是 App Store 版本，官网不提供企业证书或代签服务。</p>
             <div class="dl-actions">
-              <a class="btn btn-primary btn-block" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.3/kesong-1.0.3-unsigned.ipa" rel="noopener">
+              <a class="btn btn-primary btn-block" href="https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-unsigned.ipa" rel="noopener">
                 <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-                下载 unsigned IPA · 15.2 MB
+                下载 unsigned IPA · 16.2 MB
               </a>
-              <a class="dl-minor" href="https://github.com/YDGG123/kesong/releases/tag/v1.0.3" target="_blank" rel="noopener">
+              <a class="dl-minor" href="https://github.com/YDGG123/kesong/releases/tag/v1.0.7" target="_blank" rel="noopener">
                 在 GitHub Release 查看安装包与说明
               </a>
             </div>
@@ -890,8 +942,8 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
             <details class="hash-details">
               <summary>查看 IPA 校验信息（SHA-256）</summary>
               <div class="hash-row">
-                <code>kesong-1.0.3-unsigned.ipa · 0aa54a9fa40bed5f04754cf5c61d2f6f454fa4b4b40b41c90df0fae6e5b72912</code>
-                <button type="button" class="copy-btn" data-copy="0aa54a9fa40bed5f04754cf5c61d2f6f454fa4b4b40b41c90df0fae6e5b72912">复制</button>
+                <code>kesong-1.0.7-unsigned.ipa · 00f51da75db975f3ed65da42db2d3926a851e409042fd137d14a50f647f670a7</code>
+                <button type="button" class="copy-btn" data-copy="00f51da75db975f3ed65da42db2d3926a851e409042fd137d14a50f647f670a7">复制</button>
               </div>
             </details>
             <p class="dl-note">不支持 App Store 直接安装；安装前请确认你了解 TrollStore 或自签工具的使用方式。</p>
@@ -901,11 +953,19 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
         <div class="dl-foot">
           <span>下载慢或打不开？可以去发布页找镜像：</span>
           <div class="dl-links">
-            <a href="https://gitee.com/DsgGyida/kesong/releases/tag/v1.0.3" target="_blank" rel="noopener">Gitee Release <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-external"></use></svg></a>
-            <a href="https://github.com/YDGG123/kesong/releases/tag/v1.0.3" target="_blank" rel="noopener">GitHub Release <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-external"></use></svg></a>
+            <a href="https://gitee.com/DsgGyida/kesong/releases/tag/v1.0.7" target="_blank" rel="noopener">Gitee Release <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-external"></use></svg></a>
+            <a href="https://github.com/YDGG123/kesong/releases/tag/v1.0.7" target="_blank" rel="noopener">GitHub Release <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-external"></use></svg></a>
           </div>
         </div>
       </div>
+
+      <details class="vip-note" data-reveal>
+        <summary><svg class="icon" style="width:17px;height:17px;color:var(--accent-ink)" aria-hidden="true"><use href="#i-music"></use></svg>酷狗账号登录与「每日 VIP」说明<svg class="icon caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg></summary>
+        <div class="vip-note-body">
+          <p>可颂的酷狗登录走酷狗官方<strong>概念版通道</strong>，登录的是你的同一个酷狗账号，歌单、我喜欢与收藏互通；因为概念版与标准版的登录凭证不通用，首次使用需要重新登录一次。</p>
+          <p>「每日 VIP」是酷狗给概念版账号的官方福利：登录后在 App「我的」页账号卡片点<strong>「领取今日概念版 VIP」</strong>即可；当天在官方酷狗概念版 App 里领过也同样生效。领到会员后，会员曲与无损音质会自动按概念版权益播放。</p>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -921,17 +981,17 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
       <div class="release-card" data-reveal>
         <div class="release-ver">
           <span class="tag">最新正式版</span>
-          <span class="num">v1.0.3</span>
-          <span class="meta">2026-12-22 发布</span>
+          <span class="num">v1.0.7</span>
+          <span class="meta">2026-12-24 发布</span>
         </div>
         <div class="release-notes">
-          <h3>可颂音乐 1.0.3</h3>
+          <h3>可颂音乐 1.0.7</h3>
           <ul>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>全新插件中心上线：账号与音源支持插件化管理，可按文件、网址与插件源安装、更新和管理。</span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>支持酷狗、QQ 音乐双账号，云端歌单与喜欢同步，账号数据互相隔离。</span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>切换账号前弹出确认并保留各自登录态；歌单封面按账号缓存，切换账号不用反复加载。</span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>QQ 音乐「猜你喜欢」支持选择听歌模式与音乐风格。</span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>播放失败自动跳到下一首，优化歌词解析与播放稳定性。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>手机横屏全面适配：常驻左侧导航与停靠 Dock、横屏首页、播放页「左歌词右控制台」双栏与右侧抽屉弹层。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>支持导入洛雪格式第三方音源脚本并独立分组管理；内置米兔补源支持免费无损 FLAC，插件页展示支持曲库与最高音质徽标。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>酷狗账号走概念版官方通道，「我的」页可一键领取每日概念版 VIP。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>重做下载与缓存页并支持导出歌曲；新增全局诊断日志导出、开源主页与官方 QQ 群入口。</span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>修复拖动进度条重播/回跳、播放中途无声与自动换流打断问题，优化多音源调度与横竖屏细节。</span></li>
           </ul>
         </div>
       </div>
@@ -943,6 +1003,10 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
             <svg class="icon caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
           </summary>
           <div class="history-body">
+            <div class="history-item">
+              <b>v1.0.3 <span>2026-12-22</span></b>
+              <p>全新插件中心上线，账号与音源支持插件化管理；支持酷狗、QQ 音乐双账号切换与各自云端歌单同步；QQ 音乐「猜你喜欢」支持听歌模式与音乐风格；播放失败自动跳到下一首并优化歌词解析与播放稳定性。</p>
+            </div>
             <div class="history-item">
               <b>v1.0.2 <span>2026-12-19</span></b>
               <p>显示名改为「可颂音乐」，关于页加入 Kesong Music；发现页两套主题统一为按小时问候的「想听点什么？」头部；设置页重组为外观 / 播放 / 体验 / 关于四组并配固定毛玻璃页头；新增自动检查更新与轻提醒；播放页封面下显示两行歌词，歌词页居中且拖动预览后点箭头跳转。</p>
@@ -977,7 +1041,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
         </details>
         <details>
           <summary><span class="faq-q">Q</span>两个 Android 安装包应该选哪个？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
-          <div class="faq-a">近几年的手机基本都是 64 位，直接下载 <b>arm64-v8a</b>（26.7 MB）。只有较老的 32 位设备或模拟器，才需要 <b>armeabi-v7a</b>（24.5 MB）。不确定就优先试 arm64-v8a。</div>
+          <div class="faq-a">近几年的手机基本都是 64 位，直接下载 <b>arm64-v8a</b>（28.6 MB）。只有较老的 32 位设备或模拟器，才需要 <b>armeabi-v7a</b>（26.7 MB）。不确定就优先试 arm64-v8a。</div>
         </details>
         <details>
           <summary><span class="faq-q">Q</span>iPhone 怎么安装？为什么不是 App Store 版本？<svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></summary>
@@ -1037,7 +1101,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
         <ul>
           <li><button type="button" id="openPrivacy">隐私说明</button></li>
           <li><span style="font-size:13px;color:var(--ink-soft)">第三方组件许可见 App「设置 → 关于」</span></li>
-          <li><span style="font-size:13px;color:var(--ink-soft)">当前版本：1.0.3</span></li>
+          <li><span style="font-size:13px;color:var(--ink-soft)">当前版本：1.0.7</span></li>
         </ul>
       </div>
     </div>
@@ -1085,10 +1149,10 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
   "alternateName": "Kesong Music",
   "operatingSystem": "Android, iOS",
   "applicationCategory": "MusicApplication",
-  "softwareVersion": "1.0.3",
-  "datePublished": "2026-12-22",
+  "softwareVersion": "1.0.7",
+  "datePublished": "2026-12-24",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
-  "downloadUrl": "https://gitee.com/DsgGyida/kesong/releases/tag/v1.0.3"
+  "downloadUrl": "https://gitee.com/DsgGyida/kesong/releases/tag/v1.0.7"
 }
 </script>
 

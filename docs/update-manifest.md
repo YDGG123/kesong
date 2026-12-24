@@ -6,31 +6,31 @@
 
 ```json
 {
-  "version": "1.0.3",
-  "notes": "可颂音乐 1.0.3：账号与音源全面插件化，支持酷狗、QQ 音乐双账号与云端歌单同步。",
+  "version": "1.0.7",
+  "notes": "可颂音乐 1.0.7：账号与音源全面插件化，支持酷狗、QQ 音乐双账号与云端歌单同步。",
   "publishedAt": "2026-12-22T10:33:11+08:00",
   "ios": {
-    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.3/kesong-1.0.3-unsigned.ipa",
+    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-unsigned.ipa",
     "sha256": "…",
     "size": 15172207,
-    "fileName": "kesong-1.0.3-unsigned.ipa",
+    "fileName": "kesong-1.0.7-unsigned.ipa",
     "mirrors": [
-      "https://github.com/YDGG123/kesong/releases/download/v1.0.3/kesong-1.0.3-unsigned.ipa"
+      "https://github.com/YDGG123/kesong/releases/download/v1.0.7/kesong-1.0.7-unsigned.ipa"
     ]
   },
   "android": {
     "arm64-v8a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.3/kesong-1.0.3-arm64-v8a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-arm64-v8a.apk",
       "sha256": "…",
       "size": 26663453,
-      "fileName": "kesong-1.0.3-arm64-v8a.apk",
+      "fileName": "kesong-1.0.7-arm64-v8a.apk",
       "mirrors": []
     },
     "armeabi-v7a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.3/kesong-1.0.3-armeabi-v7a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-armeabi-v7a.apk",
       "sha256": "…",
       "size": 24515495,
-      "fileName": "kesong-1.0.3-armeabi-v7a.apk",
+      "fileName": "kesong-1.0.7-armeabi-v7a.apk",
       "mirrors": []
     }
   }
@@ -39,7 +39,7 @@
 
 ## 字段说明
 
-- `version`（必填）：版本名，如 `1.0.3`；远端版本名比当前版本新时才提示更新。
+- `version`（必填）：版本名，如 `1.0.7`；远端版本名比当前版本新时才提示更新。
 - `notes`（必填）：当前版本更新说明，显示在更新面板。
 - `publishedAt`（可选）：发布时间，ISO 8601 字符串。
 - `ios` / `android`（至少填一个平台）：平台包信息。
@@ -55,11 +55,11 @@
 
 ```bash
 python3 scripts/gen_update_json.py \
-  --version 1.0.3 --tag v1.0.3 \
+  --version 1.0.7 --tag v1.0.7 \
   --notes "本次更新说明" \
-  --android-arm64 build/kesong-1.0.3-arm64-v8a.apk \
-  --android-v7a build/kesong-1.0.3-armeabi-v7a.apk \
-  --ios build/kesong-1.0.3-unsigned.ipa \
+  --android-arm64 build/kesong-1.0.7-arm64-v8a.apk \
+  --android-v7a build/kesong-1.0.7-armeabi-v7a.apk \
+  --ios build/kesong-1.0.7-unsigned.ipa \
   --previous update.json --output update.json
 ```
 

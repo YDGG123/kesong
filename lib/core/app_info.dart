@@ -1,5 +1,5 @@
 /// 应用版本信息的兜底值；运行时优先读取原生包信息（pubspec.yaml 的 version）。
-const String kAppVersion = '1.0.3';
+const String kAppVersion = '1.0.7';
 const int kAppBuild = 0;
 
 /// 传入的版本号与构建号，用于更新比较与设置页展示。

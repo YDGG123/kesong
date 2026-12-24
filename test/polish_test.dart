@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/core/widgets/kesong_bottom_nav.dart';
+import 'package:kesong/core/widgets/kesong_pill_chip.dart';
 import 'package:kesong/core/widgets/kesong_playlist_cover.dart';
+import 'package:kesong/core/widgets/kesong_pressable.dart';
+import 'package:kesong/core/widgets/kesong_section_header.dart';
 
 Widget _wrap(Widget child, {KesongThemeStyle style = KesongThemeStyle.cream}) {
   return ProviderScope(
@@ -81,6 +84,70 @@ void main() {
     expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
     expect(find.byIcon(Icons.music_note_rounded), findsNWidgets(2));
     expect(find.byType(CustomPaint), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('胶囊标签与分区操作在 360dp 窄屏下触控高度不少于 44pt 且不溢出', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: kesongThemeFor(KesongThemeStyle.jelly, Brightness.dark),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  KesongSectionHeader(
+                    title: '账号歌单',
+                    subtitle: '我的 2 张 · 收藏 1 张',
+                    actionLabel: '新建',
+                    onAction: () {},
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      KesongPillChip(
+                        key: const ValueKey<String>('chip-dense'),
+                        label: '全部',
+                        selected: true,
+                        dense: true,
+                        onTap: () {},
+                      ),
+                      KesongPillChip(
+                        key: const ValueKey<String>('chip-normal'),
+                        label: '酷狗音乐',
+                        icon: Icons.history_rounded,
+                        selected: false,
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final key in <String>['chip-dense', 'chip-normal']) {
+      final size = tester.getSize(find.byKey(ValueKey<String>(key)));
+      expect(size.height, greaterThanOrEqualTo(KesongTouch.minTarget));
+      expect(size.width, greaterThanOrEqualTo(KesongTouch.minTarget));
+    }
+    final action = tester.getSize(
+      find.descendant(
+        of: find.byType(KesongSectionHeader),
+        matching: find.byType(KesongPressable),
+      ),
+    );
+    expect(action.height, greaterThanOrEqualTo(KesongTouch.minTarget));
+    expect(action.width, greaterThanOrEqualTo(KesongTouch.minTarget));
     expect(tester.takeException(), isNull);
   });
 }

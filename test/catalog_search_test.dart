@@ -8,7 +8,10 @@ import 'package:kesong/features/player/data/community_resolvers.dart';
 import 'package:kesong/features/player/data/lyric_fallback.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
+import 'package:kesong/features/player/data/resolver_health.dart';
 import 'package:kesong/features/player/data/source_models.dart';
+import 'package:kesong/core/diagnostics/kesong_log.dart';
+import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/search/search_controller.dart';
@@ -41,18 +44,131 @@ Track _t(
 }
 
 class _FakeResolver implements CommunityResolver {
-  _FakeResolver({this.id = 'fake', this.name = '阿汤', required this.onResolve});
+  _FakeResolver({
+    this.id = 'fake',
+    this.name = '阿汤',
+    Set<MusicSource>? supports,
+    required this.onResolve,
+  }) : _supports = supports ?? <MusicSource>{MusicSource.kugou};
+
+  @override
+  final String id;
+  @override
+  final String name;
+  final Set<MusicSource> _supports;
+  @override
+  Set<MusicSource> get supports => _supports;
+  final Future<PlayUrl> Function(Track track) onResolve;
+
+  @override
+  Future<PlayUrl> resolve(Track track) => onResolve(track);
+}
+
+class _CappedFakeResolver extends _FakeResolver
+    implements QualityCappedResolver {
+  _CappedFakeResolver({
+    super.id,
+    super.name,
+    required super.onResolve,
+    required this.maxQualityRank,
+  });
+
+  @override
+  final int? maxQualityRank;
+}
+
+class _PrioritizedFakeResolver extends _FakeResolver
+    implements PrioritizedResolver {
+  _PrioritizedFakeResolver({
+    super.id,
+    super.name,
+    required super.onResolve,
+    required this.priority,
+  });
+
+  @override
+  final int priority;
+}
+
+class _CancellableSlowResolver
+    implements CommunityResolver, CancellableResolver {
+  _CancellableSlowResolver({
+    required this.id,
+    required this.name,
+    required this.supports,
+    required this.firstGate,
+    required this.onLater,
+  });
 
   @override
   final String id;
   @override
   final String name;
   @override
-  Set<MusicSource> get supports => <MusicSource>{MusicSource.kugou};
-  final Future<PlayUrl> Function(Track track) onResolve;
+  final Set<MusicSource> supports;
+  final Completer<PlayUrl> firstGate;
+  final Future<PlayUrl> Function(Track track) onLater;
+  bool cancelled = false;
+  int calls = 0;
 
   @override
-  Future<PlayUrl> resolve(Track track) => onResolve(track);
+  Future<PlayUrl> resolve(Track track) {
+    calls++;
+    if (calls == 1) return firstGate.future;
+    return onLater(track);
+  }
+
+  @override
+  void cancelPending() {
+    cancelled = true;
+    if (!firstGate.isCompleted) {
+      firstGate.completeError(const SourceException('请求已取消'));
+    }
+  }
+}
+
+class _LateSuccessCancellableResolver
+    implements CommunityResolver, CancellableResolver {
+  _LateSuccessCancellableResolver({
+    required this.id,
+    required this.name,
+    required this.supports,
+    required this.gate,
+  });
+
+  @override
+  final String id;
+  @override
+  final String name;
+  @override
+  final Set<MusicSource> supports;
+  final Completer<PlayUrl> gate;
+  bool cancelled = false;
+
+  @override
+  Future<PlayUrl> resolve(Track track) => gate.future;
+
+  @override
+  void cancelPending() {
+    cancelled = true;
+  }
+}
+
+class _DynamicCappedResolver extends _FakeResolver
+    implements QualityCappedResolver, DynamicQualityResolver {
+  _DynamicCappedResolver({
+    super.id,
+    super.name,
+    super.supports,
+    required super.onResolve,
+    required this.maxQualityRank,
+    required this.qualityIsDynamic,
+  });
+
+  @override
+  final int? maxQualityRank;
+  @override
+  final bool qualityIsDynamic;
 }
 
 class _FakeLyricFallback implements LyricFallbackProvider {
@@ -245,6 +361,156 @@ void main() {
       expect(play.trace, <String>['酷狗官方：版权受限', '阿汤解析：成功']);
     });
 
+    test('主源插件未启用时仍触发补源解析器，所有来源都能兜底播放', () async {
+      final sources = <MusicSource>[
+        MusicSource.kugou,
+        MusicSource.qq,
+        MusicSource.kuwo,
+        const MusicSource('netease', '网易云'),
+      ];
+      for (final source in sources) {
+        final seen = <Track>[];
+        final resolver = _FakeResolver(
+          supports: sources.toSet(),
+          onResolve: (track) async {
+            seen.add(track);
+            return PlayUrl(
+              url: 'https://cdn.test/${track.source.id}.mp3',
+              format: 'mp3',
+            );
+          },
+        );
+        final catalog = MusicCatalog(
+          clients: const <MusicSource, MusicSourceClient>{},
+          resolvers: <CommunityResolver>[resolver],
+        );
+        final track = _t(source, 'r1', '稻香');
+
+        final play = await catalog.resolve(track);
+        expect(seen.single.id, track.id);
+        expect(play.via.id, track.id);
+        expect(play.url.url, 'https://cdn.test/${source.id}.mp3');
+        expect(play.resolverName, '阿汤');
+        expect(play.trace, <String>['${source.label}官方：还没有接入', '阿汤解析：成功']);
+      }
+    });
+
+    test('所有来源官方取流失败后都继续走补源解析器', () async {
+      final sources = <MusicSource>[
+        MusicSource.kugou,
+        MusicSource.qq,
+        MusicSource.kuwo,
+        const MusicSource('netease', '网易云'),
+      ];
+      for (final source in sources) {
+        final official = FakeSourceClient(
+          source,
+          onResolve: (_) async => throw const SourceException('官方失败'),
+        );
+        final resolver = _FakeResolver(
+          supports: sources.toSet(),
+          onResolve: (_) async => PlayUrl(
+            url: 'https://cdn.test/${source.id}-resolver.mp3',
+            format: 'mp3',
+          ),
+        );
+        final catalog = MusicCatalog(
+          clients: <MusicSource, MusicSourceClient>{source: official},
+          resolvers: <CommunityResolver>[resolver],
+        );
+
+        final play = await catalog.resolve(_t(source, 'r1', '稻香'));
+        expect(play.url.url, 'https://cdn.test/${source.id}-resolver.mp3');
+        expect(play.resolverName, '阿汤');
+        expect(play.trace, <String>['${source.label}官方：官方失败', '阿汤解析：成功']);
+      }
+    });
+
+    test('主源未启用且补源都失败时，仍会搜索其他已启用音源换源', () async {
+      final resolverCalls = <String>[];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onSearch: (_) async => SearchResult(
+          tracks: <Track>[_t(MusicSource.qq, 'q1', '稻香')],
+          total: 1,
+        ),
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://cdn.test/qq.mp3', format: 'mp3'),
+      );
+      final failing = _FakeResolver(
+        id: 'bad',
+        name: '煎饼搜',
+        supports: <MusicSource>{MusicSource.kugou},
+        onResolve: (_) async {
+          resolverCalls.add('bad');
+          throw const SourceException('没找到');
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: <MusicSource, MusicSourceClient>{MusicSource.qq: qq},
+        resolvers: <CommunityResolver>[failing],
+      );
+
+      final play = await catalog.resolve(_t(MusicSource.kugou, 'k1', '稻香'));
+      expect(resolverCalls, <String>['bad']);
+      expect(play.via.source, MusicSource.qq);
+      expect(play.resolverName, isNull);
+    });
+
+    test('主源未启用且补源失败时，错误说明已尝试补源并保留 trace', () async {
+      final failing = _FakeResolver(
+        id: 'bad',
+        name: '煎饼搜',
+        supports: <MusicSource>{MusicSource.kugou},
+        onResolve: (_) async => throw const SourceException('没找到'),
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[failing],
+      );
+
+      await expectLater(
+        catalog.resolve(_t(MusicSource.kugou, 'k1', '稻香')),
+        throwsA(
+          isA<SourceException>()
+              .having(
+                (error) => error.message,
+                'message',
+                '还没有接入酷狗，补源也没能接上（没找到）',
+              )
+              .having((error) => error.trace, 'trace', <String>[
+                '酷狗官方：还没有接入',
+                '煎饼搜解析：没找到',
+              ]),
+        ),
+      );
+    });
+
+    test('不接受该来源的解析器不会被调用，也不会虚报已补源', () async {
+      var called = false;
+      final resolver = _FakeResolver(
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) async {
+          called = true;
+          return const PlayUrl(url: 'https://cdn.test/qq.mp3', format: 'mp3');
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[resolver],
+      );
+
+      await expectLater(
+        catalog.resolve(_t(MusicSource.kugou, 'k1', '稻香')),
+        throwsA(
+          isA<SourceException>()
+              .having((error) => error.message, 'message', '还没有接入酷狗')
+              .having((error) => error.trace, 'trace', <String>['酷狗官方：还没有接入']),
+        ),
+      );
+      expect(called, isFalse);
+    });
+
     test('官方只给试听片段时不放弃，解析器给完整版优先用完整版', () async {
       final kugou = FakeSourceClient(
         MusicSource.kugou,
@@ -383,6 +649,745 @@ void main() {
               .having((error) => error.trace, 'trace', contains('酷狗官方：没版权')),
         ),
       );
+    });
+
+    test('会员来源官方音质达标时直接播放，不主动触发补源', () async {
+      var resolverCalls = 0;
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/lossless.flac',
+          format: 'flac',
+          bitrate: 1000000,
+        ),
+      )..trace = <String>['酷狗官方：无损'];
+      final resolver = _FakeResolver(
+        onResolve: (_) async {
+          resolverCalls++;
+          return const PlayUrl(
+            url: 'https://cdn.test/resolver.flac',
+            format: 'flac',
+            bitrate: 1000000,
+          );
+        },
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[resolver],
+      );
+
+      final play = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+        preferOfficialFor: (source) => source == MusicSource.kugou,
+      );
+      expect(play.url.url, 'https://cdn.test/lossless.flac');
+      expect(play.resolverName, isNull);
+      expect(resolverCalls, 0);
+      expect(play.trace, <String>['酷狗官方：无损']);
+
+      // 官方没回报码率时无法判定降级，同样视为可用，不无谓补源。
+      final unknownBitrate = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://cdn.test/unknown.mp3', format: 'mp3'),
+      );
+      final unknownCatalog = _catalog(
+        kugou: unknownBitrate,
+        resolvers: <CommunityResolver>[resolver],
+      );
+      final unknownPlay = await unknownCatalog.resolve(
+        _t(MusicSource.kugou, 'k2', '晴天'),
+        preference: AudioQualityPreference.lossless,
+        preferOfficialFor: (source) => source == MusicSource.kugou,
+      );
+      expect(unknownPlay.url.url, 'https://cdn.test/unknown.mp3');
+      expect(resolverCalls, 0);
+    });
+
+    test('会员来源官方失败后并发补源，并通知后台重检会员', () async {
+      final calls = <String>[];
+      final gateA = Completer<void>();
+      final gateB = Completer<void>();
+      final refreshed = <MusicSource>[];
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('会员凭证失效'),
+      );
+      final first = _FakeResolver(
+        id: 'jbsou',
+        name: '煎饼搜',
+        onResolve: (_) async {
+          calls.add('煎饼搜');
+          await gateA.future;
+          return const PlayUrl(
+            url: 'https://cdn.test/high.mp3',
+            format: 'mp3',
+            bitrate: 320000,
+          );
+        },
+      );
+      final second = _FakeResolver(
+        id: 'buguyy',
+        name: '布谷',
+        onResolve: (_) async {
+          calls.add('布谷');
+          await gateB.future;
+          return const PlayUrl(
+            url: 'https://cdn.test/lossless.flac',
+            format: 'flac',
+            bitrate: 1000000,
+          );
+        },
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[first, second],
+      );
+
+      final future = catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+        preferOfficialFor: (source) => source == MusicSource.kugou,
+        onPreferredOfficialFailed: refreshed.add,
+      );
+      for (var i = 0; i < 4; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(calls, <String>['煎饼搜', '布谷']);
+      expect(refreshed, <MusicSource>[MusicSource.kugou]);
+
+      gateA.complete();
+      for (var i = 0; i < 4; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      gateB.complete();
+      final play = await future;
+      expect(play.resolverName, '布谷');
+      expect(play.url.bitrate, 1000000);
+      expect(play.trace, contains('煎饼搜解析：成功'));
+      expect(play.trace, contains('布谷解析：成功'));
+    });
+
+    test('会员来源官方只给低档音质时触发补源，补源失败仍保留官方降级兜底', () async {
+      var resolverCalls = 0;
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/standard.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final failing = _FakeResolver(
+        onResolve: (_) async {
+          resolverCalls++;
+          throw const SourceException('补源也没档位');
+        },
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[failing],
+      );
+
+      final play = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+        preferOfficialFor: (source) => source == MusicSource.kugou,
+      );
+      expect(resolverCalls, 1);
+      expect(play.url.bitrate, 128000);
+      expect(play.resolverName, isNull);
+      expect(play.via.source, MusicSource.kugou);
+    });
+
+    test('非会员或状态未知时官方与补源直接并发，官方慢也不拖累补源', () async {
+      final officialGate = Completer<PlayUrl>();
+      final officialStarted = Completer<void>();
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) {
+          if (!officialStarted.isCompleted) officialStarted.complete();
+          return officialGate.future;
+        },
+      );
+      final resolver = _FakeResolver(
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/resolver-lossless.flac',
+          format: 'flac',
+          bitrate: 1000000,
+        ),
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[resolver],
+      );
+
+      final future = catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+      );
+      await officialStarted.future;
+      final play = await future.timeout(const Duration(seconds: 1));
+      expect(play.url.url, 'https://cdn.test/resolver-lossless.flac');
+      expect(play.resolverName, '阿汤');
+      // 官方迟到结果直接丢弃，不会覆盖已播结果。
+      officialGate.complete(
+        const PlayUrl(
+          url: 'https://cdn.test/official-late.flac',
+          format: 'flac',
+          bitrate: 1000000,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(play.url.url, 'https://cdn.test/resolver-lossless.flac');
+    });
+
+    test('补源未回报码率但声明最高 320K 时，按声明上限兜底而不是沿用搜索源的 flac 标称', () async {
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/official-unknown.mp3',
+          format: 'mp3',
+        ),
+      );
+      final jbsou = _CappedFakeResolver(
+        id: 'jbsou',
+        name: '煎饼搜',
+        maxQualityRank: 2,
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://cdn.test/jbsou.mp3', format: 'mp3'),
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[jbsou],
+      );
+
+      final play = await catalog.resolve(
+        _t(
+          MusicSource.kugou,
+          'k1',
+          '아니 (Not)',
+          duration: null,
+          quality: 'flac',
+        ),
+        preference: AudioQualityPreference.lossless,
+      );
+      expect(play.resolverName, '煎饼搜');
+      expect(play.url.bitrate, 320000);
+      expect(play.url.format, 'mp3');
+      expect(play.via.source, MusicSource.kugou);
+    });
+
+    test('补源有真实码率时优先真实码率，不被声明的最高档位覆盖', () async {
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('官方失败'),
+      );
+      final jbsou = _CappedFakeResolver(
+        id: 'jbsou',
+        name: '煎饼搜',
+        maxQualityRank: 2,
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/jbsou-128.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[jbsou],
+      );
+
+      final play = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香', duration: null, quality: 'flac'),
+      );
+      expect(play.url.bitrate, 128000);
+    });
+
+    test('补源声明最高高品且无真实码率时，高品偏好会把它当作达标结果', () async {
+      final officialGate = Completer<PlayUrl>();
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) => officialGate.future,
+      );
+      final jbsou = _CappedFakeResolver(
+        id: 'jbsou',
+        name: '煎饼搜',
+        maxQualityRank: 2,
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://cdn.test/jbsou.mp3', format: 'mp3'),
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[jbsou],
+      );
+
+      final play = await catalog
+          .resolve(
+            _t(MusicSource.kugou, 'k1', '稻香', duration: null),
+            preference: AudioQualityPreference.high,
+          )
+          .timeout(const Duration(seconds: 1));
+      expect(play.resolverName, '煎饼搜');
+      expect(play.url.bitrate, 320000);
+      officialGate.complete(
+        const PlayUrl(url: 'https://cdn.test/official-late.mp3', format: 'mp3'),
+      );
+      await Future<void>.delayed(Duration.zero);
+    });
+
+    test('既不回报码率也没声明档位的补源保持未知，由播放页避免误标无损', () async {
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('官方失败'),
+      );
+      final custom = _FakeResolver(
+        id: 'custom',
+        name: '自装解析',
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://cdn.test/custom.mp3', format: 'mp3'),
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[custom],
+      );
+
+      final play = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香', duration: null, quality: 'flac'),
+      );
+      expect(play.resolverName, '自装解析');
+      expect(play.url.bitrate, isNull);
+    });
+
+    test('并发补源等到达标无损再停，不被先到的高品抢先', () async {
+      final losslessGate = Completer<PlayUrl>();
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('官方失败'),
+      );
+      final high = _FakeResolver(
+        id: 'jbsou',
+        name: '煎饼搜',
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/high.mp3',
+          format: 'mp3',
+          bitrate: 320000,
+        ),
+      );
+      final lossless = _FakeResolver(
+        id: 'mitu',
+        name: '米兔',
+        onResolve: (_) => losslessGate.future,
+      );
+      final catalog = _catalog(
+        kugou: kugou,
+        resolvers: <CommunityResolver>[high, lossless],
+      );
+
+      var settled = false;
+      final future = catalog
+          .resolve(
+            _t(MusicSource.kugou, 'k1', '稻香'),
+            preference: AudioQualityPreference.lossless,
+          )
+          .whenComplete(() => settled = true);
+      for (var i = 0; i < 6; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(settled, isFalse, reason: '高品只是未达标兜底，要等无损或超时');
+      losslessGate.complete(
+        const PlayUrl(
+          url: 'https://cdn.test/lossless.flac',
+          format: 'flac',
+          bitrate: 1000000,
+        ),
+      );
+      final play = await future;
+      expect(play.resolverName, '米兔');
+      expect(play.url.bitrate, 1000000);
+    });
+
+    test('并发补源超时后按已得最高档位收尾，未被最慢的源拖死', () async {
+      final hanging = Completer<PlayUrl>();
+      final kugou = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/standard.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final high = _FakeResolver(
+        id: 'jbsou',
+        name: '煎饼搜',
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/high.mp3',
+          format: 'mp3',
+          bitrate: 320000,
+        ),
+      );
+      final slow = _FakeResolver(
+        id: 'buguyy',
+        name: '布谷',
+        onResolve: (_) => hanging.future,
+      );
+      final catalog = MusicCatalog(
+        clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+        resolvers: <CommunityResolver>[high, slow],
+        raceTimeout: const Duration(milliseconds: 50),
+      );
+
+      final play = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+      );
+      expect(play.resolverName, '煎饼搜');
+      expect(play.url.bitrate, 320000);
+      expect(play.trace, contains('布谷解析：超时'));
+      hanging.complete(
+        const PlayUrl(
+          url: 'https://cdn.test/late-lossless.flac',
+          format: 'flac',
+          bitrate: 1000000,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+    });
+
+    test('多个脚本按优先级排序、首轮限流，延迟窗口后才补发后面的脚本', () async {
+      final calls = <String>[];
+      final highGate = Completer<PlayUrl>();
+      final normalGate = Completer<PlayUrl>();
+      final lowGate = Completer<PlayUrl>();
+      final official = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('需要会员'),
+      );
+      final catalog = MusicCatalog(
+        clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: official},
+        resolvers: <CommunityResolver>[
+          _PrioritizedFakeResolver(
+            id: 'low',
+            name: '后置源',
+            priority: -1,
+            onResolve: (_) {
+              calls.add('low');
+              return lowGate.future;
+            },
+          ),
+          _PrioritizedFakeResolver(
+            id: 'normal',
+            name: '普通源',
+            priority: 0,
+            onResolve: (_) {
+              calls.add('normal');
+              return normalGate.future;
+            },
+          ),
+          _PrioritizedFakeResolver(
+            id: 'high',
+            name: '优先源',
+            priority: 1,
+            onResolve: (_) {
+              calls.add('high');
+              return highGate.future;
+            },
+          ),
+        ],
+        resolverWaveDelay: const Duration(milliseconds: 30),
+        raceTimeout: const Duration(seconds: 1),
+      );
+
+      final future = catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      // 官方源不占脚本名额；首轮先发优先级最高的 2 个脚本。
+      expect(calls, <String>['high', 'normal']);
+
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(calls, <String>['high', 'normal', 'low']);
+
+      lowGate.complete(
+        const PlayUrl(
+          url: 'https://cdn.test/low.flac',
+          format: 'flac',
+          bitrate: 1000000,
+        ),
+      );
+      final play = await future;
+      expect(play.resolverName, '后置源');
+      highGate.complete(const PlayUrl(url: 'https://cdn.test/late-high.flac'));
+      normalGate.complete(
+        const PlayUrl(url: 'https://cdn.test/late-normal.flac'),
+      );
+      await Future<void>.delayed(Duration.zero);
+    });
+
+    test('首轮脚本全部快速失败时立即补发后续脚本，不干等补发计时器', () async {
+      final calls = <String>[];
+      final official = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('需要会员'),
+      );
+      final catalog = MusicCatalog(
+        clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: official},
+        resolvers: <CommunityResolver>[
+          _PrioritizedFakeResolver(
+            id: 'a',
+            name: '脚本A',
+            priority: 1,
+            onResolve: (_) async {
+              calls.add('a');
+              throw const SourceException('线路A超时');
+            },
+          ),
+          _PrioritizedFakeResolver(
+            id: 'b',
+            name: '脚本B',
+            priority: 0,
+            onResolve: (_) async {
+              calls.add('b');
+              throw const SourceException('线路B失败');
+            },
+          ),
+          _PrioritizedFakeResolver(
+            id: 'c',
+            name: '脚本C',
+            priority: -1,
+            onResolve: (_) async {
+              calls.add('c');
+              return const PlayUrl(
+                url: 'https://cdn.test/c.mp3',
+                format: 'mp3',
+                bitrate: 320000,
+              );
+            },
+          ),
+        ],
+        resolverWaveDelay: const Duration(seconds: 5),
+        raceTimeout: const Duration(milliseconds: 900),
+      );
+      final watch = Stopwatch()..start();
+
+      final play = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '稻香'),
+        preference: AudioQualityPreference.high,
+      );
+
+      expect(watch.elapsedMilliseconds, lessThan(500));
+      expect(play.resolverName, '脚本C');
+      expect(calls, <String>['a', 'b', 'c']);
+    });
+
+    test('脚本失败后进入冷却降权，冷却结束恢复原有优先级', () async {
+      var now = DateTime(2026, 12, 23, 12);
+      final tracker = ResolverHealthTracker(
+        now: () => now,
+        cooldown: const Duration(seconds: 30),
+      );
+      var highFails = true;
+      final calls = <String>[];
+      final official = FakeSourceClient(
+        MusicSource.kugou,
+        onResolve: (_) async => throw const SourceException('需要会员'),
+      );
+      final catalog = MusicCatalog(
+        clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: official},
+        resolvers: <CommunityResolver>[
+          _PrioritizedFakeResolver(
+            id: 'normal',
+            name: '普通源',
+            priority: 0,
+            onResolve: (_) async {
+              calls.add('normal');
+              return const PlayUrl(
+                url: 'https://cdn.test/normal.mp3',
+                format: 'mp3',
+                bitrate: 320000,
+              );
+            },
+          ),
+          _PrioritizedFakeResolver(
+            id: 'high',
+            name: '优先源',
+            priority: 1,
+            onResolve: (_) async {
+              calls.add('high');
+              if (highFails) throw const SourceException('上游限流');
+              return const PlayUrl(
+                url: 'https://cdn.test/high.mp3',
+                format: 'mp3',
+                bitrate: 320000,
+              );
+            },
+          ),
+        ],
+        resolverWaveSize: 1,
+        resolverWaveDelay: const Duration(milliseconds: 20),
+        raceTimeout: const Duration(seconds: 1),
+        resolverHealth: tracker,
+      );
+      final track = _t(MusicSource.kugou, 'k1', '稻香');
+
+      final first = await catalog.resolve(
+        track,
+        preference: AudioQualityPreference.high,
+      );
+      expect(calls, <String>['high', 'normal']);
+      expect(first.resolverName, '普通源');
+      expect(tracker.isCooling('high'), isTrue);
+      expect(tracker.failuresOf('high'), 1);
+
+      // 冷却期内即使优先级更高也排到健康脚本后面，不再首轮启动。
+      calls.clear();
+      final second = await catalog.resolve(
+        track,
+        preference: AudioQualityPreference.high,
+      );
+      expect(second.resolverName, '普通源');
+      expect(calls, <String>['normal']);
+
+      // 30 秒冷却结束后恢复优先；成功一次后失败记录清零。
+      now = now.add(const Duration(seconds: 31));
+      calls.clear();
+      highFails = false;
+      final third = await catalog.resolve(
+        track,
+        preference: AudioQualityPreference.high,
+      );
+      expect(third.resolverName, '优先源');
+      expect(calls, <String>['high']);
+      expect(tracker.isCooling('high'), isFalse);
+      expect(tracker.failuresOf('high'), 0);
+    });
+
+    test('竞速胜出后取消仍在等待的解析器，下一首不会被旧调用堵住', () async {
+      final gate = Completer<PlayUrl>();
+      var fastShouldFail = false;
+      final slow = _CancellableSlowResolver(
+        id: 'slow',
+        name: '慢脚本',
+        supports: <MusicSource>{MusicSource.kugou},
+        firstGate: gate,
+        onLater: (_) async =>
+            const PlayUrl(url: 'https://slow/next.mp3', bitrate: 320000),
+      );
+      final fast = _FakeResolver(
+        id: 'fast',
+        name: '快脚本',
+        supports: <MusicSource>{MusicSource.kugou},
+        onResolve: (_) async {
+          if (fastShouldFail) throw const SourceException('快脚本这次失败');
+          return const PlayUrl(url: 'https://fast/ok.mp3', bitrate: 320000);
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[slow, fast],
+        raceTimeout: const Duration(seconds: 2),
+      );
+      final track = _t(MusicSource.kugou, 'k1', '晴天');
+      final first = await catalog.resolve(
+        track,
+        preference: AudioQualityPreference.high,
+      );
+      expect(first.resolverName, '快脚本');
+      await Future<void>.delayed(Duration.zero);
+      expect(slow.cancelled, isTrue);
+
+      fastShouldFail = true;
+      final sw = Stopwatch()..start();
+      final second = await catalog.resolve(
+        track,
+        preference: AudioQualityPreference.high,
+      );
+      expect(second.resolverName, '慢脚本');
+      expect(second.url.url, 'https://slow/next.mp3');
+      expect(sw.elapsed, lessThan(const Duration(seconds: 1)));
+      expect(slow.calls, 2);
+    });
+
+    test('竞速胜出后被取消的解析器迟到成功，不再补写候选成功日志', () async {
+      final log = KesongLog.instance;
+      log.resetForTesting();
+      addTearDown(log.resetForTesting);
+      final gate = Completer<PlayUrl>();
+      final slow = _LateSuccessCancellableResolver(
+        id: 'slow-late',
+        name: '慢脚本',
+        supports: <MusicSource>{MusicSource.kugou},
+        gate: gate,
+      );
+      final fast = _FakeResolver(
+        id: 'fast',
+        name: '快脚本',
+        supports: <MusicSource>{MusicSource.kugou},
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://fast/ok.mp3', bitrate: 320000),
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[slow, fast],
+        raceTimeout: const Duration(seconds: 2),
+      );
+      final result = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '晴天'),
+        preference: AudioQualityPreference.high,
+        attemptId: 'p-late',
+      );
+      expect(result.resolverName, '快脚本');
+      expect(slow.cancelled, isTrue);
+      gate.complete(
+        const PlayUrl(url: 'https://slow/late.mp3', bitrate: 320000),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final candidateLogs = log.entries.where(
+        (entry) =>
+            entry.event == 'resolve.candidate' &&
+            entry.attemptId == 'p-late' &&
+            entry.message.contains('慢脚本'),
+      );
+      expect(candidateLogs, isEmpty);
+      final finish = log.entries.singleWhere(
+        (entry) => entry.event == 'resolve.race.finish',
+      );
+      expect(finish.fields['cancelled'], contains('慢脚本'));
+    });
+
+    test('动态音质解析器没有真实码率时不伪造无损兜底，也不提前判定达标', () async {
+      final resolver = _DynamicCappedResolver(
+        id: 'dyn',
+        name: '洛雪脚本',
+        supports: <MusicSource>{MusicSource.kugou},
+        maxQualityRank: 3,
+        qualityIsDynamic: true,
+        onResolve: (_) async =>
+            const PlayUrl(url: 'https://example.com/a.mp3', bitrate: null),
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[resolver],
+        raceTimeout: const Duration(milliseconds: 50),
+      );
+      final result = await catalog.resolve(
+        _t(MusicSource.kugou, 'k1', '晴天'),
+        preference: AudioQualityPreference.lossless,
+      );
+      expect(result.resolverName, '洛雪脚本');
+      expect(result.url.bitrate, isNull);
+    });
+
+    test('默认取流总预算为 18 秒，覆盖洛雪脚本 14 秒降级预算与校验余量', () {
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+      );
+      expect(catalog.raceTimeout, const Duration(seconds: 18));
+      expect(catalog.resolverWaveSize, 2);
+      expect(catalog.resolverWaveDelay, const Duration(milliseconds: 1500));
     });
 
     test('主源歌词抽风时跨源找同名歌曲，借用其他源歌词', () async {

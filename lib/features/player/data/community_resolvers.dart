@@ -21,7 +21,32 @@ abstract interface class QualityAwareResolver {
   );
 }
 
-/// 可选能力：声明「我能处理哪些来源」的解析器，插件纯音源用。
+/// 可选能力：声明「我能处理哪些来源」的解析器，插件纯音源用；
 abstract interface class OpenCommunityResolver {
   bool accepts(MusicSource source);
+}
+
+/// 可选能力：声明自己最高只能提供到第几档音质（standard=1 / high=2 / lossless=3）。
+abstract interface class QualityCappedResolver {
+  int? get maxQualityRank;
+}
+
+/// 可选能力：解析器优先级（1 优先 / 0 普通 / -1 后置）。
+abstract interface class PrioritizedResolver {
+  int get priority;
+}
+
+/// 可选能力：宿主结束本轮取流竞速后，取消仍在等待的解析调用，避免慢脚本占住运行时影响下一首。
+abstract interface class CancellableResolver {
+  void cancelPending();
+}
+
+/// 可选能力：解析结果的音质随第三方线路波动，声明的最高档位只是上限、不能当作实际码率兜底。
+abstract interface class DynamicQualityResolver {
+  bool get qualityIsDynamic;
+}
+
+/// 可选能力：解析器底层单一依赖的上游正处于风控冷却期。
+abstract interface class UpstreamCooldownAwareResolver {
+  bool get isUpstreamCoolingDown;
 }

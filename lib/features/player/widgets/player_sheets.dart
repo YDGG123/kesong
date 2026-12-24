@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
 import '../../../core/widgets/kesong_pressable.dart';
+import '../../../core/widgets/kesong_responsive.dart';
 import '../models/track.dart';
 import '../player_controller.dart';
 import 'cover_art.dart';
@@ -30,7 +33,82 @@ String formatSpeed(double speed) {
 Future<T?> showKesongSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  bool landscapeRightDrawer = true,
 }) {
+  if (landscapeRightDrawer && kesongIsCompactLandscape(context)) {
+    // 手机横屏右侧抽屉（画板 05B-05）：右滑入、394pt 宽玻璃面板，
+    // 上下右各留安全边距，左侧保留柔和遮罩可点关闭；叠开子弹层同样 push 到根 Navigator。
+    return showGeneralDialog<T>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: '关闭弹层',
+      barrierColor: Colors.black.withValues(alpha: 0.28),
+      transitionDuration: KesongMotion.slow,
+      pageBuilder: (sheetContext, _, _) {
+        final media = MediaQuery.of(sheetContext);
+        final size = media.size;
+        final drawerW = kesongLandscapeDrawerWidth(size.width);
+        final drawerH = math.max(240.0, size.height - 20);
+        final rightPad = math.max(10.0, media.viewPadding.right);
+        final innerH = math.max(220.0, drawerH);
+        final colors = KesongColors.of(sheetContext);
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: EdgeInsets.only(top: 10, bottom: 10, right: rightPad),
+            child: SizedBox(
+              width: drawerW,
+              height: innerH,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Container(
+                  key: const Key('kesong-sheet-landscape-drawer'),
+                  decoration: BoxDecoration(
+                    color: colors.glassStrong,
+                    borderRadius: BorderRadius.circular(KesongRadius.xxl + 2),
+                    border: Border.all(color: colors.glassLine),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: colors.shadowCard,
+                        blurRadius: 32,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(KesongRadius.xxl + 2),
+                    child: MediaQuery(
+                      data: media.copyWith(
+                        size: Size(drawerW, innerH),
+                        padding: EdgeInsets.zero,
+                        viewPadding: EdgeInsets.zero,
+                      ),
+                      child: builder(sheetContext),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: KesongMotion.emphasized,
+          reverseCurve: KesongMotion.exit,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
@@ -39,7 +117,49 @@ Future<T?> showKesongSheet<T>({
     barrierColor: Colors.black.withValues(alpha: 0.34),
     builder: (sheetContext) {
       final colors = KesongColors.of(sheetContext);
-      final bottomInset = MediaQuery.paddingOf(sheetContext).bottom;
+      final media = MediaQuery.of(sheetContext);
+      final bottomInset = media.padding.bottom;
+      if (kesongIsCompactLandscape(sheetContext)) {
+        // 宽幅横屏浮层（如歌词海报）：水平居中，宽 680pt 保证左右双栏不挤。
+        final wideW = math.min(680.0, media.size.width - 48);
+        return Align(
+          alignment: Alignment.center,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: math.min(wideW, media.size.width - 24),
+                maxWidth: wideW,
+                maxHeight: kesongLandscapeMaxSheetHeight(sheetContext),
+              ),
+              child: Container(
+                key: const Key('kesong-sheet-landscape-frame'),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(KesongRadius.xl),
+                  border: Border.all(color: colors.lineSoft),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: colors.shadowCard,
+                      blurRadius: 32,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(KesongRadius.xl),
+                  child: SafeArea(
+                    top: false,
+                    left: false,
+                    right: false,
+                    child: builder(sheetContext),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
         child: Container(
@@ -147,7 +267,7 @@ Future<void> showQueueSheet(BuildContext context) {
             : state.queue.length;
         final canClear = upcoming > 0;
         return FractionallySizedBox(
-          heightFactor: 0.74,
+          heightFactor: kesongIsCompactLandscape(context) ? 1.0 : 0.74,
           child: Column(
             children: <Widget>[
               _SheetHeader(
@@ -369,8 +489,8 @@ class _QueueTile extends StatelessWidget {
                     haptic: false,
                     scale: 0.9,
                     child: SizedBox(
-                      width: 32,
-                      height: 40,
+                      width: KesongTouch.minTarget,
+                      height: KesongTouch.minTarget,
                       child: Icon(
                         Icons.close_rounded,
                         size: 18,
@@ -392,8 +512,8 @@ class _QueueTile extends StatelessWidget {
                   haptic: false,
                   scale: 0.9,
                   child: SizedBox(
-                    width: 32,
-                    height: 40,
+                    width: KesongTouch.minTarget,
+                    height: KesongTouch.minTarget,
                     child: Icon(
                       Icons.more_horiz_rounded,
                       size: 20,
@@ -443,19 +563,29 @@ Future<void> showSpeedSheet(BuildContext context) {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               const _SheetHeader(title: '播放倍速', subtitle: '保持原音调，不变成花栗鼠'),
-              for (final option in kSpeedOptions)
-                _OptionRow(
-                  label: option == 1.0 ? '1.0x · 原速' : formatSpeed(option),
-                  selected: (speed - option).abs() < 0.001,
-                  onTap: () {
-                    KesongHaptics.selection();
-                    ref
-                        .read(playerControllerProvider.notifier)
-                        .setSpeed(option);
-                    Navigator.of(sheetContext).pop();
-                  },
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: <Widget>[
+                    for (final option in kSpeedOptions)
+                      _OptionRow(
+                        label: option == 1.0
+                            ? '1.0x · 原速'
+                            : formatSpeed(option),
+                        selected: (speed - option).abs() < 0.001,
+                        onTap: () {
+                          KesongHaptics.selection();
+                          ref
+                              .read(playerControllerProvider.notifier)
+                              .setSpeed(option);
+                          Navigator.of(sheetContext).pop();
+                        },
+                      ),
+                    const SizedBox(height: KesongSpace.xs),
+                  ],
                 ),
-              const SizedBox(height: KesongSpace.xs),
+              ),
             ],
           ),
         );
@@ -540,33 +670,43 @@ Future<void> showSleepSheet(BuildContext context) {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               _SheetHeader(title: '睡眠定时', subtitle: status ?? '到点自动暂停，安心睡着'),
-              for (final minutes in <int>[15, 30, 45, 60])
-                _OptionRow(
-                  label: '$minutes 分钟',
-                  selected: sleep?.totalMinutes == minutes,
-                  onTap: () {
-                    controller.startSleepTimer(Duration(minutes: minutes));
-                    close();
-                  },
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: <Widget>[
+                    for (final minutes in <int>[15, 30, 45, 60])
+                      _OptionRow(
+                        label: '$minutes 分钟',
+                        selected: sleep?.totalMinutes == minutes,
+                        onTap: () {
+                          controller.startSleepTimer(
+                            Duration(minutes: minutes),
+                          );
+                          close();
+                        },
+                      ),
+                    _OptionRow(
+                      label: '播完本曲后暂停',
+                      selected: sleep?.atTrackEnd == true,
+                      onTap: () {
+                        controller.setSleepAtTrackEnd();
+                        close();
+                      },
+                    ),
+                    if (sleep != null)
+                      _OptionRow(
+                        label: '关闭定时',
+                        selected: false,
+                        onTap: () {
+                          controller.cancelSleepTimer();
+                          close();
+                        },
+                      ),
+                    const SizedBox(height: KesongSpace.xs),
+                  ],
                 ),
-              _OptionRow(
-                label: '播完本曲后暂停',
-                selected: sleep?.atTrackEnd == true,
-                onTap: () {
-                  controller.setSleepAtTrackEnd();
-                  close();
-                },
               ),
-              if (sleep != null)
-                _OptionRow(
-                  label: '关闭定时',
-                  selected: false,
-                  onTap: () {
-                    controller.cancelSleepTimer();
-                    close();
-                  },
-                ),
-              const SizedBox(height: KesongSpace.xs),
             ],
           ),
         );
@@ -600,85 +740,97 @@ Future<void> showLyricOffsetSheet(BuildContext context) {
             KesongSpace.xl,
             KesongSpace.xl,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const _SheetHandle(),
-              const SizedBox(height: KesongSpace.md),
-              Text('歌词校准', style: theme.textTheme.titleLarge),
-              const SizedBox(height: KesongSpace.xs),
-              Text(
-                noLyric ? '这首歌暂时没有可用歌词，校准不会生效' : '歌词慢了就调大，歌词快了就调小',
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: KesongSpace.lg),
-              Text(
-                '$sign${offset.toStringAsFixed(1)}s',
-                style: theme.textTheme.displaySmall?.copyWith(
-                  color: colors.accentInk,
-                  fontFeatures: const <FontFeature>[
-                    FontFeature.tabularFigures(),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const _SheetHandle(),
+                const SizedBox(height: KesongSpace.md),
+                Text('歌词校准', style: theme.textTheme.titleLarge),
+                const SizedBox(height: KesongSpace.xs),
+                Text(
+                  noLyric ? '这首歌暂时没有可用歌词，校准不会生效' : '歌词慢了就调大，歌词快了就调小',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: KesongSpace.lg),
+                Text(
+                  '$sign${offset.toStringAsFixed(1)}s',
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    color: colors.accentInk,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: KesongSpace.lg),
+                Row(
+                  children: <Widget>[
+                    for (final item in <(String, bool, VoidCallback)>[
+                      (
+                        '-0.5s',
+                        !noLyric,
+                        () => controller.nudgeLyricOffset(-0.5),
+                      ),
+                      (
+                        '-0.1s',
+                        !noLyric,
+                        () => controller.nudgeLyricOffset(-0.1),
+                      ),
+                      (
+                        '重置',
+                        !noLyric && offset.abs() > 0.001,
+                        controller.resetLyricOffset,
+                      ),
+                      (
+                        '+0.1s',
+                        !noLyric,
+                        () => controller.nudgeLyricOffset(0.1),
+                      ),
+                      (
+                        '+0.5s',
+                        !noLyric,
+                        () => controller.nudgeLyricOffset(0.5),
+                      ),
+                    ]) ...<Widget>[
+                      if (item.$1 != '-0.5s') const SizedBox(width: 6),
+                      Expanded(
+                        child: _OffsetButton(
+                          label: item.$1,
+                          enabled: item.$2,
+                          onTap: item.$3,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-              ),
-              const SizedBox(height: KesongSpace.lg),
-              Row(
-                children: <Widget>[
-                  for (final item in <(String, bool, VoidCallback)>[
-                    (
-                      '-0.5s',
-                      !noLyric,
-                      () => controller.nudgeLyricOffset(-0.5),
-                    ),
-                    (
-                      '-0.1s',
-                      !noLyric,
-                      () => controller.nudgeLyricOffset(-0.1),
-                    ),
-                    (
-                      '重置',
-                      !noLyric && offset.abs() > 0.001,
-                      controller.resetLyricOffset,
-                    ),
-                    ('+0.1s', !noLyric, () => controller.nudgeLyricOffset(0.1)),
-                    ('+0.5s', !noLyric, () => controller.nudgeLyricOffset(0.5)),
-                  ]) ...<Widget>[
-                    if (item.$1 != '-0.5s') const SizedBox(width: 6),
-                    Expanded(
-                      child: _OffsetButton(
-                        label: item.$1,
-                        enabled: item.$2,
-                        onTap: item.$3,
+                const SizedBox(height: KesongSpace.lg),
+                SizedBox(
+                  width: double.infinity,
+                  child: KesongPressable(
+                    onTap: () => Navigator.of(sheetContext).pop(),
+                    haptic: false,
+                    semanticLabel: '完成歌词校准',
+                    child: Container(
+                      height: KesongTouch.comfortable,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.accentInk,
+                        borderRadius: BorderRadius.circular(KesongRadius.pill),
                       ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: KesongSpace.lg),
-              SizedBox(
-                width: double.infinity,
-                child: KesongPressable(
-                  onTap: () => Navigator.of(sheetContext).pop(),
-                  haptic: false,
-                  semanticLabel: '完成歌词校准',
-                  child: Container(
-                    height: KesongTouch.comfortable,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: colors.accentInk,
-                      borderRadius: BorderRadius.circular(KesongRadius.pill),
-                    ),
-                    child: Text(
-                      '完成',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onAccent,
+                      child: Text(
+                        '完成',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onAccent,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
