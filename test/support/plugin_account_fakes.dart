@@ -94,12 +94,23 @@ class FakeCloudGateway implements PluginCloudGateway {
 
   // mutations@1 dislike 相关
   final List<
-    ({bool add, List<({String hash, String name, String mixsongid})> items})
+    ({
+      String sourceId,
+      bool add,
+      List<({String hash, String name, String mixsongid})> items,
+    })
   >
   edits =
       <
-        ({bool add, List<({String hash, String name, String mixsongid})> items})
+        ({
+          String sourceId,
+          bool add,
+          List<({String hash, String name, String mixsongid})> items,
+        })
       >[];
+  final List<String> requestedDislikeSources = <String>[];
+  final Map<String, List<DislikedTrack>> remoteDislikesBySource =
+      <String, List<DislikedTrack>>{};
   List<DislikedTrack> remoteDislikes = <DislikedTrack>[];
   Completer<void>? dislikeFetchGate;
 
@@ -113,6 +124,7 @@ class FakeCloudGateway implements PluginCloudGateway {
   ];
   List<PluginRecommendationEntry> recommendationEntries =
       <PluginRecommendationEntry>[];
+  bool failRecommendationEntries = false;
   final List<String> fmRequestedSources = <String>[];
   final List<String> fmRequestedChannels = <String>[];
   final List<String> fmOptionChannels = <String>[];
@@ -123,6 +135,8 @@ class FakeCloudGateway implements PluginCloudGateway {
   List<Track> fmFeedbackTracks = <Track>[];
   PluginFmOptionCatalog fmOptions = const PluginFmOptionCatalog.empty();
   bool failFmOptions = false;
+  int failFmOptionsTimes = 0;
+  int failFmTracksTimes = 0;
 
   // 兼容旧测试字段命名。
   int get fetchCalls => fetchDislikeCalls;
@@ -231,6 +245,9 @@ class FakeCloudGateway implements PluginCloudGateway {
     String sourceId,
   ) async {
     recommendationEntrySources.add(sourceId);
+    if (failRecommendationEntries) {
+      throw const PluginCloudException('推荐入口暂时不可用');
+    }
     return List<PluginRecommendationEntry>.of(recommendationEntries);
   }
 
@@ -240,6 +257,10 @@ class FakeCloudGateway implements PluginCloudGateway {
     String channelId,
   ) async {
     fmOptionChannels.add(channelId);
+    if (failFmOptionsTimes > 0) {
+      failFmOptionsTimes--;
+      throw const PluginCloudException('连接服务器超时，请稍后重试');
+    }
     if (failFmOptions) {
       throw const PluginCloudException('模式目录暂时不可用');
     }
@@ -255,6 +276,10 @@ class FakeCloudGateway implements PluginCloudGateway {
     fmRequestedSources.add(sourceId);
     fmRequestedChannels.add(channelId);
     fmTrackRequests.add((channelId: channelId, optionId: optionId));
+    if (failFmTracksTimes > 0) {
+      failFmTracksTimes--;
+      throw const PluginCloudException('连接服务器超时，请稍后重试');
+    }
     final rows = List<Track>.of(fmTracks);
     return PluginSongPage(tracks: rows, total: rows.length, hasMore: false);
   }
@@ -449,18 +474,20 @@ class FakeCloudGateway implements PluginCloudGateway {
     required List<({String hash, String name, String mixsongid})> items,
   }) async {
     if (failEdit) throw const AccountHttpException('官方黑名单写入失败');
-    edits.add((add: add, items: List.of(items)));
+    edits.add((sourceId: sourceId, add: add, items: List.of(items)));
   }
 
   @override
   Future<List<DislikedTrack>> getDislikes(String sourceId) async {
     fetchDislikeCalls++;
+    requestedDislikeSources.add(sourceId);
     final gate = dislikeFetchGate;
     if (gate != null) await gate.future;
     if (failFetchDislikes) {
       throw const AccountHttpException('读取官方不喜欢失败');
     }
-    return List<DislikedTrack>.of(remoteDislikes);
+    final bySource = remoteDislikesBySource[sourceId];
+    return List<DislikedTrack>.of(bySource ?? remoteDislikes);
   }
 }
 

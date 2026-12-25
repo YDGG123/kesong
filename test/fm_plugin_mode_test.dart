@@ -109,14 +109,17 @@ ActiveAccount _active(String sourceId, {bool loggedIn = true}) {
 }
 
 class _Harness {
-  _Harness({ActiveAccount? active, bool loggedIn = true})
-    : store = MemoryKeyValueStore(),
-      engine = FakePlayerEngine(),
-      kugou = FakeKugouClient(),
-      qq = FakeSourceClient(MusicSource.qq),
-      kuwo = FakeSourceClient(MusicSource.kuwo),
-      gateway = FakeCloudGateway()
-        ..supportedSources.addAll(<String>['qq', 'kugou']) {
+  _Harness({
+    ActiveAccount? active,
+    bool loggedIn = true,
+    MemoryKeyValueStore? storeOverride,
+  }) : store = storeOverride ?? MemoryKeyValueStore(),
+       engine = FakePlayerEngine(),
+       kugou = FakeKugouClient(),
+       qq = FakeSourceClient(MusicSource.qq),
+       kuwo = FakeSourceClient(MusicSource.kuwo),
+       gateway = FakeCloudGateway()
+         ..supportedSources.addAll(<String>['qq', 'kugou']) {
     final current = active ?? _active('qq', loggedIn: loggedIn);
     activeState = NotifierProvider<_MutableActiveAccount, ActiveAccount>(
       () => _MutableActiveAccount(current),
@@ -405,5 +408,344 @@ void main() {
     expect(h.state.active, isFalse);
     expect(h.state.error, '登录QQ 音乐账号后才能使用私人电台');
     expect(h.gateway.fmRequestedSources, isEmpty);
+  });
+
+  test('目录首次超时自动静默重试成功，不弹错误也不触发降级开播', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.fm.optionsRetryDelay = Duration.zero;
+    h.gateway.failFmOptionsTimes = 1;
+    h.gateway.fmOptions = _guessCatalog();
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    expect(h.gateway.fmOptionChannels, <String>['guess', 'guess']);
+    expect(h.state.optionsError, isNull);
+    expect(h.state.hasOptions, isTrue);
+    expect(h.state.optionId, '1000');
+    expect(h.state.active, isFalse);
+    expect(h.gateway.fmTrackRequests, isEmpty);
+  });
+
+  test('目录连续两次超时走默认频道兜底，optionsError 不带底层网络报错文案', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.fm.optionsRetryDelay = Duration.zero;
+    h.gateway.failFmOptionsTimes = 5;
+    h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一')];
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    expect(h.gateway.fmOptionChannels, hasLength(2));
+    expect(h.state.optionsError, isNotNull);
+    expect(h.state.optionsError, isNot(contains('网络')));
+    expect(h.state.optionsError, isNot(contains('超时')));
+    expect(h.state.active, isTrue);
+  });
+
+  test('目录缓存持久化后再次进入先上屏，后台刷新失败仍可用且记住上次所选风格', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(storeOverride: sharedStore);
+    first.fm.optionsRetryDelay = Duration.zero;
+    first.gateway.fmOptions = _guessCatalog();
+    first.gateway.fmTracks = <Track>[
+      _qqTrack('m1', '歌一'),
+      _qqTrack('m2', '歌二'),
+    ];
+
+    await first.fm.openChannel(_qqGuess);
+    await first.flush();
+    await first.fm.selectOption('4056');
+    await first.flush();
+    expect(first.state.optionId, '4056');
+    expect(
+      sharedStore.values.containsKey('kesong.fm.options.v1.qq.guess'),
+      isTrue,
+    );
+    first.dispose();
+
+    // 只保留选项缓存，清掉播放/FM 会话，避免模拟重启后被冷启动续播接管。
+    await sharedStore.remove('kesong.player.session.v1');
+    await sharedStore.remove('kesong.fm.session.v1');
+
+    // 模拟重启后再次进入：本次网络请求全部失败，但本地缓存先展示且可正常选。
+    final second = _Harness(storeOverride: sharedStore);
+    addTearDown(second.dispose);
+    second.fm.optionsRetryDelay = Duration.zero;
+    second.gateway.failFmOptionsTimes = 5;
+
+    await second.fm.openChannel(_qqGuess);
+    expect(second.state.hasOptions, isTrue);
+    expect(second.state.optionId, '4056');
+    expect(second.state.optionsLoading, isFalse);
+    await second.flush();
+    expect(second.state.hasOptions, isTrue);
+    expect(second.state.optionId, '4056');
+    expect(second.state.optionsError, isNull);
+    expect(second.state.active, isFalse);
+
+    // 用缓存目录正常点播，不受刷新失败影响。
+    second.gateway.failFmTracksTimes = 0;
+    await second.fm.selectOption('1001');
+    await second.flush();
+    expect(second.state.active, isTrue);
+    expect(second.state.optionId, '1001');
+  });
+
+  test('曲目首次请求超时时静默重试一次即可正常开播', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.fm.tracksRetryDelay = Duration.zero;
+    h.gateway.failFmTracksTimes = 1;
+    h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一'), _qqTrack('m2', '歌二')];
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    expect(h.gateway.fmTrackRequests, hasLength(2));
+    expect(h.state.active, isTrue);
+    expect(h.state.loaded, 2);
+    expect(h.state.error, isNull);
+    expect(h.state.note, isNull);
+  });
+
+  test('曲目连续失败提示不含原始报错，回到前台自动补拉并遵守节流间隔', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.fm.tracksRetryDelay = Duration.zero;
+    h.gateway.failFmTracksTimes = 2;
+    h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一'), _qqTrack('m2', '歌二')];
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    expect(h.state.active, isFalse);
+    expect(h.state.error, isNotNull);
+    expect(h.state.error, isNot(contains('网络连接失败')));
+    expect(h.state.error, isNot(contains('PluginException')));
+    expect(h.gateway.fmTrackRequests, hasLength(2));
+
+    // 回到前台时网络已恢复：自动重新拉取并开播。
+    await h.fm.onAppResumed();
+    await h.flush();
+    expect(h.state.active, isTrue);
+    expect(h.state.loaded, 2);
+    final requestsAfterResume = h.gateway.fmTrackRequests.length;
+
+    // 节流窗口内的重复 resumed 不会重复发起失败补拉请求。
+    h.fm.tracksRetryDelay = Duration.zero;
+    await h.fm.onAppResumed();
+    await h.flush();
+    expect(h.gateway.fmTrackRequests, hasLength(requestsAfterResume));
+  });
+
+  test('QQ 猜你喜欢冷启动恢复：续播原队列并按原频道/风格继续补歌', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(storeOverride: sharedStore);
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmOptions = _guessCatalog();
+    first.gateway.fmTracks = <Track>[
+      _qqTrack('m1', '歌一'),
+      _qqTrack('m2', '歌二'),
+      _qqTrack('m3', '歌三'),
+      _qqTrack('m4', '歌四'),
+      _qqTrack('m5', '歌五'),
+    ];
+    await first.fm.openChannel(_qqGuess);
+    await first.flush();
+    await first.fm.selectOption('4056');
+    await first.flush();
+    expect(first.container.read(playerControllerProvider).queueOrigin, 'fm');
+    expect(first.state.active, isTrue);
+    final savedSession = sharedStore.values['kesong.fm.session.v1'];
+    expect(savedSession, isNotNull);
+    expect(savedSession, contains('"sourceId":"qq"'));
+    expect(savedSession, contains('"optionId":"4056"'));
+    final savedPlayer = sharedStore.values['kesong.player.session.v1'];
+    expect(savedPlayer, contains('"queueOrigin":"fm"'));
+    first.dispose();
+
+    // 模拟杀后台后冷启动：账号来源仍是 QQ，新一批推荐换了一批歌。
+    final second = _Harness(storeOverride: sharedStore);
+    addTearDown(second.dispose);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmTracks = <Track>[_qqTrack('x1', '初始歌一')];
+    second.gateway.fmFeedbackTracks = <Track>[
+      _qqTrack('n1', '新歌一'),
+      _qqTrack('n2', '新歌二'),
+      _qqTrack('n3', '新歌三'),
+    ];
+    // 冷启动时先构建 FM 控制器，再让播放器异步恢复会话。
+    second.fm;
+    await second.flush();
+    await second.flush();
+
+    final restored = second.container.read(playerControllerProvider);
+    expect(restored.track?.id, 'qq:m1');
+    expect(restored.queue, hasLength(5));
+    expect(restored.queueOrigin, 'fm');
+    expect(restored.status, PlaybackStatus.idle);
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'guess');
+    expect(second.state.optionId, '4056');
+    expect(second.state.loaded, 5);
+
+    // 继续播放并切到下一首：剩余 3 首，按原账号/频道/风格回传续批并补进队列。
+    await second.player.next();
+    await second.flush();
+    await second.flush();
+    expect(second.container.read(playerControllerProvider).queue, hasLength(8));
+    expect(second.gateway.fmFeedbacks, isNotEmpty);
+    final feedback = second.gateway.fmFeedbacks.last;
+    expect(feedback.action, 'play');
+    expect(feedback.mode, 'guess');
+    expect(feedback.optionId, '4056');
+    expect(second.gateway.fmFeedbackTracks.map((t) => t.id), <String>[
+      'qq:n1',
+      'qq:n2',
+      'qq:n3',
+    ]);
+    expect(second.container.read(playerControllerProvider).queue.length, 8);
+    expect(second.state.active, isTrue);
+    expect(second.state.loaded, 8);
+  });
+
+  test('QQ 猜你喜欢冷启动恢复：恢复广播里只剩最后一首也会自动补歌', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(storeOverride: sharedStore);
+    first.gateway.fmOptions = _guessCatalog();
+    first.gateway.fmTracks = <Track>[
+      _qqTrack('m1', '歌一'),
+      _qqTrack('m2', '歌二'),
+    ];
+    await first.fm.openChannel(_qqGuess);
+    await first.flush();
+    await first.fm.selectOption('4056');
+    await first.flush();
+    await first.player.next();
+    await first.flush();
+    expect(first.container.read(playerControllerProvider).index, 1);
+    first.dispose();
+
+    final second = _Harness(storeOverride: sharedStore);
+    addTearDown(second.dispose);
+    second.gateway.fmTracks = <Track>[
+      _qqTrack('n1', '续一'),
+      _qqTrack('n2', '续二'),
+    ];
+    second.fm;
+    await second.flush();
+    await second.flush();
+
+    final player = second.container.read(playerControllerProvider);
+    expect(player.track?.id, 'qq:m2');
+    expect(player.index, 1);
+    expect(player.queueOrigin, 'fm');
+    expect(second.state.active, isTrue);
+    expect(second.state.optionId, '4056');
+    expect(player.queue, hasLength(4));
+    expect(second.gateway.fmTrackRequests.single.channelId, 'guess');
+    expect(second.gateway.fmTrackRequests.single.optionId, '4056');
+  });
+
+  test('酷狗私人 FM 冷启动恢复：恢复后接回原频道继续补队列', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      storeOverride: sharedStore,
+      active: _active('kugou'),
+    );
+    first.gateway.fmTracks = <Track>[kTrackA, kTrackB];
+    await first.fm.selectMode(FmMode.small);
+    await first.fm.start();
+    await first.flush();
+    expect(first.container.read(playerControllerProvider).queueOrigin, 'fm');
+    expect(first.state.mode.id, 'small');
+    first.dispose();
+
+    final second = _Harness(
+      storeOverride: sharedStore,
+      active: _active('kugou'),
+    );
+    addTearDown(second.dispose);
+    second.gateway.fmTracks = <Track>[kTrackC];
+    second.fm;
+    await second.flush();
+    await second.flush();
+
+    final player = second.container.read(playerControllerProvider);
+    expect(player.track?.id, kTrackA.id);
+    expect(player.queueOrigin, 'fm');
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'small');
+    // 恢复的队列不足 4 首，恢复后立即补一批，继续接着放。
+    expect(player.queue, hasLength(3));
+    expect(second.gateway.fmTrackRequests, isNotEmpty);
+    expect(second.gateway.fmTrackRequests.last.channelId, 'small');
+    expect(second.gateway.fmRequestedSources, contains('kugou'));
+  });
+
+  test('QQ 电台会话不会在切到酷狗账号时被恢复，也不会借用酷狗补歌', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(storeOverride: sharedStore);
+    first.gateway.fmTracks = <Track>[
+      _qqTrack('m1', '歌一'),
+      _qqTrack('m2', '歌二'),
+    ];
+    await first.fm.openChannel(_qqGuess);
+    await first.flush();
+    first.dispose();
+
+    final second = _Harness(
+      storeOverride: sharedStore,
+      active: _active('kugou'),
+    );
+    addTearDown(second.dispose);
+    second.fm;
+    await second.flush();
+    await second.flush();
+
+    // 播放器仍恢复出旧的 FM 队列，但当前账号是酷狗，不能按 QQ 频道接管补歌。
+    expect(second.container.read(playerControllerProvider).queueOrigin, 'fm');
+    expect(second.state.active, isFalse);
+    await second.player.next();
+    await second.flush();
+    expect(second.gateway.fmTrackRequests, isEmpty);
+    expect(second.gateway.fmRequestedSources, isEmpty);
+  });
+
+  test('普通歌单会话冷启动不会被旧的电台上下文误接管', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(storeOverride: sharedStore);
+    first.gateway.fmTracks = <Track>[
+      _qqTrack('m1', '歌一'),
+      _qqTrack('m2', '歌二'),
+    ];
+    await first.fm.openChannel(_qqGuess);
+    await first.flush();
+    // 之后改播普通歌单：队列来源变回 normal，FM 会话自动退出。
+    await first.player.playTrack(
+      _qqTrack('p1', '列表歌一'),
+      queue: <Track>[_qqTrack('p1', '列表歌一'), _qqTrack('p2', '列表歌二')],
+      index: 0,
+    );
+    await first.flush();
+    expect(
+      first.container.read(playerControllerProvider).queueOrigin,
+      'normal',
+    );
+    expect(first.state.active, isFalse);
+    first.dispose();
+
+    final second = _Harness(storeOverride: sharedStore);
+    addTearDown(second.dispose);
+    second.fm;
+    await second.flush();
+    await second.flush();
+    expect(
+      second.container.read(playerControllerProvider).queueOrigin,
+      'normal',
+    );
+    expect(second.state.active, isFalse);
+    await second.player.next();
+    await second.flush();
+    expect(second.gateway.fmTrackRequests, isEmpty);
   });
 }

@@ -191,12 +191,26 @@ void main() {
     });
 
     test('seek 期间屏蔽 timeObserver 旧位置推流，防止进度条弹回旧位置', () {
-      expect(
-        swift,
-        contains('applicationState == .active && !self.mainSeekInFlight'),
-      );
+      expect(swift, contains('if active && !self.mainSeekInFlight'));
       expect(swift, contains('mainSeekInFlight = true'));
       expect(swift, contains('self.mainSeekInFlight = false'));
+    });
+
+    test('后台仅在临近结尾补发一次进度事件触发预取（iOS/Android 阈值 30 秒）', () {
+      expect(swift, contains('private let prefetchLeadSeconds: Double = 30.0'));
+      expect(
+        swift,
+        contains(
+          '!active && !self.mainSeekInFlight && playing && !self.prefetchHintSent',
+        ),
+      );
+      final kotlin = File(
+        'android/app/src/main/kotlin/com/yd/kesong/music/KesongPlayerCore.kt',
+      ).readAsStringSync();
+      expect(kotlin, contains('private val prefetchLeadSeconds = 30.0'));
+      expect(kotlin, contains('playing && !prefetchHintSent && total > 0'));
+      expect(swift, contains('prefetchHintSent = false'));
+      expect(kotlin, contains('prefetchHintSent = false'));
     });
 
     test('连续快速 seek 用 generation 丢弃过期回调且不污染新进度', () {
@@ -204,6 +218,39 @@ void main() {
       expect(swift, contains('guard generation == self.mainSeekGeneration'));
       expect(swift, contains('"finished": finished'));
       expect(swift, contains('toleranceBefore: CMTime(seconds: 0.05'));
+    });
+
+    test('iOS 打断不手动 pause 以保留后台通知，结束时按 shouldResume 原生续播', () {
+      // 根因：打断时手动 pause 会让进程被挂起，ended 通知拖到回前台才到；
+      // 不手动 pause 后 ended 能及时送达，再由原生激活会话续播。
+      expect(swift, contains('private var wantsPlayback = false'));
+      expect(swift, contains('private var interruptionShouldResume = false'));
+      expect(
+        swift,
+        contains(
+          'let wasPlaying = self.wantsPlayback || (self.player?.rate ?? 0) > 0',
+        ),
+      );
+      expect(
+        swift,
+        contains(
+          'let shouldResumeNow = self.interruptionShouldResume && shouldResume && self.wantsPlayback',
+        ),
+      );
+      expect(swift, contains('if player.rate <= 0 {'));
+      expect(swift, contains('self.activateSession()'));
+      expect(swift, contains('player.play()'));
+      expect(swift, contains('"resumed": resumed'));
+      expect(swift, contains('self.sendState("playing")'));
+      // 用户主动暂停/切歌/停止时清掉待恢复意图，结束时不把已暂停的播放拉起来。
+      expect(swift, contains('self.interruptionShouldResume = false'));
+      expect(swift, isNot(contains('self.player?.pause()')));
+      // 不再用混音静音引擎保活。
+      expect(swift, isNot(contains('AVAudioSourceNode')));
+      expect(swift, isNot(contains('AVAudioEngine')));
+      expect(swift, isNot(contains('mixWithOthers')));
+      expect(swift, isNot(contains('keepAlive')));
+      expect(swift, isNot(contains('isOtherAudioPlaying')));
     });
 
     test('跨源预加载采用静音倍速追赶而非高频零容差 seek', () {

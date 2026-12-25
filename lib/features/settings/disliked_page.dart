@@ -50,11 +50,16 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
   }
 
   Future<void> _clearAll() async {
+    final label = ref.read(activeAccountProvider).sourceName;
+    final syncSupported = ref.read(dislikeSyncSupportedProvider);
+    final dialogText = syncSupported
+        ? '清空后这些歌会重新参与私人 FM 和每日推荐；已登录时会一并清掉$label账号里的「不喜欢」。'
+        : '清空后这些歌会重新参与私人 FM 和每日推荐。';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('清空不喜欢的歌？'),
-        content: const Text('清空后这些歌会重新参与私人 FM 和每日推荐；已登录时会一并清掉酷狗账号里的「不喜欢」。'),
+        content: Text(dialogText),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -96,12 +101,15 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
       activeAccountProvider.select((state) => state.state.isLoggedIn),
     );
     final syncSupported = ref.watch(dislikeSyncSupportedProvider);
+    final label = ref.watch(
+      activeAccountProvider.select((state) => state.sourceName),
+    );
     final entries = dislike.items;
 
     final String subtitle;
     if (entries.isEmpty) {
       subtitle = syncSupported
-          ? '标过「不喜欢」的歌会收在这里，并同步酷狗账号'
+          ? '标过「不喜欢」的歌会收在这里，并同步$label账号'
           : loggedIn
           ? '标过「不喜欢」的歌会收在这里，当前账号仅在本机生效'
           : '标过「不喜欢」的歌会收在这里，仅本机生效';
@@ -110,7 +118,7 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
       subtitle = !syncSupported
           ? '共 ${entries.length} 首 · 仅本机生效'
           : synced == entries.length
-          ? '共 ${entries.length} 首 · 已同步酷狗账号'
+          ? '共 ${entries.length} 首 · 已同步$label账号'
           : '共 ${entries.length} 首 · $synced 首已同步，其余仅本机生效';
     }
 
@@ -212,8 +220,8 @@ class _DislikedPageState extends ConsumerState<DislikedPage> {
                             ),
                             child: Text(
                               loggedIn
-                                  ? '这里的增删会同步到酷狗账号的「不喜欢」；恢复推荐后，这些歌会重新出现在私人 FM 与每日推荐里。'
-                                  : '未登录时只在本机生效；登录酷狗账号后会把能匹配到酷狗的歌补传到官方「不喜欢」。',
+                                  ? '这里的增删会同步到$label账号的「不喜欢」；恢复推荐后，这些歌会重新出现在私人 FM 与每日推荐里。'
+                                  : '未登录时只在本机生效；登录$label账号后会把能匹配到的歌补传到官方「不喜欢」。',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.muted,
                               ),

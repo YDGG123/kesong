@@ -58,6 +58,8 @@ Future<void> dislikeTrackFromUi({
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
       SnackBar(
+        // material_ui 1.13 起带操作按钮的 SnackBar 默认 persist=true，不显式关掉会一直挂着。
+        persist: false,
         content: Text(outcome.message),
         action: SnackBarAction(
           label: '撤销',

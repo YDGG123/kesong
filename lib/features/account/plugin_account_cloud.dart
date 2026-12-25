@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/storage/key_value_store.dart';
 
 import '../plugins/auth/plugin_account_manager.dart';
 import '../plugins/capabilities/plugin_cloud_adapter.dart';
@@ -28,40 +33,135 @@ final pluginCloudRecommendationsActiveProvider = Provider<bool>((ref) {
   return _pluginCapabilityReady(ref, 'recommendations@1', 'getFmTracks');
 });
 
+typedef RecommendationEntriesSnapshot = ({
+  String sourceId,
+  List<PluginRecommendationEntry> entries,
+});
+
+/// 发现页推荐入口的本地快照。
+class DiscoveryEntriesCache {
+  DiscoveryEntriesCache({
+    String? initialLastSourceId,
+    Map<String, List<PluginRecommendationEntry>>? bySource,
+  }) : _lastSourceId = initialLastSourceId,
+       _bySource = <String, List<PluginRecommendationEntry>>{
+         for (final entry
+             in (bySource ?? const <String, List<PluginRecommendationEntry>>{})
+                 .entries)
+           entry.key: List<PluginRecommendationEntry>.unmodifiable(entry.value),
+       };
+
+  static const String storageKey = 'kesong.discovery.entries.v1';
+
+  String? _lastSourceId;
+  final Map<String, List<PluginRecommendationEntry>> _bySource;
+  String? _lastEncoded;
+
+  String? get lastSourceId => _lastSourceId;
+
+  List<PluginRecommendationEntry> entriesFor(String sourceId) =>
+      _bySource[sourceId] ?? const <PluginRecommendationEntry>[];
+
+  bool containsSource(String sourceId) => _bySource.containsKey(sourceId);
+
+  RecommendationEntriesSnapshot? get latest {
+    final sourceId = _lastSourceId;
+    if (sourceId == null || sourceId.isEmpty) return null;
+    return (sourceId: sourceId, entries: entriesFor(sourceId));
+  }
+
+  static Future<DiscoveryEntriesCache> load(KeyValueStore store) async {
+    try {
+      final raw = await store.getString(storageKey);
+      if (raw == null || raw.trim().isEmpty) return DiscoveryEntriesCache();
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return DiscoveryEntriesCache();
+      final sourcesRaw = decoded['sources'];
+      final bySource = <String, List<PluginRecommendationEntry>>{};
+      if (sourcesRaw is Map) {
+        for (final entry in sourcesRaw.entries) {
+          final sourceId = '${entry.key}'.trim();
+          if (sourceId.isEmpty || entry.value is! List) continue;
+          final entries = <PluginRecommendationEntry>[];
+          for (final rawEntry in entry.value as List) {
+            final parsed = PluginRecommendationEntry.fromJson(rawEntry);
+            if (parsed != null) entries.add(parsed);
+          }
+          bySource[sourceId] = entries;
+        }
+      }
+      final lastRaw = decoded['lastSourceId'];
+      final lastSourceId = lastRaw is String ? lastRaw.trim() : '';
+      final cache = DiscoveryEntriesCache(
+        initialLastSourceId: lastSourceId.isEmpty ? null : lastSourceId,
+        bySource: bySource,
+      );
+      cache._lastEncoded = raw;
+      return cache;
+    } catch (_) {
+      return DiscoveryEntriesCache();
+    }
+  }
+
+  /// 记录某个来源最新一次解析结果，变化时才写盘。
+  void record(
+    KeyValueStore store,
+    String sourceId,
+    List<PluginRecommendationEntry> entries,
+  ) {
+    _lastSourceId = sourceId;
+    _bySource[sourceId] = List<PluginRecommendationEntry>.unmodifiable(entries);
+    final encoded = jsonEncode(<String, Object?>{
+      'version': 1,
+      'lastSourceId': _lastSourceId,
+      'sources': <String, Object?>{
+        for (final entry in _bySource.entries)
+          entry.key: <Map<String, Object?>>[
+            for (final item in entry.value) item.toJson(),
+          ],
+      },
+    });
+    if (encoded == _lastEncoded) return;
+    _lastEncoded = encoded;
+    unawaited(store.setString(storageKey, encoded).catchError((_) {}));
+  }
+}
+
+/// 发现页推荐入口缓存；main 启动时会用预读结果覆盖，减少首帧闪烁。
+final discoveryEntriesCacheProvider = Provider<DiscoveryEntriesCache>(
+  (ref) => DiscoveryEntriesCache(),
+);
+
 /// 当前账号来源在发现页的动态推荐入口卡片（例如 QQ 音乐的猜你喜欢）。
 final recommendationEntriesProvider =
-    FutureProvider.autoDispose<
-      ({String sourceId, List<PluginRecommendationEntry> entries})
-    >((ref) async {
+    FutureProvider.autoDispose<RecommendationEntriesSnapshot>((ref) async {
       final active = ref.watch(activeAccountProvider);
       final sourceId = active.sourceId;
       final gateway = ref.watch(pluginCloudGatewayProvider);
+      final cache = ref.read(discoveryEntriesCacheProvider);
+      final store = ref.read(keyValueStoreProvider);
       if (!active.pluginReady) {
-        return (
-          sourceId: sourceId,
-          entries: const <PluginRecommendationEntry>[],
-        );
+        // 冷启动插件尚未恢复时先复用上次结果，避免卡片底色闪动。
+        return cache.latest ??
+            (sourceId: sourceId, entries: const <PluginRecommendationEntry>[]);
       }
       if (!gateway.supports(
         sourceId,
         'recommendations@1',
         'getRecommendationEntries',
       )) {
+        cache.record(store, sourceId, const <PluginRecommendationEntry>[]);
         return (
           sourceId: sourceId,
           entries: const <PluginRecommendationEntry>[],
         );
       }
       try {
-        return (
-          sourceId: sourceId,
-          entries: await gateway.getRecommendationEntries(sourceId),
-        );
+        final entries = await gateway.getRecommendationEntries(sourceId);
+        if (ref.mounted) cache.record(store, sourceId, entries);
+        return (sourceId: sourceId, entries: entries);
       } catch (_) {
-        return (
-          sourceId: sourceId,
-          entries: const <PluginRecommendationEntry>[],
-        );
+        return (sourceId: sourceId, entries: cache.entriesFor(sourceId));
       }
     });
 
@@ -79,16 +179,13 @@ String? pluginCloudAccountUserId(Ref ref, {String? sourceId}) {
   );
 }
 
-/// 当前账号来源是否支持官方「不喜欢」列表同步（目前只有酷狗实现）。
+/// 当前账号来源是否支持官方「不喜欢」列表同步（酷狗、QQ 音乐及后续新增平台
 final dislikeSyncSupportedProvider = Provider<bool>((ref) {
   final active = ref.watch(activeAccountProvider);
   if (!active.pluginReady) {
     return active.sourceId == kCloudAccountSourceId;
   }
-  if (!active.state.isLoggedIn) {
-    return active.sourceId == kCloudAccountSourceId;
-  }
-  if (!ref.watch(pluginCloudMutationsActiveProvider)) return false;
   final gateway = ref.watch(pluginCloudGatewayProvider);
-  return gateway.supports(active.sourceId, 'mutations@1', 'getDislikes');
+  return gateway.supports(active.sourceId, 'mutations@1', 'getDislikes') &&
+      gateway.supports(active.sourceId, 'mutations@1', 'editDislikes');
 });

@@ -115,7 +115,7 @@ ThemeData buildKesongTheme(
         onSecondary: colors.ink,
         secondaryContainer: colors.sageStart,
         onSecondaryContainer: colors.ink,
-        surface: colors.surface,
+        surface: colors.surfaceSolid,
         onSurface: colors.ink,
         onSurfaceVariant: colors.inkSoft,
         error: colors.danger,
@@ -126,7 +126,7 @@ ThemeData buildKesongTheme(
 
   final textTheme = buildKesongTextTheme(colors);
   final isDark = brightness == Brightness.dark;
-  final snackBg = isDark ? colors.surfaceSoft : colors.ink;
+  final snackBg = isDark ? colors.surfaceSolid : colors.ink;
   final snackFg = isDark ? colors.ink : colors.bg;
 
   return ThemeData(
@@ -140,6 +140,23 @@ ThemeData buildKesongTheme(
     dividerColor: colors.line,
     extensions: <ThemeExtension<dynamic>>[colors],
     textTheme: textTheme,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surfaceSolid,
+      surfaceTintColor: Colors.transparent,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surfaceSolid,
+      surfaceTintColor: Colors.transparent,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.surfaceSolid,
+      surfaceTintColor: Colors.transparent,
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: colors.surfaceSolid,
+      surfaceTintColor: Colors.transparent,
+    ),
+    timePickerTheme: TimePickerThemeData(backgroundColor: colors.surfaceSolid),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: snackBg,

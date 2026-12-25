@@ -48,6 +48,11 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     private var duration: Double = 0
     private var playbackRate: Float = 1.0
 
+    // 打断时不手动 pause，让 AVPlayer 原生暂停并保持进程存活，后台才能及时收到
+    // interruption ended；结束时若系统允许且用户没有主动暂停，再由原生激活会话续播。
+    private var wantsPlayback = false
+    private var interruptionShouldResume = false
+
     private var baseCover: UIImage?
     private var coverKey = ""
     private var lyricLine = ""
@@ -55,6 +60,10 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     private var lyricOffset: Double = 0
     private var lyricShare = true
     private var lastBuffering = false
+
+    /// 与 Dart `_kNextTrackPrefetchLead` 对齐：后台播放时，剩余多少秒补发一次进度事件。
+    private let prefetchLeadSeconds: Double = 30.0
+    private var prefetchHintSent = false
 
     private lazy var artworkSession: URLSession = {
         let config = URLSessionConfiguration.default
@@ -151,8 +160,11 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     // MARK: - 播放控制
 
     private func loadTrack(_ args: [String: Any], result: @escaping FlutterResult) {
+        wantsPlayback = false
+        interruptionShouldResume = false
         mainSeekGeneration += 1
         mainSeekInFlight = false
+        prefetchHintSent = false
         cancelPreloadSwitch(reason: "load")
         guard let rawUrl = args["url"] as? String, let url = resolveUrl(rawUrl) else {
             result(FlutterError(code: "bad_url", message: "缺少播放地址", details: nil))
@@ -206,6 +218,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         activateSession()
         player.play()
         player.rate = playbackRate
+        wantsPlayback = true
         updateNowPlaying(rate: player.rate)
         sendState("playing")
         result(nil)
@@ -227,6 +240,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
             activateSession()
             player.play()
             player.rate = playbackRate
+            wantsPlayback = true
             updateNowPlaying(rate: player.rate)
             sendState("playing")
         }
@@ -236,6 +250,8 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     private func performPause() {
         cancelPreloadSwitch(reason: "pause")
         player?.pause()
+        wantsPlayback = false
+        interruptionShouldResume = false
         updateNowPlaying(rate: 0)
         lastBuffering = false
         sendState("paused")
@@ -252,6 +268,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         mainSeekGeneration += 1
         let generation = mainSeekGeneration
         mainSeekInFlight = true
+        prefetchHintSent = false
         let startedAt = Date()
         // 50ms/100ms 容差避免网络流零容差帧级重定位反复拉流；seek 期间屏蔽旧 currentTime 推流防进度弹回。
         player.seek(
@@ -306,6 +323,8 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     }
 
     private func stop(result: @escaping FlutterResult) {
+        wantsPlayback = false
+        interruptionShouldResume = false
         cancelPreloadSwitch(reason: "stop")
         player?.pause()
         player?.replaceCurrentItem(with: nil)
@@ -628,6 +647,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
             queue: .main
         ) { [weak self] _ in
             guard let self = self else { return }
+            self.wantsPlayback = false
             self.updateNowPlaying(rate: 0)
             self.emit(["type": "ended"])
         }
@@ -676,12 +696,31 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
                 guard let self = self else { return }
                 let seconds = time.seconds
                 let pos = seconds.isFinite ? seconds : 0
-                if UIApplication.shared.applicationState == .active && !self.mainSeekInFlight {
+                let active = UIApplication.shared.applicationState == .active
+                let playing = (self.player?.rate ?? 0) > 0
+                let total = self.duration.isFinite ? self.duration : 0
+                let remaining = total > 0 ? total - pos : 0
+                if total > 0 && remaining > self.prefetchLeadSeconds {
+                    self.prefetchHintSent = false
+                } else if total > 0 && active && remaining >= 0 && playing {
+                    self.prefetchHintSent = true
+                }
+                if active && !self.mainSeekInFlight {
                     self.emit([
                         "type": "time",
                         "position": pos,
-                        "duration": self.duration.isFinite ? self.duration : 0,
-                        "playing": (self.player?.rate ?? 0) > 0,
+                        "duration": total,
+                        "playing": playing,
+                    ])
+                } else if !active && !self.mainSeekInFlight && playing && !self.prefetchHintSent &&
+                    total > 0 && remaining >= 0 && remaining <= self.prefetchLeadSeconds {
+                    // 后台不发 20Hz 进度，只在临近结尾补一次事件让 Dart 启动下一首预取。
+                    self.prefetchHintSent = true
+                    self.emit([
+                        "type": "time",
+                        "position": pos,
+                        "duration": total,
+                        "playing": true,
                     ])
                 }
                 self.syncLyricToTime()
@@ -716,8 +755,10 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     }
 
     private func activateSession() {
+        let session = AVAudioSession.sharedInstance()
         do {
-            try AVAudioSession.sharedInstance().setActive(true)
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
         } catch {
             NSLog("可颂：音频会话激活失败 \(error.localizedDescription)")
         }
@@ -731,6 +772,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
             self.activateSession()
             player.play()
             player.rate = self.playbackRate
+            self.wantsPlayback = true
             self.updateNowPlaying(rate: player.rate)
             self.sendState("playing")
             return .success
@@ -748,6 +790,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
                 self.activateSession()
                 player.play()
                 player.rate = self.playbackRate
+                self.wantsPlayback = true
                 self.updateNowPlaying(rate: player.rate)
                 self.sendState("playing")
             }
@@ -770,6 +813,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
                 let positionEvent = event as? MPChangePlaybackPositionCommandEvent
             else { return .commandFailed }
             let target = CMTime(seconds: max(0, positionEvent.positionTime), preferredTimescale: 600)
+            self.prefetchHintSent = false
             player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
             self.updateNowPlaying(rate: player.rate)
             return .success
@@ -790,18 +834,50 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
             else { return }
 
             if type == .began {
+                // 不手动暂停：AVPlayer 会自动响应音频会话打断，进程保持存活，
+                // 后台才能及时收到 ended 通知。这里只取消预加载换流并同步 UI/锁屏状态。
+                let wasPlaying = self.wantsPlayback || (self.player?.rate ?? 0) > 0
                 self.cancelPreloadSwitch(reason: "interruption")
-                let wasPlaying = (self.player?.rate ?? 0) > 0
+                self.interruptionShouldResume = wasPlaying
                 if wasPlaying {
-                    self.player?.pause()
                     self.updateNowPlaying(rate: 0)
                     self.sendState("paused")
                 }
-                self.emit(["type": "interruption", "began": true, "wasPlaying": wasPlaying])
+                self.emit([
+                    "type": "interruption",
+                    "began": true,
+                    "wasPlaying": wasPlaying,
+                ])
             } else {
                 let options = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
                 let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
-                self.emit(["type": "interruption", "began": false, "shouldResume": shouldResume])
+                let shouldResumeNow = self.interruptionShouldResume && shouldResume && self.wantsPlayback
+                self.interruptionShouldResume = false
+                var resumed = false
+                if let player = self.player {
+                    if shouldResumeNow {
+                        if player.rate <= 0 {
+                            self.activateSession()
+                            player.play()
+                            player.rate = self.playbackRate
+                        }
+                        self.wantsPlayback = true
+                        resumed = true
+                        self.updateNowPlaying(rate: player.rate)
+                        self.sendState("playing")
+                    } else if !shouldResume {
+                        // 系统明确不让恢复（例如用户切去用了别的音乐 App），清掉播放意图。
+                        self.wantsPlayback = false
+                    }
+                } else if !shouldResume {
+                    self.wantsPlayback = false
+                }
+                self.emit([
+                    "type": "interruption",
+                    "began": false,
+                    "shouldResume": shouldResume,
+                    "resumed": resumed,
+                ])
             }
         }
 

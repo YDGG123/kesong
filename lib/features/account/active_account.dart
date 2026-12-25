@@ -121,6 +121,21 @@ final activeAccountSourceSelectionProvider =
       ActiveAccountSourceSelectionNotifier.new,
     );
 
+/// 是否已完成启动时的账号来源恢复。发现页用它判断首帧该先显示本地缓存，
+final activeAccountSourceRestoredProvider =
+    NotifierProvider<ActiveAccountSourceRestoredNotifier, bool>(
+      ActiveAccountSourceRestoredNotifier.new,
+    );
+
+class ActiveAccountSourceRestoredNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markRestored() {
+    if (!state) state = true;
+  }
+}
+
 /// 持久化用户选中的账号来源；未选过时由 [activeAccountProvider] 自动挑选。
 class ActiveAccountSourceSelectionNotifier extends Notifier<String?> {
   bool _userSelected = false;
@@ -142,6 +157,10 @@ class ActiveAccountSourceSelectionNotifier extends Notifier<String?> {
       if (trimmed.isNotEmpty) state = trimmed;
     } catch (_) {
       // 读取失败就按自动规则选择。
+    } finally {
+      if (ref.mounted) {
+        ref.read(activeAccountSourceRestoredProvider.notifier).markRestored();
+      }
     }
   }
 
@@ -150,6 +169,7 @@ class ActiveAccountSourceSelectionNotifier extends Notifier<String?> {
     if (trimmed.isEmpty) return;
     _userSelected = true;
     state = trimmed;
+    ref.read(activeAccountSourceRestoredProvider.notifier).markRestored();
     try {
       await ref
           .read(keyValueStoreProvider)

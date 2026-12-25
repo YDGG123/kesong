@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/key_value_store.dart';
+import '../../features/library/models/cache_limit.dart';
 import '../../features/player/models/quality_preference.dart';
 import '../theme/tokens.dart';
 
@@ -40,6 +41,8 @@ class AppSettings {
     this.swipeSwitchEnabled = true,
     this.lyricTextSize = LyricTextSize.standard,
     this.qualityPreference = AudioQualityPreference.high,
+    this.cacheLimitBytes = kDefaultCacheLimitBytes,
+    this.accountPlaylistsExpanded = true,
   });
 
   final ThemeMode themeMode;
@@ -52,6 +55,12 @@ class AppSettings {
   final LyricTextSize lyricTextSize;
   final AudioQualityPreference qualityPreference;
 
+  /// 自动缓存上限（字节），只限制边听边缓存的自动缓存。
+  final int cacheLimitBytes;
+
+  /// 「我的」页账号歌单分区是否展开。
+  final bool accountPlaylistsExpanded;
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     KesongThemeStyle? themeStyle,
@@ -60,6 +69,8 @@ class AppSettings {
     bool? swipeSwitchEnabled,
     LyricTextSize? lyricTextSize,
     AudioQualityPreference? qualityPreference,
+    int? cacheLimitBytes,
+    bool? accountPlaylistsExpanded,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -69,6 +80,9 @@ class AppSettings {
       swipeSwitchEnabled: swipeSwitchEnabled ?? this.swipeSwitchEnabled,
       lyricTextSize: lyricTextSize ?? this.lyricTextSize,
       qualityPreference: qualityPreference ?? this.qualityPreference,
+      cacheLimitBytes: cacheLimitBytes ?? this.cacheLimitBytes,
+      accountPlaylistsExpanded:
+          accountPlaylistsExpanded ?? this.accountPlaylistsExpanded,
     );
   }
 
@@ -80,6 +94,8 @@ class AppSettings {
     'swipeSwitchEnabled': swipeSwitchEnabled,
     'lyricTextSize': lyricTextSize.name,
     'qualityPreference': qualityPreference.name,
+    'cacheLimitBytes': cacheLimitBytes,
+    'accountPlaylistsExpanded': accountPlaylistsExpanded,
   };
 
   /// 宽松解析：字段缺失、类型不对或主题名未知都回退默认值，不因为脏数据崩溃。
@@ -96,6 +112,7 @@ class AppSettings {
     final haptics = json['hapticsEnabled'];
     final reduceMotion = json['reduceMotion'];
     final swipeSwitch = json['swipeSwitchEnabled'];
+    final playlistsExpanded = json['accountPlaylistsExpanded'];
     return AppSettings(
       themeMode: themeMode ?? ThemeMode.system,
       themeStyle: KesongThemeStyle.fromName(json['themeStyle']),
@@ -106,6 +123,10 @@ class AppSettings {
       qualityPreference: AudioQualityPreference.fromName(
         json['qualityPreference'],
       ),
+      cacheLimitBytes: normalizeCacheLimitBytes(json['cacheLimitBytes']),
+      accountPlaylistsExpanded: playlistsExpanded is bool
+          ? playlistsExpanded
+          : true,
     );
   }
 
@@ -135,7 +156,9 @@ class AppSettings {
         other.reduceMotion == reduceMotion &&
         other.swipeSwitchEnabled == swipeSwitchEnabled &&
         other.lyricTextSize == lyricTextSize &&
-        other.qualityPreference == qualityPreference;
+        other.qualityPreference == qualityPreference &&
+        other.cacheLimitBytes == cacheLimitBytes &&
+        other.accountPlaylistsExpanded == accountPlaylistsExpanded;
   }
 
   @override
@@ -147,6 +170,8 @@ class AppSettings {
     swipeSwitchEnabled,
     lyricTextSize,
     qualityPreference,
+    cacheLimitBytes,
+    accountPlaylistsExpanded,
   );
 }
 
@@ -227,6 +252,21 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (state.qualityPreference == preference) return;
     _userChanged = true;
     state = state.copyWith(qualityPreference: preference);
+    _persist();
+  }
+
+  void setCacheLimitBytes(int bytes) {
+    final normalized = normalizeCacheLimitBytes(bytes);
+    if (state.cacheLimitBytes == normalized) return;
+    _userChanged = true;
+    state = state.copyWith(cacheLimitBytes: normalized);
+    _persist();
+  }
+
+  void setAccountPlaylistsExpanded(bool expanded) {
+    if (state.accountPlaylistsExpanded == expanded) return;
+    _userChanged = true;
+    state = state.copyWith(accountPlaylistsExpanded: expanded);
     _persist();
   }
 }

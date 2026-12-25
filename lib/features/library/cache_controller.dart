@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/state/app_settings.dart';
 import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
 import '../player/data/prefs.dart';
@@ -12,7 +13,6 @@ import 'data/cache_native.dart';
 import 'models/cache_models.dart';
 
 const String kCacheIndexKey = 'kesong.cache.v1';
-const int kDefaultCacheLimitBytes = 2 * 1024 * 1024 * 1024;
 
 /// 当前取流规则版本，写进缓存条目；旧版本（没有 rv 或 rv 更小）的酷狗高品/无损
 const int kCacheResolveRev = 2;
@@ -24,8 +24,12 @@ final cacheNativeProvider = Provider<CacheNative>((ref) {
   return native;
 });
 
-/// 缓存上限（默认 2GB），测试可以覆盖成小值来验证淘汰。
-final cacheLimitBytesProvider = Provider<int>((_) => kDefaultCacheLimitBytes);
+/// 缓存上限由设置持久化（默认 2GB），测试可以覆盖成小值来验证淘汰。
+final cacheLimitBytesProvider = Provider<int>((ref) {
+  return ref.watch(
+    appSettingsProvider.select((settings) => settings.cacheLimitBytes),
+  );
+});
 
 final cacheControllerProvider = NotifierProvider<CacheController, CacheState>(
   CacheController.new,
@@ -48,6 +52,11 @@ class CacheController extends Notifier<CacheState> {
     _native = ref.read(cacheNativeProvider);
     _store = ref.read(keyValueStoreProvider);
     _limitBytes = ref.read(cacheLimitBytesProvider);
+    ref.listen<int>(cacheLimitBytesProvider, (_, next) {
+      if (next == _limitBytes) return;
+      _limitBytes = next;
+      unawaited(_pruneAfterLimitChange());
+    });
     ref.onDispose(() {
       _events?.cancel();
     });
@@ -559,6 +568,12 @@ class CacheController extends Notifier<CacheState> {
     } catch (_) {
       return const <Track>[];
     }
+  }
+
+  Future<void> _pruneAfterLimitChange() async {
+    await ensureReady();
+    if (!ref.mounted || !state.available) return;
+    await prune();
   }
 
   /// 超出上限只淘汰自动缓存：账号「我喜欢」优先保留、最久没听先走；

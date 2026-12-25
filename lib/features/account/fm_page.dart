@@ -92,7 +92,7 @@ class FmPage extends ConsumerWidget {
                         !fm.optionsLoading &&
                         fm.optionsError != null) ...<Widget>[
                       _Notice(
-                        text: '听歌模式和音乐风格没加载出来（${fm.optionsError}），先按默认猜你喜欢来。',
+                        text: '听歌模式和音乐风格暂时没加载出来，先按默认猜你喜欢来。',
                         colors: colors,
                         theme: theme,
                         error: true,
@@ -285,7 +285,7 @@ class _HeroCard extends ConsumerWidget {
                       end: Alignment.bottomRight,
                       colors: <Color>[
                         colors.glassShine,
-                        colors.glass.withValues(alpha: 0.72),
+                        colors.glassAt(0.72),
                         colors.surfaceAt(0.55),
                       ],
                     ),
@@ -851,7 +851,7 @@ class _AllOptionsSheet extends StatelessWidget {
       child: Container(
         constraints: BoxConstraints(maxHeight: maxHeight),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: colors.surfaceSolid,
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(KesongRadius.xxl),
           ),

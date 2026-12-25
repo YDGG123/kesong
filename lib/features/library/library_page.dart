@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/haptics.dart';
 import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_icon_button.dart';
@@ -15,6 +16,8 @@ import '../../core/widgets/kesong_state_view.dart';
 import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
 import '../account/models/account_models.dart';
+import '../account/plugin_account_cloud.dart';
+import '../player/dislike_controller.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
@@ -70,16 +73,28 @@ class LibraryPage extends ConsumerWidget {
     final account = active.state;
     final pluginReady = active.pluginReady;
     final cloud = ref.watch(cloudLibraryControllerProvider);
+    final dislike = ref.watch(dislikeControllerProvider);
+    final dislikeSyncSupported = ref.watch(dislikeSyncSupportedProvider);
     final library = ref.watch(libraryControllerProvider);
     final cache = ref.watch(cacheControllerProvider);
     final updateVersion = ref.watch(
       updateControllerProvider.select((state) => state.noticeVersion),
     );
     final pluginUpdates = ref.watch(pluginUpdateNoticeProvider);
+    final playlistsExpanded = ref.watch(
+      appSettingsProvider.select((state) => state.accountPlaylistsExpanded),
+    );
     final allLists = <CloudPlaylist>[
       ...cloud.ownPlaylists,
       ...cloud.savedPlaylists,
     ];
+
+    void togglePlaylists() {
+      KesongHaptics.selection();
+      ref
+          .read(appSettingsProvider.notifier)
+          .setAccountPlaylistsExpanded(!playlistsExpanded);
+    }
 
     if (kesongIsCompactLandscape(context)) {
       return _buildLibraryLandscape(
@@ -92,6 +107,10 @@ class LibraryPage extends ConsumerWidget {
         updateVersion,
         pluginUpdates,
         allLists,
+        playlistsExpanded: playlistsExpanded,
+        onTogglePlaylists: togglePlaylists,
+        dislikeCount: dislike.items.length,
+        dislikeSyncSupported: dislikeSyncSupported,
       );
     }
 
@@ -194,6 +213,16 @@ class LibraryPage extends ConsumerWidget {
               sourceName: active.sourceName,
               onLogin: () => showActiveLoginSheet(context),
             ),
+            const SizedBox(height: KesongSpace.sm),
+            _DislikeEntryCard(
+              count: dislike.items.length,
+              loggedIn: account.isLoggedIn,
+              pluginReady: pluginReady,
+              syncSupported: dislikeSyncSupported,
+              syncing: dislike.syncing,
+              sourceName: active.sourceName,
+              onTap: () => context.push('/dislikes'),
+            ),
             const SizedBox(height: 26),
             KesongSectionHeader(
               title: '账号歌单',
@@ -206,22 +235,30 @@ class LibraryPage extends ConsumerWidget {
                   : allLists.isEmpty
                   ? '账号里的歌单会出现在这里'
                   : '我的 ${cloud.ownPlaylists.length} 张 · 收藏 ${cloud.savedPlaylists.length} 张',
+              trailing: allLists.isNotEmpty
+                  ? _PlaylistCollapseButton(
+                      expanded: playlistsExpanded,
+                      onTap: togglePlaylists,
+                    )
+                  : null,
               actionLabel: account.isLoggedIn ? '新建' : null,
               onAction: account.isLoggedIn
                   ? () => _newCloudPlaylist(context, ref)
                   : null,
             ),
-            const SizedBox(height: KesongSpace.xs),
-            _CloudPlaylistsSection(
-              account: account,
-              cloud: cloud,
-              pluginReady: pluginReady,
-              sourceId: active.sourceId,
-              sourceName: active.sourceName,
-              installedNames: active.installedAccountNames,
-              onLogin: () => showActiveLoginSheet(context),
-              onCreate: () => _newCloudPlaylist(context, ref),
-            ),
+            if (playlistsExpanded) ...<Widget>[
+              const SizedBox(height: KesongSpace.xs),
+              _CloudPlaylistsSection(
+                account: account,
+                cloud: cloud,
+                pluginReady: pluginReady,
+                sourceId: active.sourceId,
+                sourceName: active.sourceName,
+                installedNames: active.installedAccountNames,
+                onLogin: () => showActiveLoginSheet(context),
+                onCreate: () => _newCloudPlaylist(context, ref),
+              ),
+            ],
             const SizedBox(height: 26),
             _DownloadOverviewCard(
               cache: cache,
@@ -248,9 +285,14 @@ class LibraryPage extends ConsumerWidget {
     dynamic cache,
     String? updateVersion,
     List<PluginSourceUpdateCandidate> pluginUpdates,
-    List<CloudPlaylist> allLists,
-  ) {
+    List<CloudPlaylist> allLists, {
+    required bool playlistsExpanded,
+    required VoidCallback onTogglePlaylists,
+    required int dislikeCount,
+    required bool dislikeSyncSupported,
+  }) {
     final account = active.state as AccountState;
+    final pluginReady = active.pluginReady;
     final recents = library.recents as List<Track>;
     final cacheEntries = cache.entries as Map<String, dynamic>;
     final cloudTyped = cloud as CloudLibraryState;
@@ -418,6 +460,22 @@ class LibraryPage extends ConsumerWidget {
                     onTap: () => context.push('/cache'),
                   ),
                 ),
+                const SizedBox(width: KesongSpace.sm),
+                Expanded(
+                  child: _LandQuickEntryCard(
+                    entryKey: const Key('land-quick-dislikes'),
+                    icon: Icons.thumb_down_rounded,
+                    title: '不喜欢的歌',
+                    subtitle: _landDislikeSubtitle(
+                      dislikeCount,
+                      loggedIn: account.isLoggedIn,
+                      pluginReady: pluginReady,
+                      syncSupported: dislikeSyncSupported,
+                    ),
+                    palette: 3,
+                    onTap: () => context.push('/dislikes'),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: KesongSpace.sm),
@@ -433,13 +491,19 @@ class LibraryPage extends ConsumerWidget {
                           : allLists.isEmpty
                           ? (cloudTyped.listsLoading ? '正在同步…' : '点新建创建歌单')
                           : '我的 ${cloudTyped.ownPlaylists.length} · 收藏 ${cloudTyped.savedPlaylists.length}',
+                      trailing: allLists.isNotEmpty
+                          ? _PlaylistCollapseButton(
+                              expanded: playlistsExpanded,
+                              onTap: onTogglePlaylists,
+                            )
+                          : null,
                       actionLabel: account.isLoggedIn ? '新建' : null,
                       onAction: account.isLoggedIn
                           ? () => _newCloudPlaylist(context, ref)
                           : null,
                     ),
                     const SizedBox(height: KesongSpace.xs),
-                    if (allLists.isNotEmpty)
+                    if (allLists.isNotEmpty && playlistsExpanded)
                       GridView.builder(
                         key: const Key('land-library-grid'),
                         shrinkWrap: true,
@@ -545,7 +609,8 @@ class _LandQuickEntryCard extends StatelessWidget {
     final (tintBg, iconColor) = switch (palette) {
       0 => (colors.accentSoft, colors.accentInk),
       1 => (colors.coolStart, colors.coolInk),
-      _ => (colors.sageStart, colors.inkSoft),
+      2 => (colors.sageStart, colors.inkSoft),
+      _ => (colors.accentSoft, colors.accentDeep),
     };
     return KesongPressable(
       key: entryKey,
@@ -862,6 +927,145 @@ class _UpdateBanner extends StatelessWidget {
   }
 }
 
+String _landDislikeSubtitle(
+  int count, {
+  required bool loggedIn,
+  required bool pluginReady,
+  required bool syncSupported,
+}) {
+  if (loggedIn && pluginReady && syncSupported) {
+    return '已同步 $count 首';
+  }
+  return count == 0 ? '仅本机生效' : '仅本机 $count 首';
+}
+
+/// 「我的」页「不喜欢的歌」曲库入口（竖屏）：与「我喜欢」相邻，但视觉上
+class _DislikeEntryCard extends StatelessWidget {
+  const _DislikeEntryCard({
+    required this.count,
+    required this.loggedIn,
+    required this.pluginReady,
+    required this.syncSupported,
+    required this.syncing,
+    required this.sourceName,
+    required this.onTap,
+  });
+
+  final int count;
+  final bool loggedIn;
+  final bool pluginReady;
+  final bool syncSupported;
+  final bool syncing;
+  final String sourceName;
+  final VoidCallback onTap;
+
+  bool get _synced => loggedIn && pluginReady && syncSupported;
+
+  String get _subtitle {
+    if (!_synced) {
+      if (!loggedIn) return '仅保存在本机 · 不上传';
+      return '$sourceName账号 · 仅本机生效';
+    }
+    if (syncing) return '正在同步$sourceName账号…';
+    return '$sourceName账号 · 已同步';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return KesongPressable(
+      key: const Key('library-dislikes-entry'),
+      onTap: onTap,
+      scale: 0.985,
+      semanticLabel: '不喜欢的歌，$count 首，$_subtitle',
+      child: KesongCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: KesongSpace.sm,
+          vertical: 10,
+        ),
+        radius: KesongRadius.lg,
+        shadow: false,
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: colors.accentSoft,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(
+                Icons.thumb_down_rounded,
+                size: 19,
+                color: colors.accentInk,
+              ),
+            ),
+            const SizedBox(width: KesongSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '不喜欢的歌',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        _synced
+                            ? Icons.cloud_done_rounded
+                            : Icons.smartphone_rounded,
+                        size: 13,
+                        color: _synced ? colors.accentInk : colors.muted,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          _subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.muted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (count > 0) ...<Widget>[
+              const SizedBox(width: KesongSpace.xs),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colors.surfaceSoft,
+                  borderRadius: BorderRadius.circular(KesongRadius.pill),
+                  border: Border.all(color: colors.lineSoft),
+                ),
+                child: Text(
+                  '$count 首',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.inkSoft,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 20, color: colors.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _LikedHeroCard extends ConsumerWidget {
   const _LikedHeroCard({
     required this.account,
@@ -1120,6 +1324,57 @@ class _SoftChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PlaylistCollapseButton extends StatelessWidget {
+  const _PlaylistCollapseButton({required this.expanded, required this.onTap});
+
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    return KesongPressable(
+      key: const ValueKey<String>('account-playlists-toggle'),
+      onTap: onTap,
+      scale: 0.95,
+      semanticLabel: expanded ? '收起账号歌单' : '展开账号歌单',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: KesongTouch.minTarget,
+          minWidth: KesongTouch.minTarget,
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KesongSpace.xxs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  expanded ? '收起' : '展开',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.accentInk,
+                  ),
+                ),
+                const SizedBox(width: 1),
+                Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 18,
+                  color: colors.accentInk,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

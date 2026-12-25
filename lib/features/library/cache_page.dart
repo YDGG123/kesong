@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_card.dart';
@@ -17,6 +18,7 @@ import '../player/widgets/cover_art.dart';
 import '../player/widgets/mini_player.dart';
 import '../player/widgets/player_sheets.dart';
 import 'cache_controller.dart';
+import 'models/cache_limit.dart';
 import 'models/cache_models.dart';
 import 'widgets/audio_export_sheet.dart';
 
@@ -311,6 +313,24 @@ class _CachePageState extends ConsumerState<CachePage> {
     }
   }
 
+  Future<void> _showCacheLimitSheet(CacheState cache) async {
+    final before = ref.read(cacheLimitBytesProvider);
+    final picked = await showKesongSheet<int>(
+      context: context,
+      builder: (_) => _CacheLimitSheet(
+        selectedBytes: before,
+        autoCacheBytes: cache.autoCacheBytes,
+      ),
+    );
+    if (!mounted || picked == null || picked == before) return;
+    ref.read(appSettingsProvider.notifier).setCacheLimitBytes(picked);
+    _toast(
+      picked < cache.autoCacheBytes
+          ? '自动缓存上限已调整为 ${formatCacheBytes(picked)}，超出部分会自动清理'
+          : '自动缓存上限已调整为 ${formatCacheBytes(picked)}',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
@@ -394,6 +414,11 @@ class _CachePageState extends ConsumerState<CachePage> {
                         ),
                         children: <Widget>[
                           _StorageHero(cache: cache, limitBytes: limit),
+                          const SizedBox(height: KesongSpace.sm),
+                          _CacheLimitRow(
+                            limitBytes: limit,
+                            onTap: () => _showCacheLimitSheet(cache),
+                          ),
                           if (cache.error != null) ...<Widget>[
                             const SizedBox(height: KesongSpace.sm),
                             _NoticeBar(
@@ -552,8 +577,8 @@ class _CachePageState extends ConsumerState<CachePage> {
                               horizontal: KesongSpace.xs,
                             ),
                             child: Text(
-                              '自动缓存上限 ${formatCacheBytes(limit)}，超出时只淘汰最久没听的非收藏自动缓存；'
-                              '已下载歌曲单独保留，不占自动缓存上限。点歌曲右侧「···」可导出或删除。',
+                              '超出自动缓存上限时只淘汰最久没听的非收藏自动缓存；已下载歌曲单独保留，不占上限。'
+                              '点上方「自动缓存上限」可调整容量，点歌曲右侧「···」可导出或删除。',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.muted,
                                 height: 1.5,
@@ -609,6 +634,226 @@ class _CachePageState extends ConsumerState<CachePage> {
   static String _titleFromId(String id) {
     final colon = id.indexOf(':');
     return colon >= 0 && colon < id.length - 1 ? id.substring(colon + 1) : id;
+  }
+}
+
+class _CacheLimitRow extends StatelessWidget {
+  const _CacheLimitRow({required this.limitBytes, required this.onTap});
+
+  final int limitBytes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final label = formatCacheBytes(limitBytes);
+    return KesongPressable(
+      key: const Key('cache-limit-row'),
+      onTap: onTap,
+      scale: 0.985,
+      semanticLabel: '自动缓存上限，$label，点按调整',
+      child: KesongCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: KesongSpace.md,
+          vertical: 12,
+        ),
+        radius: KesongRadius.lg,
+        shadow: false,
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.accentSoft,
+                borderRadius: BorderRadius.circular(KesongRadius.sm),
+              ),
+              child: Icon(
+                Icons.tune_rounded,
+                size: 18,
+                color: colors.accentInk,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('自动缓存上限', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    '点按调整容量，超出时先清最久没听的非收藏缓存',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: colors.accentInk,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 20, color: colors.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CacheLimitSheet extends StatelessWidget {
+  const _CacheLimitSheet({
+    required this.selectedBytes,
+    required this.autoCacheBytes,
+  });
+
+  final int selectedBytes;
+  final int autoCacheBytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      key: const Key('cache-limit-sheet'),
+      padding: const EdgeInsets.fromLTRB(
+        KesongSpace.xl,
+        KesongSpace.sm,
+        KesongSpace.xl,
+        KesongSpace.md,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 38,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  color: colors.line,
+                  borderRadius: BorderRadius.circular(KesongRadius.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: KesongSpace.md),
+            Text('自动缓存上限', style: theme.textTheme.titleLarge),
+            const SizedBox(height: KesongSpace.xs),
+            Text(
+              '当前自动缓存 ${formatCacheBytes(autoCacheBytes)}。只限制边听边缓存的自动缓存，'
+              '已下载歌曲不占上限也不会被清理；调低上限后，超出部分会从最久没听的非收藏缓存开始清理。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.muted,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: KesongSpace.md),
+            for (final bytes in kCacheLimitOptionsBytes) ...<Widget>[
+              _CacheLimitOption(
+                bytes: bytes,
+                selected: bytes == selectedBytes,
+                onTap: () => Navigator.of(context).pop(bytes),
+              ),
+              if (bytes != kCacheLimitOptionsBytes.last)
+                const SizedBox(height: KesongSpace.xs),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CacheLimitOption extends StatelessWidget {
+  const _CacheLimitOption({
+    required this.bytes,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final int bytes;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final gb = bytes ~/ (1024 * 1024 * 1024);
+    final label = '$gb GB';
+    return KesongPressable(
+      key: ValueKey<String>('cache-limit-option-${gb}gb'),
+      onTap: onTap,
+      scale: 0.98,
+      semanticLabel: '$label 自动缓存上限${selected ? '，当前选中' : ''}',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? colors.accentSoft : colors.surfaceSoft,
+          borderRadius: BorderRadius.circular(KesongRadius.md),
+          border: Border.all(
+            color: selected
+                ? colors.accentInk.withValues(alpha: 0.35)
+                : colors.lineSoft,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    label,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: selected ? colors.accentInk : colors.ink,
+                    ),
+                  ),
+                  if (bytes == kDefaultCacheLimitBytes) ...<Widget>[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAt(0.72),
+                        borderRadius: BorderRadius.circular(KesongRadius.pill),
+                        border: Border.all(color: colors.lineSoft),
+                      ),
+                      child: Text(
+                        '默认',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.muted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 21,
+              color: selected ? colors.accentInk : colors.muted,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -1234,7 +1479,7 @@ class _SelectionBar extends StatelessWidget {
     final colors = KesongColors.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: colors.surface,
+        color: colors.surfaceSolid,
         border: Border(top: BorderSide(color: colors.lineSoft, width: 1)),
         boxShadow: <BoxShadow>[
           BoxShadow(

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/state/app_lifecycle.dart';
 import '../../app/state/app_settings.dart';
 import '../../core/diagnostics/kesong_log.dart';
 import 'data/community_resolvers.dart';
@@ -210,6 +212,72 @@ final playbackRetryDelayProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 350),
 );
 
+/// 当前曲剩余多少秒时开始提前预取下一首，保证 18 秒竞速预算在切歌前跑完。
+const Duration _kNextTrackPrefetchLead = Duration(seconds: 30);
+
+class _NextTrackPrefetch {
+  _NextTrackPrefetch({
+    required this.track,
+    required this.queueIndex,
+    required this.preference,
+    required this.attemptId,
+  });
+
+  final Track track;
+  final int queueIndex;
+  final AudioQualityPreference preference;
+  final String attemptId;
+
+  late final Future<ResolvedPlay> future;
+  ResolvedPlay? resolved;
+  Object? failure;
+  StackTrace? failureStack;
+  bool finished = false;
+  ResolvedPlay? officialFallback;
+  final Completer<ResolvedPlay> _officialFallbackReady =
+      Completer<ResolvedPlay>();
+
+  void start(Future<ResolvedPlay> pending) {
+    future = pending;
+    // 提前挂上监听：即使预取结果最终被丢弃，也不会变成未处理异常。
+    pending.then(
+      (value) {
+        resolved = value;
+        finished = true;
+      },
+      onError: (Object error, StackTrace stack) {
+        failure = error;
+        failureStack = stack;
+        finished = true;
+      },
+    );
+  }
+
+  void noteOfficialFallback(ResolvedPlay play) {
+    if (officialFallback != null) return;
+    officialFallback = play;
+    if (!_officialFallbackReady.isCompleted) {
+      _officialFallbackReady.complete(play);
+    }
+  }
+
+  Future<ResolvedPlay> waitForFinalOrOfficial() {
+    final out = Completer<ResolvedPlay>();
+    future.then(
+      (value) {
+        if (!out.isCompleted) out.complete(value);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!out.isCompleted) out.completeError(error, stack);
+      },
+    );
+    _officialFallbackReady.future.then((play) {
+      if (!out.isCompleted) out.complete(play);
+    });
+    return out.future;
+  }
+}
+
 /// 插件纯音源提供的社区解析器（由 PluginManager 在插件启动/停止时整体写入）。
 class PluginCommunityResolversNotifier
     extends Notifier<List<CommunityResolver>> {
@@ -302,6 +370,7 @@ class PlayerController extends Notifier<PlayerState> {
   int _loadToken = 0;
   double _pendingStartAt = 0;
   String _activeAttemptId = '';
+  _NextTrackPrefetch? _prefetch;
 
   /// 本轮播放里已经失败并自动跳过的曲目 id；成功开播或用户手动选曲时清空。
   final Set<String> _failedTrackIds = <String>{};
@@ -328,6 +397,7 @@ class PlayerController extends Notifier<PlayerState> {
       _subscription?.cancel();
       _saveTimer?.cancel();
       _sleepTimer?.cancel();
+      _prefetch = null;
     });
 
     unawaited(_restoreSession());
@@ -505,6 +575,13 @@ class PlayerController extends Notifier<PlayerState> {
     } on PlayerEngineException catch (error) {
       _setError(error.message);
     }
+    if (_prefetch != null &&
+        state.duration > 0 &&
+        state.duration - _clock.position > _kNextTrackPrefetchLead.inSeconds) {
+      // 往回拖得离结尾还远，旧预取结果可能放到过期且暂时用不上，重新等下次临近结尾再预取。
+      _prefetch = null;
+    }
+    _maybePrefetchNext(position: _clock.position, duration: state.duration);
     unawaited(_saveSession());
   }
 
@@ -516,7 +593,16 @@ class PlayerController extends Notifier<PlayerState> {
     }
     var target = state.index + 1;
     if (state.mode == PlayMode.shuffle) {
-      target = _randomShuffleIndex();
+      final prefetched = _prefetch;
+      if (prefetched != null &&
+          prefetched.queueIndex >= 0 &&
+          prefetched.queueIndex < state.queue.length &&
+          prefetched.queueIndex != state.index &&
+          state.queue[prefetched.queueIndex].id == prefetched.track.id) {
+        target = prefetched.queueIndex;
+      } else {
+        target = _randomShuffleIndex();
+      }
     } else if (target >= state.queue.length) {
       if (state.mode == PlayMode.order) return;
       target = 0;
@@ -572,6 +658,7 @@ class PlayerController extends Notifier<PlayerState> {
       PlayMode.repeatOne => PlayMode.shuffle,
       PlayMode.shuffle => PlayMode.order,
     };
+    _prefetch = null;
     state = state.copyWith(mode: nextMode);
     unawaited(_saveSession());
   }
@@ -968,11 +1055,282 @@ class PlayerController extends Notifier<PlayerState> {
     AudioQualityPreference.standard => '标准',
   };
 
+  bool _isBackgroundLifecycle() {
+    final lifecycle = ref.read(appLifecycleProvider);
+    return lifecycle == AppLifecycleState.hidden ||
+        lifecycle == AppLifecycleState.paused ||
+        lifecycle == AppLifecycleState.detached;
+  }
+
+  bool _cacheLikelyPlaysDirect(Track track, AudioQualityPreference preference) {
+    final cached = _cache.entryFor(track.id);
+    if (cached == null || cached.file.isEmpty) return false;
+    if (preference == AudioQualityPreference.standard) return true;
+    final cachedBitrate = _cachedBitrateOf(cached);
+    final cachedRank = qualityRankForBitrate(
+      cachedBitrate,
+      format: cached.file.toLowerCase().endsWith('.flac') ? 'flac' : null,
+    );
+    return cachedRank >= preference.expectedRank ||
+        cached.isUpgradeSkippedRecently(preference);
+  }
+
+  void _maybePrefetchNext({
+    required double position,
+    required double duration,
+  }) {
+    if (_prefetch != null) return;
+    if (state.status != PlaybackStatus.playing) return;
+    final current = state.track;
+    if (current == null || state.queue.length <= 1) return;
+    if (state.mode == PlayMode.repeatOne) return;
+    final total = duration > 0 ? duration : state.duration;
+    if (total <= 0) return;
+    final remaining = total - position;
+    if (remaining < 0 || remaining > _kNextTrackPrefetchLead.inSeconds) return;
+
+    int? targetIndex;
+    switch (state.mode) {
+      case PlayMode.order:
+        if (state.index + 1 < state.queue.length) targetIndex = state.index + 1;
+      case PlayMode.repeatAll:
+        targetIndex = (state.index + 1) % state.queue.length;
+      case PlayMode.shuffle:
+        targetIndex = _randomShuffleIndex();
+      case PlayMode.repeatOne:
+        return;
+    }
+    if (targetIndex == null ||
+        targetIndex == state.index ||
+        targetIndex < 0 ||
+        targetIndex >= state.queue.length) {
+      return;
+    }
+    final target = state.queue[targetIndex];
+    final preference = ref.read(appSettingsProvider).qualityPreference;
+    if (_cacheLikelyPlaysDirect(target, preference)) return;
+
+    final attemptId = newKesongAttemptId('pf');
+    final job = _NextTrackPrefetch(
+      track: target,
+      queueIndex: targetIndex,
+      preference: preference,
+      attemptId: attemptId,
+    );
+    _prefetch = job;
+    KesongLog.instance.info(
+      'playback',
+      'playback.prefetch.start',
+      message: '提前预取下一首：${target.title}',
+      fields: <String, Object?>{
+        'title': target.title,
+        'ref': target.ref,
+        'source': target.source.id,
+        'currentIndex': state.index,
+        'nextIndex': targetIndex,
+        'queueLength': state.queue.length,
+        'mode': state.mode.name,
+        'preference': preference.name,
+        'remainingMs': (remaining * 1000).round(),
+      },
+      attemptId: attemptId,
+    );
+    job.start(
+      _resolveTrack(
+        target,
+        preference,
+        attemptId: attemptId,
+        onOfficialFallback: job.noteOfficialFallback,
+      ),
+    );
+  }
+
+  _NextTrackPrefetch? _takeMatchingPrefetch(
+    Track track,
+    AudioQualityPreference preference,
+  ) {
+    final job = _prefetch;
+    if (job == null) return null;
+    _prefetch = null;
+    if (job.track.id != track.id || job.preference != preference) {
+      KesongLog.instance.info(
+        'playback',
+        'playback.prefetch.discard',
+        message: '预取曲目或音质偏好已变化，切歌时改为重新取流',
+        fields: <String, Object?>{
+          'prefetchedTitle': job.track.title,
+          'playingTitle': track.title,
+          'prefetchedPreference': job.preference.name,
+          'preference': preference.name,
+        },
+        attemptId: job.attemptId,
+      );
+      return null;
+    }
+    if (job.failure != null) {
+      KesongLog.instance.info(
+        'playback',
+        'playback.prefetch.failed',
+        message: '下一首预取失败，切歌时改为重新取流',
+        fields: <String, Object?>{
+          'title': job.track.title,
+          'ref': job.track.ref,
+          'error': '${job.failure}',
+        },
+        attemptId: job.attemptId,
+      );
+      return null;
+    }
+    return job;
+  }
+
+  Future<ResolvedPlay> _resolveFromPrefetch(
+    _NextTrackPrefetch prefetch, {
+    required String attemptId,
+  }) async {
+    final log = KesongLog.instance;
+    final cachedResult = prefetch.resolved;
+    if (cachedResult != null) {
+      log.info(
+        'playback',
+        'playback.prefetch.hit',
+        message: '切歌命中已完成的下一首预取结果',
+        fields: <String, Object?>{
+          'title': prefetch.track.title,
+          'ref': prefetch.track.ref,
+          'bitrate': cachedResult.url.bitrate,
+          'format': cachedResult.url.format,
+          'resolver': cachedResult.resolverName ?? 'official',
+          'preference': prefetch.preference.name,
+          'prefetchAttemptId': prefetch.attemptId,
+        },
+        attemptId: attemptId,
+      );
+      return cachedResult;
+    }
+    if (prefetch.failure != null) {
+      Error.throwWithStackTrace(
+        prefetch.failure!,
+        prefetch.failureStack ?? StackTrace.current,
+      );
+    }
+    if (_isBackgroundLifecycle()) {
+      final fallback = prefetch.officialFallback;
+      if (fallback != null) {
+        log.warn(
+          'playback',
+          'playback.prefetch.background_fallback',
+          message: '后台切歌时预取未完成，先用官方可播流兜底',
+          fields: <String, Object?>{
+            'title': prefetch.track.title,
+            'ref': prefetch.track.ref,
+            'bitrate': fallback.url.bitrate,
+            'format': fallback.url.format,
+            'preference': prefetch.preference.name,
+            'prefetchAttemptId': prefetch.attemptId,
+          },
+          attemptId: attemptId,
+        );
+        return fallback;
+      }
+      log.warn(
+        'playback',
+        'playback.prefetch.background_wait',
+        message: '后台切歌时预取尚未完成且暂无官方完整流，等待最终结果',
+        fields: <String, Object?>{
+          'title': prefetch.track.title,
+          'ref': prefetch.track.ref,
+          'preference': prefetch.preference.name,
+          'prefetchAttemptId': prefetch.attemptId,
+        },
+        attemptId: attemptId,
+      );
+      final result = await prefetch.waitForFinalOrOfficial();
+      if (prefetch.resolved == null && prefetch.officialFallback != null) {
+        log.warn(
+          'playback',
+          'playback.prefetch.background_fallback',
+          message: '后台切歌等待期间拿到官方可播流，先行兜底开播',
+          fields: <String, Object?>{
+            'title': prefetch.track.title,
+            'ref': prefetch.track.ref,
+            'bitrate': result.url.bitrate,
+            'format': result.url.format,
+            'preference': prefetch.preference.name,
+            'prefetchAttemptId': prefetch.attemptId,
+          },
+          attemptId: attemptId,
+        );
+      }
+      return result;
+    }
+    log.info(
+      'playback',
+      'playback.prefetch.wait',
+      message: '切歌时预取尚未完成，继续等待本轮剩余竞速时间',
+      fields: <String, Object?>{
+        'title': prefetch.track.title,
+        'ref': prefetch.track.ref,
+        'preference': prefetch.preference.name,
+        'prefetchAttemptId': prefetch.attemptId,
+      },
+      attemptId: attemptId,
+    );
+    return prefetch.future;
+  }
+
+  Future<ResolvedPlay> _resolveWithBackgroundFallback(
+    Track track,
+    AudioQualityPreference preference, {
+    required String attemptId,
+  }) {
+    final log = KesongLog.instance;
+    final out = Completer<ResolvedPlay>();
+    var fromOfficialFallback = false;
+    final resolved = _resolveTrack(
+      track,
+      preference,
+      attemptId: attemptId,
+      onOfficialFallback: (play) {
+        if (out.isCompleted) return;
+        fromOfficialFallback = true;
+        out.complete(play);
+      },
+    );
+    resolved.then(
+      (play) {
+        if (!out.isCompleted) out.complete(play);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!out.isCompleted) out.completeError(error, stack);
+      },
+    );
+    return out.future.then((play) {
+      if (fromOfficialFallback) {
+        log.warn(
+          'playback',
+          'playback.background_fallback',
+          message: '后台切歌且没有预取结果，先用官方可播流兜底',
+          fields: <String, Object?>{
+            'title': track.title,
+            'ref': track.ref,
+            'bitrate': play.url.bitrate,
+            'format': play.url.format,
+            'preference': preference.name,
+          },
+          attemptId: attemptId,
+        );
+      }
+      return play;
+    });
+  }
+
   /// 按来源会员预判选择取流策略：会员官方优先，非会员/未知官方与补源并发。
   Future<ResolvedPlay> _resolveTrack(
     Track track,
     AudioQualityPreference preference, {
     String? attemptId,
+    void Function(ResolvedPlay play)? onOfficialFallback,
   }) {
     final memberships = ref.read(sourceMembershipSnapshotProvider);
     final refreshMembership = ref.read(membershipRefreshProvider);
@@ -987,6 +1345,7 @@ class PlayerController extends Notifier<PlayerState> {
             unawaited(refreshMembership(source.id).catchError((Object _) {}));
           },
           attemptId: attemptId,
+          onOfficialFallback: onOfficialFallback,
           // 跨源酷狗 FLAC 来自酷狗官方插件会员权益：仅酷狗会员有效才启用跨源首发窗口，
           // 未登录/非会员直接走同源链原逻辑，不白搜酷狗也不白等窗口。
           enableCrossSourceLossless: memberships.forSource('kugou').isActive,
@@ -1052,6 +1411,8 @@ class PlayerController extends Notifier<PlayerState> {
     final preference =
         state.playbackPreference ??
         ref.read(appSettingsProvider).qualityPreference;
+    final prefetched = _takeMatchingPrefetch(track, preference);
+    final usedPrefetch = prefetched != null;
     final cached = _cache.entryFor(track.id);
     if (cached != null && cached.file.isNotEmpty) {
       final cachedBitrate = _cachedBitrateOf(cached);
@@ -1110,7 +1471,17 @@ class PlayerController extends Notifier<PlayerState> {
 
     ResolvedPlay resolved;
     try {
-      resolved = await _resolveTrack(track, preference, attemptId: attemptId);
+      if (prefetched != null) {
+        resolved = await _resolveFromPrefetch(prefetched, attemptId: attemptId);
+      } else if (_isBackgroundLifecycle()) {
+        resolved = await _resolveWithBackgroundFallback(
+          track,
+          preference,
+          attemptId: attemptId,
+        );
+      } else {
+        resolved = await _resolveTrack(track, preference, attemptId: attemptId);
+      }
     } on SourceException catch (error) {
       if (token != _loadToken) return;
       log.error(
@@ -1247,6 +1618,7 @@ class PlayerController extends Notifier<PlayerState> {
         'partial': playUrl.partial,
         'actualQuality': resolved.actualQuality,
         'preference': preference.name,
+        'prefetched': usedPrefetch,
       },
       attemptId: attemptId,
     );
@@ -1304,6 +1676,12 @@ class PlayerController extends Notifier<PlayerState> {
         );
         _startSaveTimer();
         await _engine.play();
+        if (token == _loadToken) {
+          _maybePrefetchNext(
+            position: _clock.position,
+            duration: state.duration,
+          );
+        }
       } else {
         state = state.copyWith(
           status: PlaybackStatus.paused,
@@ -1737,6 +2115,10 @@ class PlayerController extends Notifier<PlayerState> {
           state = state.copyWith(duration: event.duration);
           _backfillCacheDuration(event.duration);
         }
+        _maybePrefetchNext(
+          position: event.position,
+          duration: event.duration > 0 ? event.duration : state.duration,
+        );
       case EngineBufferingEvent():
         if (state.buffering != event.buffering) {
           state = state.copyWith(buffering: event.buffering);
@@ -1750,19 +2132,31 @@ class PlayerController extends Notifier<PlayerState> {
           unawaited(previous());
         }
       case EngineInterruptionEvent():
+        // 打断暂停/恢复由 AVPlayer 原生处理，状态通过原生 state 事件同步；
+        // 这里只记诊断日志，绝不再调用 toggle/play，避免把已自动恢复的播放又暂停。
         if (event.began) {
-          if (state.status == PlaybackStatus.playing) {
-            _clock.setPlaying(false);
-            state = state.copyWith(status: PlaybackStatus.paused);
-            _stopSaveTimer();
-            unawaited(_saveSession());
-          }
-          _resumeAfterInterruption = event.wasPlaying;
-        } else if (event.shouldResume && _resumeAfterInterruption) {
-          _resumeAfterInterruption = false;
-          if (state.status == PlaybackStatus.paused) {
-            unawaited(toggle());
-          }
+          KesongLog.instance.info(
+            'playback',
+            'playback.interruption.begin',
+            message: '播放被系统音频打断',
+            fields: <String, Object?>{
+              'wasPlaying': event.wasPlaying,
+              'status': state.status.name,
+            },
+            attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+          );
+        } else {
+          KesongLog.instance.info(
+            'playback',
+            'playback.interruption.end',
+            message: event.resumed ? '打断结束，恢复播放' : '打断结束，保持暂停',
+            fields: <String, Object?>{
+              'nativeShouldResume': event.shouldResume,
+              'resumed': event.resumed,
+              'status': state.status.name,
+            },
+            attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+          );
         }
     }
   }
@@ -1772,8 +2166,6 @@ class PlayerController extends Notifier<PlayerState> {
     if (track == null || duration <= 1) return;
     unawaited(_cache.backfillDuration(track.id, duration));
   }
-
-  bool _resumeAfterInterruption = false;
 
   void _handleStateEvent(EngineStateEvent event) {
     switch (event.state) {
@@ -1789,6 +2181,8 @@ class PlayerController extends Notifier<PlayerState> {
         _clock.setPlaying(true);
         if (state.status != PlaybackStatus.playing) {
           state = state.copyWith(status: PlaybackStatus.playing);
+          // 原生自动续播（如 iOS 打断结束）或系统自动恢复焦点时，重启断点保存计时。
+          _startSaveTimer();
         }
       case 'paused':
         _clock.setPlaying(false);
@@ -1893,6 +2287,7 @@ class PlayerController extends Notifier<PlayerState> {
         'position': _clock.position,
         'rate': state.speed,
         'mode': state.mode.name,
+        'queueOrigin': state.queueOrigin,
         'savedAt': DateTime.now().millisecondsSinceEpoch,
       };
       await _store.setString(_kSessionKey, jsonEncode(payload));
@@ -1956,6 +2351,10 @@ class PlayerController extends Notifier<PlayerState> {
       for (final value in PlayMode.values) {
         if (value.name == data['mode']) mode = value;
       }
+      final originRaw = data['queueOrigin'];
+      final queueOrigin = originRaw is String && originRaw.isNotEmpty
+          ? originRaw
+          : 'normal';
       _pendingStartAt = savedPosition;
       _clock.reset(position: savedPosition);
       _clock.setRate(speed);
@@ -1967,6 +2366,7 @@ class PlayerController extends Notifier<PlayerState> {
         duration: track.duration ?? 0,
         speed: speed,
         mode: mode,
+        queueOrigin: queueOrigin,
         lyricOffset: _offsetOf(track.id),
       );
     } catch (_) {

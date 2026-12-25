@@ -104,6 +104,7 @@ PluginActivation _activationFor(String sourceId, {required bool dailyVip}) {
               'createPlaylist',
               'deletePlaylist',
               'getDislikes',
+              'editDislikes',
             },
             constants: const <String, Object?>{},
           ),
@@ -651,18 +652,29 @@ void main() {
     ));
   });
 
-  test('QQ 音乐账号不支持官方“不喜欢”同步，酷狗仍支持', () async {
-    final gateway = FakeCloudGateway()..supportedSources.add('qq');
-    final h = _Harness(gateway: gateway);
+  test('QQ 音乐与酷狗都支持官方“不喜欢”同步；插件没声明读写方法的平台不支持', () async {
+    final supported = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..dislikeSupportedSources.add('qq');
+    final h = _Harness(gateway: supported);
     addTearDown(h.dispose);
     await h.boot();
     expect(h.container.read(dislikeSyncSupportedProvider), isTrue);
 
     await h.select('qq');
     expect(h.container.read(activeAccountProvider).sourceId, 'qq');
-    expect(h.container.read(dislikeSyncSupportedProvider), isFalse);
+    expect(h.container.read(dislikeSyncSupportedProvider), isTrue);
 
     await h.select('kugou');
     expect(h.container.read(dislikeSyncSupportedProvider), isTrue);
+
+    // 同样支持账号登录、但插件没声明 getDislikes/editDislikes 的 QQ：不支持。
+    final noDislike = FakeCloudGateway()..supportedSources.add('qq');
+    final h2 = _Harness(gateway: noDislike);
+    addTearDown(h2.dispose);
+    await h2.boot();
+    await h2.select('qq');
+    expect(h2.container.read(activeAccountProvider).sourceId, 'qq');
+    expect(h2.container.read(dislikeSyncSupportedProvider), isFalse);
   });
 }

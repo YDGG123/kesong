@@ -121,6 +121,19 @@ class _PluginDownloadDialogState<T>
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: KesongGutter.page),
         child: KesongCard(
+          color: colors.surfaceSolid,
+          gradient: colors.isJelly
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    Color.alphaBlend(colors.glassShine, colors.surfaceSolid),
+                    colors.surfaceSolid,
+                    colors.surfaceSolid,
+                  ],
+                  stops: const <double>[0.0, 0.46, 1.0],
+                )
+              : null,
           padding: const EdgeInsets.all(KesongSpace.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,

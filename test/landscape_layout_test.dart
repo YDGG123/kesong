@@ -17,6 +17,8 @@ import 'package:kesong/features/player/data/poster_share.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/dislike_controller.dart';
+import 'package:kesong/features/settings/disliked_page.dart';
 import 'package:kesong/features/player/models/lyric.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
@@ -221,12 +223,14 @@ void main() {
       double w,
       double h, {
       FakeViewPadding viewPadding = const FakeViewPadding(),
+      Future<void> Function(MemoryKeyValueStore store)? seed,
     }) async {
       tester.view.devicePixelRatio = 2;
       tester.view.physicalSize = Size(w * 2, h * 2);
       tester.view.padding = viewPadding;
       tester.view.viewPadding = viewPadding;
       final store = MemoryKeyValueStore();
+      if (seed != null) await seed(store);
       final kugou = FakeKugouClient();
       await tester.pumpWidget(
         ProviderScope(
@@ -282,6 +286,7 @@ void main() {
       expect(find.byKey(const Key('land-quick-liked')), findsOneWidget);
       expect(find.byKey(const Key('land-quick-recents')), findsOneWidget);
       expect(find.byKey(const Key('land-quick-cache')), findsOneWidget);
+      expect(find.byKey(const Key('land-quick-dislikes')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.tap(
@@ -371,6 +376,7 @@ void main() {
         expect(find.byKey(const Key('land-quick-liked')), findsOneWidget);
         expect(find.byKey(const Key('land-quick-recents')), findsOneWidget);
         expect(find.byKey(const Key('land-quick-cache')), findsOneWidget);
+        expect(find.byKey(const Key('land-quick-dislikes')), findsOneWidget);
         expect(
           find.byKey(const Key('library-downloads-entry')),
           findsOneWidget,
@@ -417,6 +423,58 @@ void main() {
       await tester.tap(find.byKey(const Key('land-quick-recents')));
       await tester.pumpAndSettle();
       expect(find.byType(RecentsPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('926x428 我的页横屏新增不喜欢的歌第四张入口卡：同行排列、显示本机数量并进入管理页', (tester) async {
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tester.view.resetPhysicalSize();
+        tester.view.resetPadding();
+        tester.view.resetViewPadding();
+      });
+      await pumpAppAt(
+        tester,
+        926,
+        428,
+        seed: (store) async {
+          await store.setString(
+            kDislikeStoreKey,
+            '{"items":[{"src":"kugou","ref":"","title":"夜曲","artist":"周杰伦","at":1,"m":"","synced":false}]}',
+          );
+        },
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(KesongLandscapeRail),
+          matching: find.text('我的'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const Key('land-quick-dislikes'));
+      expect(card, findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.text('不喜欢的歌')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('仅本机 1 首')),
+        findsOneWidget,
+      );
+      final likedRect = tester.getRect(
+        find.byKey(const Key('land-quick-liked')),
+      );
+      final dislikeRect = tester.getRect(card);
+      expect(dislikeRect.center.dy, closeTo(likedRect.center.dy, 1));
+      expect(dislikeRect.left, greaterThan(likedRect.left));
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(find.byType(DislikedPage), findsOneWidget);
+      expect(find.text('夜曲'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

@@ -30,6 +30,7 @@ import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
 import '../player/widgets/track_actions_sheet.dart';
 import '../plugins/capabilities/plugin_cloud_adapter.dart';
+import '../plugins/manager/plugin_manager.dart';
 import 'search_controller.dart';
 import '../../core/diagnostics/kesong_navigation_log.dart';
 
@@ -750,18 +751,31 @@ class _HomeDiscovery extends ConsumerWidget {
     final recents = ref.watch(
       libraryControllerProvider.select((s) => s.recents),
     );
-    final activeSourceId = ref.watch(
-      activeAccountProvider.select((s) => s.sourceId),
-    );
+    final activeAccount = ref.watch(activeAccountProvider);
+    final activeSourceId = activeAccount.sourceId;
+    final startupSettled =
+        ref.watch(pluginManagerProvider.select((s) => s.bootstrapped)) &&
+        ref.watch(activeAccountSourceRestoredProvider);
     final recommendationEntries = ref
         .watch(recommendationEntriesProvider)
         .asData
         ?.value;
-    final pluginEntries =
-        recommendationEntries != null &&
-            recommendationEntries.sourceId == activeSourceId
-        ? recommendationEntries.entries
-        : const <PluginRecommendationEntry>[];
+    final discoveryCache = ref.watch(discoveryEntriesCacheProvider);
+    final List<PluginRecommendationEntry> pluginEntries;
+    if (!startupSettled) {
+      // 首帧插件还没恢复完，先按上次快照渲染，避免「猜你喜欢」先变「私人 FM」闪底。
+      pluginEntries =
+          discoveryCache.latest?.entries ?? const <PluginRecommendationEntry>[];
+    } else if (!activeAccount.pluginReady) {
+      pluginEntries = const <PluginRecommendationEntry>[];
+    } else if (recommendationEntries != null &&
+        recommendationEntries.sourceId == activeSourceId) {
+      pluginEntries = recommendationEntries.entries;
+    } else if (discoveryCache.containsSource(activeSourceId)) {
+      pluginEntries = discoveryCache.entriesFor(activeSourceId);
+    } else {
+      pluginEntries = const <PluginRecommendationEntry>[];
+    }
     final dailyCard = _DiscoveryCard(
       title: '每日推荐',
       subtitle: '每天按口味换一批',

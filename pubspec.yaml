@@ -1,7 +1,7 @@
 name: kesong
 description: "可颂 — 耳朵的小面包房。双端音乐播放器。"
 publish_to: 'none'
-version: 1.0.7
+version: 1.0.8
 environment:
   sdk: ^3.14.3
 

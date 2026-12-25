@@ -10,12 +10,12 @@ import '../../app/theme/tokens.dart';
 import '../../core/app_info.dart';
 import '../../core/contact_links.dart';
 import '../../core/haptics.dart';
+import '../../core/project_links.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_page_header.dart';
 import '../../core/widgets/kesong_pressable.dart';
-import '../player/dislike_controller.dart';
 import '../plugins/manager/plugin_manager.dart';
 import '../player/models/quality_preference.dart';
 import '../update/update_config.dart';
@@ -29,9 +29,6 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
-    final dislikeCount = ref.watch(
-      dislikeControllerProvider.select((state) => state.items.length),
-    );
     final versionAsync = ref.watch(appVersionProvider);
     final version =
         versionAsync.asData?.value ??
@@ -132,20 +129,6 @@ class SettingsPage extends ConsumerWidget {
                               },
                             ),
                           ),
-                          Divider(
-                            height: 1,
-                            indent: 58,
-                            color: colors.lineSoft,
-                          ),
-                          _SettingRow(
-                            icon: Icons.thumb_down_outlined,
-                            title: '不喜欢的歌',
-                            subtitle: '不想被推荐的歌，随时可以恢复推荐',
-                            trailingText: dislikeCount == 0
-                                ? null
-                                : '$dislikeCount 首',
-                            onTap: () => context.push('/dislikes'),
-                          ),
                         ],
                       ),
                     ),
@@ -202,16 +185,22 @@ class SettingsPage extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: KesongSpace.xl),
-                    const _SectionLabel('关于'),
+                    _SectionLabel(
+                      '关于',
+                      trailing: kIsDevUpdateChannel
+                          ? 'v${version.version} · 开发通道'
+                          : 'v${version.version}',
+                    ),
                     KesongCard(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(
                         children: <Widget>[
                           _SettingRow(
-                            icon: Icons.info_outline_rounded,
-                            title: '版本',
-                            subtitle: kIsDevUpdateChannel ? '开发通道' : null,
-                            trailingText: version.version,
+                            key: const ValueKey<String>('settings-website-row'),
+                            icon: Icons.language_rounded,
+                            title: '官网',
+                            subtitle: 'ydgg123.cv · 下载与更新说明',
+                            onTap: () => _openWebsite(context, ref),
                           ),
                           Divider(
                             height: 1,
@@ -344,6 +333,28 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
+  Future<void> _openWebsite(BuildContext context, WidgetRef ref) async {
+    KesongHaptics.selection();
+    final opened = await ref
+        .read(pluginHostProvider)
+        .openUrl(kKesongWebsiteUrl);
+    if (!context.mounted || opened) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        persist: false,
+        content: const Text('没能打开官网，可复制链接到浏览器访问'),
+        action: SnackBarAction(
+          label: '复制链接',
+          onPressed: () {
+            Clipboard.setData(const ClipboardData(text: kKesongWebsiteUrl));
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _openQqGroup(BuildContext context, WidgetRef ref) async {
     KesongHaptics.selection();
     final opened = await ref
@@ -354,6 +365,7 @@ class SettingsPage extends ConsumerWidget {
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
+        persist: false,
         content: const Text('没能拉起 QQ，可复制群号到 QQ 里搜索加入'),
         action: SnackBarAction(
           label: '复制群号',
@@ -396,22 +408,38 @@ class _SettingsHeader extends StatelessWidget {
 }
 
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+  const _SectionLabel(this.text, {this.trailing});
 
   final String text;
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final labelStyle = theme.textTheme.labelMedium?.copyWith(
+      color: colors.muted,
+      letterSpacing: 0.6,
+    );
     return Padding(
       padding: const EdgeInsets.only(
         left: KesongSpace.xs,
         bottom: KesongSpace.xs,
       ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelMedium
-            ?.copyWith(color: colors.muted, letterSpacing: 0.6),
+      child: Row(
+        children: <Widget>[
+          Text(text, style: labelStyle),
+          if (trailing != null) ...<Widget>[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                trailing!,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1289,6 +1317,7 @@ class _SettingSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
+    final dark = theme.brightness == Brightness.dark;
     // 整行都可点按切换，不用非得精准点到右侧开关。
     return KesongPressable(
       onTap: () => onChanged(!value),
@@ -1320,7 +1349,8 @@ class _SettingSwitchRow extends StatelessWidget {
               activeTrackColor: colors.accent,
               activeThumbColor: Colors.white,
               inactiveTrackColor: colors.surfaceSoft,
-              inactiveThumbColor: colors.surface,
+              // 琉璃深色 surface 只有 7% 白，直接当滑块会几乎透明。
+              inactiveThumbColor: dark ? colors.ink : colors.surfaceSolid,
             ),
           ],
         ),

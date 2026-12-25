@@ -48,11 +48,15 @@ class EngineInterruptionEvent extends EngineEvent {
     required this.began,
     this.wasPlaying = false,
     this.shouldResume = false,
+    this.resumed = false,
   });
 
   final bool began;
   final bool wasPlaying;
   final bool shouldResume;
+
+  /// 原生在打断结束时是否已恢复播放（用于日志核验后台续播）。
+  final bool resumed;
 }
 
 /// 原生执行一次 seek 后的真实落点回执，用于检测不支持 Range 的流退回 0 重播。

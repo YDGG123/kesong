@@ -195,7 +195,7 @@ class _InstallConfirmSheetState extends ConsumerState<InstallConfirmSheet> {
         constraints: BoxConstraints(maxHeight: media.size.height * 0.88),
         child: Container(
           decoration: BoxDecoration(
-            color: colors.surface,
+            color: colors.surfaceSolid,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(KesongRadius.xxl),
             ),

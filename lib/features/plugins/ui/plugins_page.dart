@@ -1441,7 +1441,7 @@ class _PluginGroupHeader extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
         decoration: BoxDecoration(
-          color: colors.surface.withValues(alpha: 0.72),
+          color: colors.surfaceAt(0.72),
           borderRadius: BorderRadius.circular(KesongRadius.lg),
           border: Border.all(color: colors.lineSoft),
         ),

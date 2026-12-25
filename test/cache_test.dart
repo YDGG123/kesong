@@ -7,6 +7,7 @@ import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/library/library_controller.dart';
+import 'package:kesong/features/library/models/cache_limit.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
 import 'package:kesong/features/library/models/library_models.dart';
 import 'package:kesong/features/player/data/prefs.dart';
@@ -739,6 +740,50 @@ void main() {
       // C 非喜欢先走；仍超上限，再淘汰喜欢里最久没听的 A，只剩 B。
       expect(h2.state.entries.keys, <String>[b.id]);
       expect(native2.files.keys, <String>[_safeName(b.id)]);
+    });
+
+    test('调低自动缓存上限会立刻淘汰超额自动缓存，已下载不受影响', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      final a = _track('A');
+      final b = _track('B');
+      final c = _track('C');
+      final d = _track('D');
+      const halfGb = 512 * 1024 * 1024;
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          a.id: _entry(a, size: halfGb, atime: 100).toJson(),
+          b.id: _entry(b, size: halfGb, atime: 200).toJson(),
+          c.id: _entry(c, size: halfGb, atime: 300).toJson(),
+          d.id: _entry(d, size: halfGb, atime: 50, downloaded: true).toJson(),
+        }),
+      );
+      for (final track in <Track>[a, b, c, d]) {
+        native.putFile(track.id, halfGb);
+      }
+
+      final h = _CacheHarness(store: store, native: native);
+      await h.boot();
+      expect(h.state.entries.length, 4);
+      expect(
+        h.container.read(cacheLimitBytesProvider),
+        kDefaultCacheLimitBytes,
+      );
+
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setCacheLimitBytes(1 * 1024 * 1024 * 1024);
+      await _waitFor(
+        () => h.state.entries.length == 3 && native.files.length == 3,
+        reason: '调低上限后应淘汰最旧的自动缓存',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+
+      expect(h.state.entries.keys.toSet(), <String>{b.id, c.id, d.id});
+      expect(native.files.containsKey(_safeName(a.id)), isFalse);
+      expect(native.files.containsKey(_safeName(d.id)), isTrue);
+      expect(h.state.entries[d.id]!.downloaded, isTrue);
     });
 
     test('冷启动淘汰先用本机账号喜欢缓存兜底，不误删还在加载的喜欢曲', () async {

@@ -3,10 +3,31 @@ import 'package:flutter/foundation.dart';
 import 'song_match.dart';
 import 'track.dart';
 
+/// 旧版本地条目的默认归属来源（旧版只有酷狗账号支持官方「不喜欢」同步）。
+const String kLegacyDislikeSourceId = 'kugou';
+
+/// 取一首歌在当前来源官方「不喜欢」接口里的条目标识（保留原始大小写，
+String trackOfficialDislikeRef(Track track) {
+  final explicit = track.data['dislikeRef'];
+  if (explicit != null) {
+    final value = '$explicit'.trim();
+    if (value.isNotEmpty) return value;
+  }
+  if (track.source.id == 'qq') {
+    final songId = track.data['qqSongId'];
+    if (songId != null) {
+      final value = '$songId'.trim();
+      if (value.isNotEmpty && value != '0') return value;
+    }
+  }
+  return track.ref.trim();
+}
+
 /// 一首被标为「不喜欢」的歌。
 @immutable
 class DislikedTrack {
   const DislikedTrack({
+    this.sourceId = kLegacyDislikeSourceId,
     required this.ref,
     required this.title,
     required this.artist,
@@ -15,7 +36,10 @@ class DislikedTrack {
     this.synced = false,
   });
 
-  /// 酷狗 FileHash（小写）；没匹配到酷狗条目时为空串。
+  /// 所属账号来源（平台）。
+  final String sourceId;
+
+  /// 官方条目标识（酷狗 FileHash / QQ 音乐数字歌曲 id 等，小写）；没匹配到时为空串。
   final String ref;
   final String title;
   final String artist;
@@ -24,7 +48,7 @@ class DislikedTrack {
   final int at;
   final String mixsongid;
 
-  /// 是否已写入酷狗账号黑名单（官方条目或刚同步成功）。
+  /// 是否已写入该来源账号的黑名单（官方条目或刚同步成功）。
   final bool synced;
 
   String get displayName => artist.isEmpty ? title : '$title - $artist';
@@ -33,8 +57,9 @@ class DislikedTrack {
   String get officialName => artist.isEmpty ? title : '$artist - $title';
 
   bool matches(Track track) {
-    if (track.source == MusicSource.kugou && ref.isNotEmpty) {
-      return track.ref.toLowerCase() == ref;
+    if (ref.isNotEmpty && track.source.id == sourceId) {
+      final trackRef = trackOfficialDislikeRef(track).toLowerCase();
+      if (trackRef.isNotEmpty && trackRef == ref) return true;
     }
     return sameSongFields(title, artist, track.title, track.artist);
   }
@@ -45,6 +70,7 @@ class DislikedTrack {
   }
 
   DislikedTrack copyWith({
+    String? sourceId,
     String? ref,
     String? title,
     String? artist,
@@ -53,6 +79,7 @@ class DislikedTrack {
     bool? synced,
   }) {
     return DislikedTrack(
+      sourceId: sourceId ?? this.sourceId,
       ref: ref ?? this.ref,
       title: title ?? this.title,
       artist: artist ?? this.artist,
@@ -63,6 +90,7 @@ class DislikedTrack {
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
+    'src': sourceId,
     'ref': ref,
     'title': title,
     'artist': artist,
@@ -78,7 +106,10 @@ class DislikedTrack {
     final artist = '${raw['artist'] ?? ''}'.trim();
     if (title.isEmpty && artist.isEmpty && ref.isEmpty) return null;
     final atRaw = raw['at'];
+    // 旧数据没有 src：留空，由控制器按当前账号来源认领迁移。
+    final sourceId = '${raw['src'] ?? ''}'.trim();
     return DislikedTrack(
+      sourceId: sourceId,
       ref: ref,
       title: title,
       artist: artist,
@@ -90,6 +121,7 @@ class DislikedTrack {
 
   /// 把官方黑名单的条目转成模型：名称按「歌手 - 歌名」拆分。
   factory DislikedTrack.fromOfficial({
+    String sourceId = kLegacyDislikeSourceId,
     required String ref,
     required String name,
     String mixsongid = '',
@@ -106,6 +138,7 @@ class DislikedTrack {
     }
     final seconds = int.tryParse(atSeconds.trim()) ?? 0;
     return DislikedTrack(
+      sourceId: sourceId,
       ref: hash,
       title: title,
       artist: artist,

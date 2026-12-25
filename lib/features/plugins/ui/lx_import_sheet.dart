@@ -207,7 +207,7 @@ class _LxImportSheetState extends ConsumerState<LxImportSheet> {
         constraints: BoxConstraints(maxHeight: media.size.height * 0.9),
         child: Container(
           decoration: BoxDecoration(
-            color: colors.surface,
+            color: colors.surfaceSolid,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(KesongRadius.xxl),
             ),

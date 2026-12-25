@@ -1600,8 +1600,8 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump();
-      expect(find.text('版本'), findsOneWidget);
-      expect(find.text('1.0.0'), findsOneWidget);
+      expect(find.text('版本'), findsNothing);
+      expect(find.text('v1.0.0'), findsOneWidget);
       expect(find.textContaining('(2)'), findsNothing);
       expect(find.text('检查更新'), findsOneWidget);
 

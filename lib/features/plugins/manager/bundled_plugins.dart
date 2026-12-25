@@ -7,7 +7,7 @@ import 'plugin_manager.dart';
 
 /// 随安装包内置的官方签名插件包（与 `kesong-plugins` 仓库构建产物一致）。
 const List<String> kBundledOfficialPluginAssets = <String>[
-  'assets/plugins/kesong-qq-1.4.0.mplugin',
+  'assets/plugins/kesong-qq-1.4.3.mplugin',
   'assets/plugins/kesong-vkeys-1.0.2.mplugin',
   'assets/plugins/kesong-kugou-1.1.3.mplugin',
   'assets/plugins/kesong-jbsou-1.0.2.mplugin',

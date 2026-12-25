@@ -1,37 +1,41 @@
 {
-  "version": "1.0.7",
-  "notes": "可颂音乐 1.0.7 正式版：新增手机横屏适配（左侧导航与停靠栏、横屏首页、播放页左歌词右控制台双栏与右侧抽屉弹层）；支持导入洛雪格式第三方音源脚本并独立分组管理，内置官方补源插件，米兔补源支持免费无损 FLAC，插件页展示支持曲库与最高音质徽标；重做下载与缓存页并支持导出歌曲；新增全局诊断日志导出、开源主页与官方 QQ 群入口。修复拖动进度条重播/回跳、播放中途无声与自动换流打断问题，无损偏好改为起播优先命中无损、选定后不再中途换流（跨源酷狗无损快探面向有效酷狗会员开启）；优化风控冷却、多音源调度与横竖屏交互细节。",
-  "publishedAt": "2026-12-24T18:03:08+08:00",
+  "version": "1.0.8",
+  "notes": "可颂音乐 1.0.8 正式版：QQ 音乐账号新增「不喜欢」同步，酷狗与 QQ 的列表分开保存；「不喜欢的歌」入口移到「我的」页，设置页新增官网入口与缓存上限调节。私人 FM 与 QQ「猜你喜欢」冷启动后会自动续播并继续补歌，后台切歌更稳、被其他音频或视频打断后会自动续播；起播更优先命中你设定的音质。修复琉璃深色模式下弹层、菜单与插件页分组字看不清的问题，并全面排查奶油烘焙、琉璃果冻四套主题的可读性；发现页冷启动不再闪一下卡片；播放页不再显示重复的专辑名，带操作按钮的提示条会自动消失。",
+  "publishedAt": "2026-12-25T21:07:33+08:00",
   "ios": {
-    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-unsigned.ipa",
-    "sha256": "00f51da75db975f3ed65da42db2d3926a851e409042fd137d14a50f647f670a7",
-    "size": 16197190,
-    "fileName": "kesong-1.0.7-unsigned.ipa",
+    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.8/kesong-1.0.8-unsigned.ipa",
+    "sha256": "9c9a3deefec372999b9b3313a850877f213d2dbe5e3d8c0a356c1e0d6ba0041f",
+    "size": 16223051,
+    "fileName": "kesong-1.0.8-unsigned.ipa",
     "mirrors": [
-      "https://github.com/YDGG123/kesong/releases/download/v1.0.7/kesong-1.0.7-unsigned.ipa"
+      "https://github.com/YDGG123/kesong/releases/download/v1.0.8/kesong-1.0.8-unsigned.ipa"
     ]
   },
   "android": {
     "arm64-v8a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-arm64-v8a.apk",
-      "sha256": "86a8e90966e7a098ea31c0d2fc21745c63de629a38c214189d74e060cd5d955f",
-      "size": 28639250,
-      "fileName": "kesong-1.0.7-arm64-v8a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.8/kesong-1.0.8-arm64-v8a.apk",
+      "sha256": "49a1c5556e732a872cead18e9086e65ad285fb3913e453e65c4098717cf70b07",
+      "size": 28773166,
+      "fileName": "kesong-1.0.8-arm64-v8a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.7/kesong-1.0.7-arm64-v8a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.8/kesong-1.0.8-arm64-v8a.apk"
       ]
     },
     "armeabi-v7a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.7/kesong-1.0.7-armeabi-v7a.apk",
-      "sha256": "2191ae5fa31c84408d6730de39975b796d4b8dd8a0f88334324240157c2c834a",
-      "size": 26720668,
-      "fileName": "kesong-1.0.7-armeabi-v7a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.8/kesong-1.0.8-armeabi-v7a.apk",
+      "sha256": "f248d855a33049c4839bf7345f2556a9f09752e0c7009dc15675cc8a7684fc61",
+      "size": 26805432,
+      "fileName": "kesong-1.0.8-armeabi-v7a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.7/kesong-1.0.7-armeabi-v7a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.8/kesong-1.0.8-armeabi-v7a.apk"
       ]
     }
   },
   "history": [
+    {
+      "version": "1.0.7",
+      "notes": "可颂音乐 1.0.7 正式版：新增手机横屏适配（左侧导航与停靠栏、横屏首页、播放页左歌词右控制台双栏与右侧抽屉弹层）；支持导入洛雪格式第三方音源脚本并独立分组管理，内置官方补源插件，米兔补源支持免费无损 FLAC，插件页展示支持曲库与最高音质徽标；重做下载与缓存页并支持导出歌曲；新增全局诊断日志导出、开源主页与官方 QQ 群入口。修复拖动进度条重播/回跳、播放中途无声与自动换流打断问题，无损偏好改为起播优先命中无损、选定后不再中途换流（跨源酷狗无损快探面向有效酷狗会员开启）；优化风控冷却、多音源调度与横竖屏交互细节。"
+    },
     {
       "version": "1.0.3",
       "notes": "可颂音乐 1.0.3：全新插件中心上线，账号与音源支持插件化管理，可按文件、网址或插件源安装、更新和管理插件；支持酷狗、QQ 音乐双账号，切换前会确认并保留各自登录态；歌单封面按账号缓存，切换账号不用反复加载；QQ 音乐「猜你喜欢」支持选择听歌模式与音乐风格；播放失败自动跳到下一首，并优化歌词解析与播放稳定性。"

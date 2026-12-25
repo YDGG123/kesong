@@ -29,6 +29,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
     required this.bgGlow,
     required this.surface,
     required this.surfaceSoft,
+    required this.surfaceSolid,
     required this.ink,
     required this.inkSoft,
     required this.muted,
@@ -65,6 +66,9 @@ class KesongColors extends ThemeExtension<KesongColors> {
   final Color bgGlow;
   final Color surface;
   final Color surfaceSoft;
+
+  /// 不透明面板底色：底部弹层、弹窗、提示条等覆盖在其它内容之上的容器使用。
+  final Color surfaceSolid;
   final Color ink;
   final Color inkSoft;
   final Color muted;
@@ -117,6 +121,14 @@ class KesongColors extends ThemeExtension<KesongColors> {
       ? surface.withValues(alpha: surface.a * opacity)
       : surface.withValues(alpha: opacity);
 
+  /// 在玻璃令牌原透明度上按比例缩放，避免把半透明白直接改成高透明灰白。
+  Color _scaleAlpha(Color color, double factor) =>
+      color.withValues(alpha: color.a * factor);
+
+  Color glassAt(double factor) => _scaleAlpha(glass, factor);
+  Color glassLineAt(double factor) => _scaleAlpha(glassLine, factor);
+  Color glassShineAt(double factor) => _scaleAlpha(glassShine, factor);
+
   /// 把表面色以 [weight] 比例叠到 [base] 上。
   Color surfaceOver(Color base, double weight) => isJelly
       ? Color.alphaBlend(surface.withValues(alpha: surface.a * weight), base)
@@ -128,6 +140,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
     bgGlow: Color(0xFFFDEBE3),
     surface: Color(0xFFFFFFFF),
     surfaceSoft: Color(0xFFF5EEE8),
+    surfaceSolid: Color(0xFFFFFFFF),
     ink: Color(0xFF3B2F28),
     inkSoft: Color(0xFF6F6057),
     muted: Color(0xFF796D65),
@@ -165,6 +178,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
     bgGlow: Color(0x26EF9C82),
     surface: Color(0xFF221B17),
     surfaceSoft: Color(0xFF2B231E),
+    surfaceSolid: Color(0xFF221B17),
     ink: Color(0xFFF3E9E3),
     inkSoft: Color(0xFFC6B6AB),
     muted: Color(0xFFA2958C),
@@ -203,6 +217,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
     bgGlow: Color(0xFFC9F1E2),
     surface: Color(0xD1FFFFFF),
     surfaceSoft: Color(0xFFE2F2EC),
+    surfaceSolid: Color(0xFFFBFEFD),
     ink: Color(0xFF16302B),
     inkSoft: Color(0xFF3F5B54),
     muted: Color(0xFF54706A),
@@ -241,6 +256,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
     bgGlow: Color(0x575BDCC4),
     surface: Color(0x12FFFFFF),
     surfaceSoft: Color(0x0FFFFFFF),
+    surfaceSolid: Color(0xFF1E3235),
     ink: Color(0xFFEDF9F5),
     inkSoft: Color(0xFFC3DBD4),
     muted: Color(0xFF93B3AB),
@@ -298,6 +314,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
     Color? bgGlow,
     Color? surface,
     Color? surfaceSoft,
+    Color? surfaceSolid,
     Color? ink,
     Color? inkSoft,
     Color? muted,
@@ -334,6 +351,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
       bgGlow: bgGlow ?? this.bgGlow,
       surface: surface ?? this.surface,
       surfaceSoft: surfaceSoft ?? this.surfaceSoft,
+      surfaceSolid: surfaceSolid ?? this.surfaceSolid,
       ink: ink ?? this.ink,
       inkSoft: inkSoft ?? this.inkSoft,
       muted: muted ?? this.muted,
@@ -376,6 +394,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
       bgGlow: mix(bgGlow, other.bgGlow),
       surface: mix(surface, other.surface),
       surfaceSoft: mix(surfaceSoft, other.surfaceSoft),
+      surfaceSolid: mix(surfaceSolid, other.surfaceSolid),
       ink: mix(ink, other.ink),
       inkSoft: mix(inkSoft, other.inkSoft),
       muted: mix(muted, other.muted),

@@ -201,7 +201,7 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
         final colors = KesongColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
         return AlertDialog(
-          backgroundColor: colors.surface,
+          backgroundColor: colors.surfaceSolid,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(KesongRadius.xl),

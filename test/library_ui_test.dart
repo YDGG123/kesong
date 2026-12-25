@@ -20,6 +20,8 @@ import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
+import 'package:kesong/features/player/models/disliked_track.dart';
+import 'package:kesong/features/settings/disliked_page.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
@@ -201,6 +203,15 @@ class _UiHarness {
     for (final entry in entries) {
       native.putFile(entry.id, entry.size);
     }
+  }
+
+  Future<void> seedDislikes(List<DislikedTrack> items) async {
+    await store.setString(
+      kDislikeStoreKey,
+      jsonEncode(<String, Object?>{
+        'items': <Object?>[for (final item in items) item.toJson()],
+      }),
+    );
   }
 
   Future<void> pump(
@@ -789,6 +800,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.engine.loads.last.url, 'https://example.test/hashA.mp3');
     expect(find.text('正在播放「我喜欢的音乐」'), findsOneWidget);
+  });
+
+  testWidgets('我的页账号歌单可展开收起，状态会记住并在下次启动保持', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    final toggle = find.byKey(
+      const ValueKey<String>('account-playlists-toggle'),
+    );
+    await h.scrollTo(tester, toggle);
+    expect(find.text('收起'), findsOneWidget);
+    expect(find.text('我的 1 张 · 收藏 1 张'), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('展开'), findsOneWidget);
+    expect(find.text('雨天'), findsNothing);
+    expect(find.text('通勤'), findsNothing);
+    expect(
+      h.store.values[kAppSettingsKey],
+      contains('"accountPlaylistsExpanded":false'),
+    );
+
+    // 用落盘后的设置模拟下次冷启动：仍是收起状态，点展开后正常显示歌单。
+    final saved = await AppSettings.load(h.store);
+    expect(saved.accountPlaylistsExpanded, isFalse);
+    final h2 = _UiHarness(
+      loggedIn: true,
+      extraOverrides: [initialAppSettingsProvider.overrideWithValue(saved)],
+    );
+    await h2.pump(tester);
+    await h2.goLibrary(tester);
+    await h2.scrollTo(tester, toggle);
+    expect(find.text('展开'), findsOneWidget);
+    expect(find.text('雨天'), findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('收起'), findsOneWidget);
+    await h2.scrollTo(tester, find.text('雨天'));
+    expect(find.text('雨天'), findsOneWidget);
+  });
+
+  testWidgets('横屏我的页账号歌单也能收起展开', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    await h.pump(tester, logicalSize: const Size(926, 428));
+    await h.goLibrary(tester);
+
+    final toggle = find.byKey(
+      const ValueKey<String>('account-playlists-toggle'),
+    );
+    await h.scrollTo(tester, toggle);
+    expect(find.byKey(const Key('land-library-grid')), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('land-library-grid')), findsNothing);
+    expect(find.text('展开'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('land-library-grid')), findsOneWidget);
   });
 
   testWidgets('我的页登录弹层打开时隐藏迷你播放条，关闭后恢复', (tester) async {
@@ -1470,6 +1542,41 @@ void main() {
     expect(find.byKey(const Key('library-downloads-progress')), findsNothing);
   });
 
+  testWidgets('下载与缓存页可调整自动缓存上限并落盘', (tester) async {
+    final h = _UiHarness();
+    await h.seedCache(<CacheEntry>[_cacheEntry(kTrackA)]);
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+
+    final row = find.byKey(const Key('cache-limit-row'));
+    await h.scrollTo(tester, row);
+    expect(find.text('自动缓存上限'), findsOneWidget);
+    expect(find.text('2.00GB'), findsOneWidget);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cache-limit-sheet')), findsOneWidget);
+    expect(find.text('默认'), findsOneWidget);
+    for (final gb in <int>[1, 2, 4, 8, 16, 32]) {
+      expect(
+        find.byKey(ValueKey<String>('cache-limit-option-${gb}gb')),
+        findsOneWidget,
+      );
+    }
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('cache-limit-option-8gb')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cache-limit-sheet')), findsNothing);
+    expect(find.text('8.00GB'), findsOneWidget);
+    expect(h.container.read(cacheLimitBytesProvider), 8 * 1024 * 1024 * 1024);
+    expect(
+      h.store.values[kAppSettingsKey],
+      contains('"cacheLimitBytes":8589934592'),
+    );
+  });
+
   testWidgets('下载与缓存页在 360dp 大字体琉璃深色下：触控目标够大且多选栏不溢出', (tester) async {
     final h = _UiHarness(cacheLimit: 10 * 1024 * 1024);
     h.store.values[kAppSettingsKey] = jsonEncode(<String, Object?>{
@@ -1611,6 +1718,207 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.api.fetchTracksCalls, greaterThan(callsBefore));
     expect(find.text('稻香'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('我的页竖屏：不喜欢的歌入口紧跟我喜欢，未登录也显示本机数量并可进入管理页', (tester) async {
+    final h = _UiHarness();
+    await h.seedDislikes(const <DislikedTrack>[
+      DislikedTrack(
+        sourceId: 'kugou',
+        ref: '',
+        title: '夜曲',
+        artist: '周杰伦',
+        at: 10,
+        synced: false,
+      ),
+    ]);
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    final entry = find.byKey(const Key('library-dislikes-entry'));
+    expect(entry, findsOneWidget);
+    expect(
+      find.descendant(of: entry, matching: find.text('不喜欢的歌')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('仅保存在本机 · 不上传')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('1 首')),
+      findsOneWidget,
+    );
+    // 位于「我喜欢」下方，而不是设置页里。
+    expect(
+      tester.getTopLeft(entry).dy,
+      greaterThan(tester.getTopLeft(find.text('我喜欢')).dy),
+    );
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byType(DislikedPage), findsOneWidget);
+    expect(find.text('夜曲'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('我的页竖屏：不喜欢的歌文案与数量只跟随当前平台账号，切到 QQ 不串酷狗列表', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..dislikeSupportedSources.add('qq');
+    const sources = <AccountSourceOption>[
+      AccountSourceOption(
+        sourceId: 'kugou',
+        pluginId: 'official-kugou',
+        name: '酷狗音乐',
+        shortName: '酷狗',
+        loggedIn: true,
+        running: true,
+        supportsDailyVip: true,
+      ),
+      AccountSourceOption(
+        sourceId: 'qq',
+        pluginId: 'official-qq',
+        name: 'QQ 音乐',
+        shortName: 'QQ',
+        loggedIn: true,
+        running: true,
+        supportsDailyVip: false,
+      ),
+    ];
+    final h = _UiHarness(
+      loggedIn: true,
+      gateway: gateway,
+      accountsNotifier: _TwoAccountNotifier.new,
+      activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+        final selected =
+            ref.watch(activeAccountSourceSelectionProvider) ?? 'kugou';
+        if (selected == 'qq') {
+          return const ActiveAccount(
+            state: AccountState(
+              session: AccountSession(
+                token: 'plugin:qq',
+                userid: 'q2',
+                nickname: 'QQ小号',
+              ),
+              ready: true,
+              vip: VipInfo(
+                vipType: 1,
+                expireAt: 4102444800000,
+                label: 'QQ 音乐 VIP',
+                concept: false,
+              ),
+              accountLabel: 'QQ 音乐',
+            ),
+            pluginId: 'official-qq',
+            sourceId: 'qq',
+            sourceName: 'QQ 音乐',
+            shortName: 'QQ',
+            sources: sources,
+            installedAccountNames: <String>['酷狗', 'QQ 音乐'],
+            supportsDailyVip: false,
+          );
+        }
+        return const ActiveAccount(
+          state: AccountState(
+            session: AccountSession(
+              token: 'plugin:kugou',
+              userid: 'u1',
+              nickname: '小萌',
+            ),
+            ready: true,
+            vip: VipInfo(
+              vipType: 2,
+              expireAt: 4102444800000,
+              label: '豪华 VIP',
+              concept: true,
+            ),
+          ),
+          pluginId: 'official-kugou',
+          sources: sources,
+          installedAccountNames: <String>['酷狗', 'QQ 音乐'],
+        );
+      }),
+    );
+    await h.seedDislikes(const <DislikedTrack>[
+      DislikedTrack(
+        sourceId: 'kugou',
+        ref: '',
+        title: '夜曲',
+        artist: '周杰伦',
+        at: 3,
+        synced: false,
+      ),
+      DislikedTrack(
+        sourceId: 'kugou',
+        ref: '',
+        title: '七里香',
+        artist: '周杰伦',
+        at: 2,
+        synced: false,
+      ),
+      DislikedTrack(
+        sourceId: 'qq',
+        ref: '',
+        title: '晴天',
+        artist: '周杰伦',
+        at: 1,
+        synced: false,
+      ),
+    ]);
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    await tester.pumpAndSettle();
+
+    final entry = find.byKey(const Key('library-dislikes-entry'));
+    expect(
+      find.descendant(of: entry, matching: find.text('酷狗账号 · 已同步')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('2 首')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('account-source-qq')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-switch-confirm')));
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: entry, matching: find.text('QQ 音乐账号 · 已同步')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('1 首')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: entry, matching: find.text('酷狗账号 · 已同步')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置页播放分组不再出现不喜欢的歌旧入口，我的页仍可进入管理页', (tester) async {
+    final h = _UiHarness();
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-sticky-header')), findsOneWidget);
+    expect(find.text('不喜欢的歌'), findsNothing);
+    expect(find.byIcon(Icons.thumb_down_outlined), findsNothing);
+
+    await h.back(tester);
+    final entry = find.byKey(const Key('library-dislikes-entry'));
+    expect(entry, findsOneWidget);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byType(DislikedPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

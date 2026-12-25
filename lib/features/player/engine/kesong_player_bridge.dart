@@ -71,6 +71,7 @@ class KesongPlayerBridge implements PlayerEngine {
           began: map['began'] == true,
           wasPlaying: map['wasPlaying'] == true,
           shouldResume: map['shouldResume'] == true,
+          resumed: map['resumed'] == true,
         );
       default:
         return null;

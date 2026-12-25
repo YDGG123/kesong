@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/data/account_http.dart';
 import 'package:kesong/features/account/models/account_models.dart';
@@ -36,32 +37,107 @@ Track _withFile(Track track, String fileid) {
   );
 }
 
+class _SeededAccountNotifier extends Notifier<ActiveAccount> {
+  _SeededAccountNotifier(this.initial);
+
+  final ActiveAccount initial;
+
+  @override
+  ActiveAccount build() => initial;
+
+  void set(ActiveAccount value) => state = value;
+}
+
+final _testAccountProvider =
+    NotifierProvider<_SeededAccountNotifier, ActiveAccount>(
+      () => _SeededAccountNotifier(
+        const ActiveAccount(state: AccountState(ready: true)),
+      ),
+    );
+
+ActiveAccount _activeFor(
+  String sourceId, {
+  required bool loggedIn,
+  bool pluginRunning = true,
+}) {
+  final name = switch (sourceId) {
+    'qq' => 'QQ 音乐',
+    'kuwo' => '酷我',
+    'kugou' => '酷狗',
+    _ => sourceId,
+  };
+  final short = switch (sourceId) {
+    'qq' => 'QQ',
+    'kuwo' => '酷我',
+    'kugou' => '酷狗',
+    _ => sourceId,
+  };
+  return ActiveAccount(
+    state: loggedIn
+        ? AccountState(
+            session: AccountSession(
+              token: 'plugin:$sourceId',
+              userid: sourceId == 'qq' ? 'u-qq' : 'u-$sourceId',
+              nickname: '$name 用户',
+            ),
+            ready: true,
+            accountLabel: name,
+          )
+        : AccountState(ready: true, accountLabel: name),
+    pluginId: pluginRunning ? 'official-$sourceId' : null,
+    sourceId: sourceId,
+    sourceName: name,
+    shortName: short,
+  );
+}
+
 class _DislikeHarness {
   _DislikeHarness({
     bool loggedIn = false,
+    String sourceId = 'kugou',
+    bool? pluginRunning,
     MemoryKeyValueStore? store,
     FakeCloudGateway? api,
     FakeKugouClient? kugou,
+    FakeSourceClient? qq,
   }) : store = store ?? MemoryKeyValueStore(),
        api = api ?? FakeCloudGateway(),
-       kugou = kugou ?? FakeKugouClient() {
+       kugou = kugou ?? FakeKugouClient(),
+       qq = qq ?? FakeSourceClient(MusicSource.qq) {
+    final initial = _activeFor(
+      sourceId,
+      loggedIn: loggedIn,
+      pluginRunning: pluginRunning ?? loggedIn,
+    );
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         keyValueStoreProvider.overrideWithValue(this.store),
         playerEngineProvider.overrideWithValue(FakePlayerEngine()),
         musicCatalogProvider.overrideWithValue(
-          buildTestCatalog(kugou: this.kugou),
+          buildTestCatalog(kugou: this.kugou, qq: this.qq),
         ),
         sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
         sourceClientsProvider.overrideWithValue(
-          <MusicSource, MusicSourceClient>{MusicSource.kugou: this.kugou},
+          <MusicSource, MusicSourceClient>{
+            MusicSource.kugou: this.kugou,
+            MusicSource.qq: this.qq,
+          },
         ),
         playbackClockProvider.overrideWithValue(
           PlaybackClock(nowMicros: () => 0),
         ),
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
-        ...pluginAccountOverrides(loggedIn: loggedIn, gateway: this.api),
+        _testAccountProvider.overrideWith(
+          () => _SeededAccountNotifier(initial),
+        ),
+        ...pluginAccountOverrides(
+          loggedIn: loggedIn,
+          gateway: this.api,
+          activeAccountOverride: activeAccountProvider.overrideWith(
+            (ref) => ref.watch(_testAccountProvider),
+          ),
+        ),
       ],
     );
   }
@@ -69,7 +145,25 @@ class _DislikeHarness {
   final MemoryKeyValueStore store;
   final FakeCloudGateway api;
   final FakeKugouClient kugou;
+  final FakeSourceClient qq;
   late final ProviderContainer container;
+
+  /// 模拟用户切换当前账号来源（如从 QQ 音乐切到酷狗）。
+  void switchAccount({
+    required String sourceId,
+    required bool loggedIn,
+    bool pluginRunning = true,
+  }) {
+    container
+        .read(_testAccountProvider.notifier)
+        .set(
+          _activeFor(
+            sourceId,
+            loggedIn: loggedIn,
+            pluginRunning: pluginRunning,
+          ),
+        );
+  }
 
   DislikeController get controller =>
       container.read(dislikeControllerProvider.notifier);
@@ -760,6 +854,467 @@ void main() {
       await local.controller.undislike(kTrackA);
       expect(local.state.items, isEmpty);
       expect(h.api.edits, hasLength(1), reason: '未登录时不会发删除请求');
+    });
+  });
+
+  group('不喜欢按平台隔离与 QQ 音乐同步', () {
+    Track qqTrack({
+      String ref = 'midA',
+      String title = '稻香',
+      String artist = '周杰伦',
+      Map<String, Object?> data = const <String, Object?>{},
+    }) {
+      return Track(
+        id: 'qq:$ref',
+        source: MusicSource.qq,
+        title: title,
+        artist: artist,
+        ref: ref,
+        data: data,
+      );
+    }
+
+    FakeCloudGateway qqGateway() {
+      return FakeCloudGateway()
+        ..supportedSources.addAll(<String>['kugou', 'qq'])
+        ..dislikeSupportedSources.addAll(<String>['kugou', 'qq']);
+    }
+
+    test('官方条目标识：优先 dislikeRef，其次 QQ 数字歌曲 id，最后回退 track.ref', () {
+      expect(
+        trackOfficialDislikeRef(
+          qqTrack(
+            data: <String, Object?>{
+              'qqSongId': 106585340,
+              'dislikeRef': ' 999 ',
+            },
+          ),
+        ),
+        '999',
+      );
+      expect(
+        trackOfficialDislikeRef(
+          qqTrack(data: <String, Object?>{'qqSongId': 106585340}),
+        ),
+        '106585340',
+      );
+      expect(
+        trackOfficialDislikeRef(qqTrack(ref: 'midA')),
+        'midA',
+        reason: 'QQ 没有数字 id 时回退 mid（原始大小写），匹配不到官方条目',
+      );
+      expect(trackOfficialDislikeRef(kTrackA), 'hashA');
+
+      // 旧数据没有 src 时保持空串，交给控制器迁移认领。
+      final legacy = DislikedTrack.fromJson(<String, Object?>{
+        'ref': 'hashA',
+        'title': '稻香',
+        'artist': '周杰伦',
+        'at': 1,
+      });
+      expect(legacy!.sourceId, isEmpty);
+      final scoped = DislikedTrack.fromJson(<String, Object?>{
+        'src': 'qq',
+        'ref': '106585340',
+        'title': '稻香',
+        'artist': '周杰伦',
+        'at': 1,
+        'synced': true,
+      });
+      expect(scoped!.sourceId, 'qq');
+      expect(scoped.synced, isTrue);
+
+      // QQ 条目同源按数字 id 优先匹配；不同 id 但同歌名同歌手仍算同一首。
+      final entry = DislikedTrack(
+        sourceId: 'qq',
+        ref: '106585340',
+        title: '别的标题',
+        artist: '别人',
+        at: 1,
+        synced: true,
+      );
+      expect(
+        entry.matches(qqTrack(data: <String, Object?>{'qqSongId': 106585340})),
+        isTrue,
+      );
+      expect(
+        entry.matches(
+          qqTrack(
+            title: '稻香',
+            artist: '周杰伦',
+            data: <String, Object?>{'qqSongId': 1},
+          ),
+        ),
+        isFalse,
+        reason: '同源 id 不同且标题歌手也不同，不算同一首',
+      );
+    });
+
+    test('QQ 账号：同源曲目按数字歌曲 id 写入 QQ 官方黑名单，不碰酷狗', () async {
+      final store = MemoryKeyValueStore();
+      final api = qqGateway();
+      final h = _DislikeHarness(
+        store: store,
+        api: api,
+        sourceId: 'qq',
+        loggedIn: true,
+      );
+      addTearDown(h.dispose);
+      await h.boot();
+      await h.settle(60);
+      expect(api.requestedDislikeSources, <String>['qq']);
+      expect(h.api.edits, isEmpty);
+
+      final track = qqTrack(data: <String, Object?>{'qqSongId': 106585340});
+      final outcome = await h.controller.dislike(track);
+      expect(outcome.synced, isTrue);
+      expect(outcome.matchFailed, isFalse);
+      expect(outcome.message, '已标为不喜欢，会少推类似的歌');
+      expect(h.state.items, hasLength(1));
+      expect(h.state.items.single.sourceId, 'qq');
+      expect(h.state.items.single.ref, '106585340');
+      expect(h.state.isDisliked(track), isTrue);
+      expect(api.edits, hasLength(1));
+      final edit = api.edits.single;
+      expect(edit.sourceId, 'qq');
+      expect(edit.add, isTrue);
+      expect(edit.items.single.hash, '106585340');
+      expect(edit.items.single.name, '周杰伦 - 稻香');
+
+      final saved = await store.getString(kDislikeStoreKey);
+      expect(saved, contains('"src":"qq"'));
+      expect(saved, contains('"ref":"106585340"'));
+
+      // 列表页恢复推荐：只发 QQ 平台的取消写入。
+      await h.controller.undislikeEntry(h.state.items.single);
+      expect(api.edits, hasLength(2));
+      expect(api.edits.last.sourceId, 'qq');
+      expect(api.edits.last.add, isFalse);
+      expect(api.edits.last.items.single.hash, '106585340');
+      expect(h.state.items, isEmpty);
+    });
+
+    test('QQ 账号 + 酷狗来源歌曲：按 QQ 曲库匹配同款后写 QQ 数字 id，匹配不到只在本机生效', () async {
+      final api = qqGateway();
+      final searches = <String>[];
+      final qqClient = FakeSourceClient(
+        MusicSource.qq,
+        onSearch: (keyword) async {
+          searches.add(keyword);
+          return SearchResult(
+            tracks: <Track>[
+              qqTrack(
+                ref: 'midX',
+                title: '夜曲',
+                artist: '周杰伦',
+                data: <String, Object?>{'qqSongId': 97773},
+              ),
+            ],
+            total: 1,
+          );
+        },
+      );
+      final h = _DislikeHarness(
+        api: api,
+        sourceId: 'qq',
+        loggedIn: true,
+        qq: qqClient,
+      );
+      addTearDown(h.dispose);
+      await h.boot();
+      await h.settle(60);
+
+      // 酷狗来源的一首歌（《夜曲》），当前用的是 QQ 账号。
+      final kugouYequ = Track(
+        id: 'kugou:hashY',
+        source: MusicSource.kugou,
+        title: '夜曲',
+        artist: '周杰伦',
+        ref: 'hashY',
+      );
+      final outcome = await h.controller.dislike(kugouYequ);
+      expect(outcome.synced, isTrue);
+      expect(searches.single, contains('夜曲'));
+      expect(api.edits.single.sourceId, 'qq');
+      expect(api.edits.single.items.single.hash, '97773');
+      expect(api.edits.single.items.single.name, '周杰伦 - 夜曲');
+      expect(h.state.items.single.ref, '97773');
+      expect(h.state.items.single.sourceId, 'qq');
+
+      // 曲库里找不到同款：只在本机生效，提示带当前平台名。
+      final missing = Track(
+        id: 'kugou:hashZ',
+        source: MusicSource.kugou,
+        title: '完全找不到的歌',
+        artist: '无名',
+        ref: 'hashZ',
+      );
+      final missOutcome = await h.controller.dislike(missing);
+      expect(missOutcome.synced, isFalse);
+      expect(missOutcome.matchFailed, isTrue);
+      expect(missOutcome.message, '已标为不喜欢（QQ 音乐曲库里没找到同款，仅在本机生效）');
+      expect(api.edits, hasLength(1), reason: '匹配不到不写官方');
+      expect(h.state.items.any((item) => item.title == '完全找不到的歌'), isTrue);
+    });
+
+    test('两个平台列表严格隔离：只拉当前平台、只写当前平台，切账号看到各自的列表', () async {
+      final store = MemoryKeyValueStore();
+      await _seedLocal(store, <DislikedTrack>[
+        const DislikedTrack(
+          sourceId: 'qq',
+          ref: '106585341',
+          title: '晴天',
+          artist: '周杰伦',
+          at: 3000,
+        ),
+        const DislikedTrack(
+          sourceId: 'kugou',
+          ref: 'hashb',
+          title: '晴天',
+          artist: '周杰伦',
+          at: 2000,
+        ),
+        // 旧数据（无 src）：未同步的纯本地条目归当前账号来源（这里先开 QQ）。
+        const DislikedTrack(
+          sourceId: '',
+          ref: '',
+          title: '七里香',
+          artist: '周杰伦',
+          at: 1000,
+        ),
+        // 旧数据（无 src）：已同步过的官方条目归属酷狗。
+        const DislikedTrack(
+          sourceId: '',
+          ref: 'hashold',
+          title: '东风破',
+          artist: '周杰伦',
+          at: 500,
+          synced: true,
+        ),
+      ]);
+      final api = qqGateway();
+      api.remoteDislikesBySource['qq'] = <DislikedTrack>[
+        const DislikedTrack(
+          ref: '106585399',
+          title: '夜曲',
+          artist: '周杰伦',
+          at: 9000,
+        ),
+      ];
+      api.remoteDislikesBySource['kugou'] = <DislikedTrack>[
+        const DislikedTrack(
+          ref: 'hashk',
+          title: '青花瓷',
+          artist: '周杰伦',
+          at: 8000,
+        ),
+      ];
+      final h = _DislikeHarness(
+        store: store,
+        api: api,
+        sourceId: 'qq',
+        loggedIn: true,
+      );
+      addTearDown(h.dispose);
+      await h.boot();
+      await h.settle(80);
+
+      // 当前是 QQ 账号：只拉到 QQ 官方列表，旧数据认领为 QQ，酷狗条目不可见。
+      expect(api.requestedDislikeSources, <String>['qq']);
+      expect(h.state.items.every((item) => item.sourceId == 'qq'), isTrue);
+      final titles = h.state.items.map((item) => item.title).toList();
+      expect(titles, containsAll(<String>['晴天', '夜曲', '七里香']));
+      expect(titles, isNot(contains('青花瓷')));
+      expect(titles, isNot(contains('东风破')), reason: '旧官方条目归酷狗不串到 QQ');
+      expect(api.edits, hasLength(1), reason: 'QQ 未同步条目补传到 QQ');
+      expect(api.edits.single.sourceId, 'qq');
+      expect(api.edits.single.items.single.hash, '106585341');
+
+      // 在 QQ 账号下新标一首：只写 QQ 云端，酷狗本地条目原样保留。
+      await h.controller.dislike(
+        qqTrack(
+          ref: 'midNew',
+          title: '告白气球',
+          artist: '周杰伦',
+          data: <String, Object?>{'qqSongId': 106585400},
+        ),
+      );
+      expect(api.edits, hasLength(2));
+      expect(api.edits.last.sourceId, 'qq');
+      expect(api.edits.last.items.single.hash, '106585400');
+      expect(h.state.items.any((item) => item.title == '告白气球'), isTrue);
+
+      // 切到酷狗账号：只看到酷狗的列表，并只拉酷狗官方列表。
+      h.switchAccount(sourceId: 'kugou', loggedIn: true);
+      await h.settle(80);
+      expect(api.requestedDislikeSources, <String>['qq', 'kugou']);
+      expect(h.state.items.every((item) => item.sourceId == 'kugou'), isTrue);
+      expect(
+        h.state.items.map((item) => item.title).toList(),
+        containsAll(<String>['晴天', '青花瓷']),
+      );
+      expect(h.state.items.any((item) => item.title == '告白气球'), isFalse);
+      expect(h.state.items.any((item) => item.title == '七里香'), isFalse);
+      expect(
+        h.state.items.any((item) => item.title == '东风破'),
+        isFalse,
+        reason: '旧酷狗官方条目不会因为切账号出现，官方列表里没有会被清掉',
+      );
+
+      // 在酷狗账号下操作只写酷狗云端，QQ 的云端写入次数不变。
+      final editsBefore = api.edits.length;
+      final qqEditCount = api.edits
+          .where((edit) => edit.sourceId == 'qq')
+          .length;
+      final kugouNew = Track(
+        id: 'kugou:hashQ',
+        source: MusicSource.kugou,
+        title: '龙卷风',
+        artist: '周杰伦',
+        ref: 'hashQ',
+      );
+      final kugouOutcome = await h.controller.dislike(kugouNew);
+      expect(kugouOutcome.synced, isTrue);
+      expect(api.edits, hasLength(editsBefore + 1));
+      expect(api.edits.last.sourceId, 'kugou');
+      expect(api.edits.last.items.single.hash, 'hashQ');
+      expect(
+        api.edits.where((edit) => edit.sourceId == 'qq').length,
+        qqEditCount,
+        reason: '酷狗账号下的操作不会写到 QQ',
+      );
+      expect(h.state.items.any((item) => item.title == '龙卷风'), isTrue);
+
+      // 切回 QQ：官方列表按 QQ 自己的快照（含 QQ 的晴天和刚标的告白气球）合并。
+      api.remoteDislikesBySource['qq'] = <DislikedTrack>[
+        const DislikedTrack(
+          ref: '106585399',
+          title: '夜曲',
+          artist: '周杰伦',
+          at: 9000,
+          synced: true,
+        ),
+        const DislikedTrack(
+          ref: '106585341',
+          title: '晴天',
+          artist: '周杰伦',
+          at: 3000,
+          synced: true,
+        ),
+        const DislikedTrack(
+          ref: '106585400',
+          title: '告白气球',
+          artist: '周杰伦',
+          at: 9500,
+          synced: true,
+        ),
+      ];
+      h.switchAccount(sourceId: 'qq', loggedIn: true);
+      await h.settle(80);
+      expect(h.state.items.any((item) => item.title == '告白气球'), isTrue);
+      expect(h.state.items.any((item) => item.title == '青花瓷'), isFalse);
+      expect(
+        h.state.items.any((item) => item.title == '龙卷风'),
+        isFalse,
+        reason: '酷狗账号下新标的歌不串到 QQ',
+      );
+
+      // 落盘里两个来源都在，旧条目已带上 src。
+      final saved =
+          (jsonDecode((await store.getString(kDislikeStoreKey))!)
+                  as Map<String, dynamic>)['items']
+              as List<dynamic>;
+      final srcCounts = <String, int>{};
+      for (final row in saved) {
+        final src = (row as Map<String, dynamic>)['src'] as String;
+        srcCounts[src] = (srcCounts[src] ?? 0) + 1;
+      }
+      expect(srcCounts['qq'], greaterThanOrEqualTo(3));
+      expect(srcCounts['kugou'], greaterThanOrEqualTo(1));
+      expect(srcCounts.containsKey(''), isFalse, reason: '没有未归属的旧条目');
+    });
+
+    test('后续新增平台同样隔离：不支持的平台只写本机，看不到也不影响已有平台', () async {
+      final store = MemoryKeyValueStore();
+      await _seedLocal(store, <DislikedTrack>[
+        const DislikedTrack(
+          sourceId: 'qq',
+          ref: '106585341',
+          title: '晴天',
+          artist: '周杰伦',
+          at: 3000,
+          synced: true,
+        ),
+      ]);
+      final api = qqGateway(); // 未声明支持 kuwo
+      api.remoteDislikesBySource['qq'] = <DislikedTrack>[
+        const DislikedTrack(
+          ref: '106585341',
+          title: '晴天',
+          artist: '周杰伦',
+          at: 3000,
+          synced: true,
+        ),
+      ];
+      final h = _DislikeHarness(
+        store: store,
+        api: api,
+        sourceId: 'kuwo',
+        loggedIn: true,
+      );
+      addTearDown(h.dispose);
+      await h.boot();
+      await h.settle(60);
+      expect(h.state.items, isEmpty, reason: '看不到 QQ 的列表');
+      expect(api.fetchCalls, 0);
+
+      final outcome = await h.controller.dislike(
+        Track(
+          id: 'kuwo:abc',
+          source: MusicSource.kuwo,
+          title: '夸我',
+          artist: '某歌手',
+          ref: 'abc',
+        ),
+      );
+      expect(outcome.syncSupported, isFalse);
+      expect(outcome.synced, isFalse);
+      expect(outcome.message, '已标为不喜欢，当前账号仅在本机生效');
+      expect(api.edits, isEmpty);
+      expect(h.state.items.single.sourceId, 'kuwo');
+
+      // 切回 QQ 账号：QQ 的列表完好，酷我的条目不串过去。
+      h.switchAccount(sourceId: 'qq', loggedIn: true);
+      await h.settle(80);
+      expect(h.state.items.map((item) => item.ref).toList(), <String>[
+        '106585341',
+      ]);
+      expect(api.requestedDislikeSources, <String>['qq']);
+    });
+
+    test('QQ 账号未登录：提示登录后会同步到官方，不调用官方接口也不写其他平台', () async {
+      final api = qqGateway();
+      final h = _DislikeHarness(
+        api: api,
+        sourceId: 'qq',
+        loggedIn: false,
+        pluginRunning: true,
+      );
+      addTearDown(h.dispose);
+      await h.boot();
+      await h.settle(60);
+      expect(h.state.items, isEmpty);
+      expect(api.fetchCalls, 0);
+
+      final outcome = await h.controller.dislike(
+        qqTrack(data: <String, Object?>{'qqSongId': 106585340}),
+      );
+      expect(outcome.loggedIn, isFalse);
+      expect(outcome.syncSupported, isTrue);
+      expect(outcome.message, '已标为不喜欢，登录QQ 音乐账号后会同步到官方');
+      expect(api.edits, isEmpty);
+      expect(h.state.items.single.sourceId, 'qq');
+      expect(h.state.items.single.synced, isFalse);
     });
   });
 }

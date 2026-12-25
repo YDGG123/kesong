@@ -65,12 +65,13 @@ Future<void> showDiagnosticsExportSheet(
       return Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
         child: Container(
+          key: const ValueKey<String>('diagnostics-export-sheet-panel'),
           constraints: BoxConstraints(
             maxHeight:
                 MediaQuery.sizeOf(sheetContext).height * _sheetMaxHeightFactor,
           ),
           decoration: BoxDecoration(
-            color: colors.surface,
+            color: colors.surfaceSolid,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(KesongRadius.xl),
             ),

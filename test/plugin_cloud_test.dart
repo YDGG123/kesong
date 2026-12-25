@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/plugin_account_cloud.dart';
@@ -22,7 +24,16 @@ import 'package:kesong/features/plugins/runtime/plugin_runtime.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 
 import 'support/fakes.dart';
+import 'support/plugin_account_fakes.dart';
 import 'support/plugin_test_support.dart';
+
+const _kGuessEntry = PluginRecommendationEntry(
+  id: 'guess',
+  name: '猜你喜欢',
+  hint: '选听歌模式和音乐风格，越听越懂你',
+  icon: 'heart',
+  personal: true,
+);
 
 const _pluginId = 'official-kugou';
 const _keyId = 'test-official-kugou';
@@ -696,5 +707,186 @@ void main() {
     expect(notOwn.isOwn, isFalse);
     expect(notOwn.isLike, isTrue);
     expect(notOwn.count, 3);
+  });
+
+  group('发现页推荐入口缓存（冷启动不闪卡片底）', () {
+    test('record 落盘后重新加载保留来源/入口，空来源也记住，坏缓存回退为空', () async {
+      final store = MemoryKeyValueStore();
+      final cache = DiscoveryEntriesCache();
+      expect(cache.latest, isNull);
+      cache.record(store, 'qq', <PluginRecommendationEntry>[_kGuessEntry]);
+      await Future<void>.delayed(Duration.zero);
+
+      final reloaded = await DiscoveryEntriesCache.load(store);
+      expect(reloaded.lastSourceId, 'qq');
+      expect(reloaded.containsSource('qq'), isTrue);
+      expect(reloaded.latest?.sourceId, 'qq');
+      expect(reloaded.latest?.entries.single.id, 'guess');
+      expect(reloaded.latest?.entries.single.icon, 'heart');
+      expect(reloaded.latest?.entries.single.personal, isTrue);
+
+      // 切到不支持动态入口的来源时记录空列表，下次启动不能还留着 QQ 卡片。
+      reloaded.record(store, 'kugou', const <PluginRecommendationEntry>[]);
+      await Future<void>.delayed(Duration.zero);
+      final afterSwitch = await DiscoveryEntriesCache.load(store);
+      expect(afterSwitch.lastSourceId, 'kugou');
+      expect(afterSwitch.latest?.entries, isEmpty);
+      expect(afterSwitch.containsSource('kugou'), isTrue);
+      expect(afterSwitch.entriesFor('qq'), hasLength(1));
+
+      // 损坏的 JSON / 结构直接回到空缓存，不影响首页。
+      await store.setString(DiscoveryEntriesCache.storageKey, '{broken');
+      expect((await DiscoveryEntriesCache.load(store)).latest, isNull);
+      await store.setString(
+        DiscoveryEntriesCache.storageKey,
+        jsonEncode(<String, Object?>{
+          'lastSourceId': 'qq',
+          'sources': <String, Object?>{
+            'qq': <Object?>[
+              <String, Object?>{'id': '  ', 'name': '无效'},
+              <String, Object?>{
+                'id': ' guess ',
+                'name': ' 猜你喜欢 ',
+                'hint': 123,
+                'personal': 'yes',
+                'icon': false,
+              },
+            ],
+            'bad': 'not-a-list',
+            '': <Object?>[],
+          },
+        }),
+      );
+      final sanitized = await DiscoveryEntriesCache.load(store);
+      expect(sanitized.lastSourceId, 'qq');
+      final entry = sanitized.latest!.entries.single;
+      expect(entry.id, 'guess');
+      expect(entry.name, '猜你喜欢');
+      expect(entry.hint, '');
+      expect(entry.icon, '');
+      expect(entry.personal, isFalse);
+      expect(sanitized.containsSource('bad'), isFalse);
+    });
+
+    test('冷启动插件未就绪时先返回上次缓存，插件就绪后刷新并写回缓存', () async {
+      final store = MemoryKeyValueStore();
+      final cache = DiscoveryEntriesCache();
+      cache.record(store, 'qq', <PluginRecommendationEntry>[_kGuessEntry]);
+      final notReady = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(store),
+          discoveryEntriesCacheProvider.overrideWithValue(cache),
+          activeAccountProvider.overrideWith(
+            (ref) => const ActiveAccount(
+              state: AccountState(ready: false, accountLabel: '账号'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(notReady.dispose);
+      final coldStart = await notReady.read(
+        recommendationEntriesProvider.future,
+      );
+      expect(coldStart.sourceId, 'qq');
+      expect(coldStart.entries.single.name, '猜你喜欢');
+
+      final gateway = FakeCloudGateway()
+        ..supportedSources.add('qq')
+        ..recommendationEntries = <PluginRecommendationEntry>[
+          const PluginRecommendationEntry(
+            id: 'guess',
+            name: '猜你喜欢',
+            hint: '新版文案',
+            icon: 'heart',
+            personal: true,
+          ),
+        ];
+      final ready = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(store),
+          discoveryEntriesCacheProvider.overrideWithValue(cache),
+          pluginCloudGatewayProvider.overrideWithValue(gateway),
+          activeAccountProvider.overrideWith(
+            (ref) => const ActiveAccount(
+              state: AccountState(
+                session: AccountSession(token: 'plugin:qq', userid: 'u1'),
+                ready: true,
+                accountLabel: 'QQ 音乐',
+              ),
+              pluginId: 'official-qq',
+              sourceId: 'qq',
+              sourceName: 'QQ 音乐',
+              shortName: 'QQ',
+              supportsDailyVip: false,
+            ),
+          ),
+        ],
+      );
+      addTearDown(ready.dispose);
+      final fresh = await ready.read(recommendationEntriesProvider.future);
+      expect(fresh.sourceId, 'qq');
+      expect(fresh.entries.single.hint, '新版文案');
+      expect(gateway.recommendationEntrySources, <String>['qq']);
+      await Future<void>.delayed(Duration.zero);
+      final persisted = await DiscoveryEntriesCache.load(store);
+      expect(persisted.latest?.entries.single.hint, '新版文案');
+
+      // 刷新失败时保留该来源上次入口，不把「猜你喜欢」闪回「私人 FM」。
+      gateway.failRecommendationEntries = true;
+      final failed = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(store),
+          discoveryEntriesCacheProvider.overrideWithValue(persisted),
+          pluginCloudGatewayProvider.overrideWithValue(gateway),
+          activeAccountProvider.overrideWith(
+            (ref) => const ActiveAccount(
+              state: AccountState(
+                session: AccountSession(token: 'plugin:qq', userid: 'u1'),
+                ready: true,
+                accountLabel: 'QQ 音乐',
+              ),
+              pluginId: 'official-qq',
+              sourceId: 'qq',
+              sourceName: 'QQ 音乐',
+              shortName: 'QQ',
+              supportsDailyVip: false,
+            ),
+          ),
+        ],
+      );
+      addTearDown(failed.dispose);
+      final fallback = await failed.read(recommendationEntriesProvider.future);
+      expect(fallback.sourceId, 'qq');
+      expect(fallback.entries.single.name, '猜你喜欢');
+    });
+
+    test('就绪后来源不支持推荐入口时清空并记住该来源为空', () async {
+      final store = MemoryKeyValueStore();
+      final cache = DiscoveryEntriesCache();
+      cache.record(store, 'qq', <PluginRecommendationEntry>[_kGuessEntry]);
+      final gateway = FakeCloudGateway()..supportedSources.add('qq');
+      final container = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(store),
+          discoveryEntriesCacheProvider.overrideWithValue(cache),
+          pluginCloudGatewayProvider.overrideWithValue(gateway),
+          activeAccountProvider.overrideWith(
+            (ref) => const ActiveAccount(
+              state: AccountState(accountLabel: '酷狗', ready: true),
+              pluginId: 'official-kugou',
+              sourceId: 'kugou',
+              sourceName: '酷狗',
+              shortName: '酷狗',
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final snap = await container.read(recommendationEntriesProvider.future);
+      expect(snap.sourceId, 'kugou');
+      expect(snap.entries, isEmpty);
+      expect(cache.lastSourceId, 'kugou');
+      expect(cache.entriesFor('qq'), hasLength(1));
+    });
   });
 }

@@ -1845,8 +1845,9 @@ void main() {
     expect(find.text('关于'), findsOneWidget);
     expect(find.text('加入 QQ 群'), findsOneWidget);
     expect(find.text('可颂音乐的面包房 · 群号 1138822027'), findsOneWidget);
+    expect(find.text('版本'), findsNothing);
     expect(
-      tester.getTopLeft(find.text('版本')).dy,
+      tester.getTopLeft(find.text('关于')).dy,
       lessThan(tester.getTopLeft(find.text('加入 QQ 群')).dy),
     );
     expect(
@@ -2078,6 +2079,108 @@ void main() {
     await tester.tap(find.text('复制群号'));
     await tester.pump();
     expect(copiedText, '1138822027');
+  });
+
+  testWidgets('设置页关于卡：官网入口打开官网', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsPage(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        router,
+        theme: _theme(KesongThemeStyle.cream, Brightness.light),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final row = find.byKey(const ValueKey<String>('settings-website-row'));
+    await _scrollTo(tester, row);
+    expect(find.text('版本'), findsNothing);
+    expect(find.text('官网'), findsOneWidget);
+    expect(find.text('ydgg123.cv · 下载与更新说明'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('关于')).dy,
+      lessThan(tester.getTopLeft(find.text('官网')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('官网')).dy,
+      lessThan(tester.getTopLeft(find.text('加入 QQ 群')).dy),
+    );
+
+    await tester.tap(row);
+    await tester.pump();
+    expect(harness.host.openedUrls, <String>[kKesongWebsiteUrl]);
+    expect(find.text('没能打开官网，可复制链接到浏览器访问'), findsNothing);
+  });
+
+  testWidgets('官网链接打不开时提示并可复制链接兜底', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    harness.host.openUrlResult = false;
+    await harness.manager.bootstrap();
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText =
+              (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsPage(),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        router,
+        theme: _theme(KesongThemeStyle.cream, Brightness.light),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final row = find.byKey(const ValueKey<String>('settings-website-row'));
+    await _scrollTo(tester, row);
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(harness.host.openedUrls, <String>[kKesongWebsiteUrl]);
+    expect(find.text('没能打开官网，可复制链接到浏览器访问'), findsOneWidget);
+    expect(find.text('复制链接'), findsOneWidget);
+    await tester.tap(find.text('复制链接'));
+    await tester.pump();
+    expect(copiedText, kKesongWebsiteUrl);
   });
 
   testWidgets('更新确认（简化）：权限无新增时展示版本变化，确认后更新并保留数据', (tester) async {

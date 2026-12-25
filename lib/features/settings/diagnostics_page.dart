@@ -134,7 +134,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
       builder: (dialogContext) {
         final dialogColors = KesongColors.of(dialogContext);
         return AlertDialog(
-          backgroundColor: dialogColors.surface,
+          backgroundColor: dialogColors.surfaceSolid,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(KesongRadius.lg),

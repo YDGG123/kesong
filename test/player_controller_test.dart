@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kesong/app/state/app_lifecycle.dart';
+import 'package:kesong/core/diagnostics/kesong_log.dart';
 import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/features/player/data/community_resolvers.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
@@ -518,6 +521,49 @@ void main() {
     second.dispose();
   });
 
+  test('断点续播会保存并恢复队列来源（FM），旧会话缺省按 normal 恢复', () async {
+    final first = _Harness();
+    await first.boot();
+    await first.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+      origin: 'fm',
+    );
+    await first.flush();
+    final savedStore = first.store;
+    final payload = jsonDecode(
+      savedStore.values['kesong.player.session.v1']!,
+    ) as Map<String, dynamic>;
+    expect(payload['queueOrigin'], 'fm');
+    first.dispose();
+
+    final second = _Harness(store: savedStore);
+    await second.boot();
+    expect(second.state.queueOrigin, 'fm');
+    expect(second.state.track, kTrackA);
+    expect(second.state.status, PlaybackStatus.idle);
+    second.dispose();
+
+    final legacyStore = MemoryKeyValueStore();
+    await legacyStore.setString(
+      'kesong.player.session.v1',
+      jsonEncode(<String, Object?>{
+        'track': kTrackA.toJson(),
+        'queue': <Object?>[kTrackA.toJson()],
+        'index': 0,
+        'position': 12.0,
+        'rate': 1.0,
+        'mode': 'order',
+      }),
+    );
+    final legacy = _Harness(store: legacyStore);
+    await legacy.boot();
+    expect(legacy.state.queueOrigin, 'normal');
+    expect(legacy.state.track, kTrackA);
+    legacy.dispose();
+  });
+
   test('断点位置靠近结尾 3 秒内会归零', () async {
     final store = MemoryKeyValueStore();
     await store.setString(
@@ -705,23 +751,103 @@ void main() {
     h.dispose();
   });
 
-  test('来电打断自动暂停，shouldResume 时恢复播放', () async {
+  test('打断暂停与自动续播由原生 state 事件同步，不在 Dart 重复触发 play', () async {
     final h = _Harness();
     await h.boot();
     await h.controller.playTrack(kTrackA);
+    final playCallsBefore = h.engine.calls.where((c) => c == 'play').length;
 
+    // 原生收到系统打断后只汇报事件，AVPlayer 自己暂停后由 rate 观察器发 paused。
     h.engine.emit(const EngineInterruptionEvent(began: true, wasPlaying: true));
+    h.engine.emit(const EngineStateEvent('paused', duration: 223));
     await h.flush();
     expect(h.state.status, PlaybackStatus.paused);
     expect(h.clock.playing, isFalse);
 
+    // 系统允许恢复时 AVPlayer 自己续播，原生先发 playing，再补 interruption ended。
+    h.engine.emit(const EngineStateEvent('playing', duration: 223));
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.clock.playing, isTrue);
+
     h.engine.emit(
-      const EngineInterruptionEvent(began: false, shouldResume: true),
+      const EngineInterruptionEvent(
+        began: false,
+        shouldResume: true,
+        resumed: true,
+      ),
     );
     await h.flush();
     await h.flush();
     expect(h.state.status, PlaybackStatus.playing);
     expect(h.clock.playing, isTrue);
+    expect(h.engine.calls.where((c) => c == 'play').length, playCallsBefore);
+    h.dispose();
+  });
+
+  test('打断事件只记日志，不自行改状态或把已暂停的播放拉起来', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    final playCallsBefore = h.engine.calls.where((c) => c == 'play').length;
+
+    // 只有打断事件、没有原生 paused 状态事件：Dart 不应替原生改状态。
+    h.engine.emit(const EngineInterruptionEvent(began: true, wasPlaying: true));
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.clock.playing, isTrue);
+
+    // 打断结束即使带 shouldResume，也不由 Dart 调 toggle；是否续播看原生 playing 事件。
+    h.engine.emit(
+      const EngineInterruptionEvent(began: false, shouldResume: true),
+    );
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.calls.where((c) => c == 'play').length, playCallsBefore);
+
+    // 用户主动暂停后，迟到的 shouldResume 结束事件不能把播放拉起来。
+    await h.controller.toggle();
+    expect(h.state.status, PlaybackStatus.paused);
+    h.engine.emit(
+      const EngineInterruptionEvent(began: false, shouldResume: true),
+    );
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.engine.calls.where((c) => c == 'play').length, playCallsBefore);
+    h.dispose();
+  });
+
+  test('打断开始/结束写入诊断日志，便于排查后台不续播', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    final before = KesongLog.instance.entries.length;
+
+    h.engine.emit(const EngineInterruptionEvent(began: true, wasPlaying: true));
+    await h.flush();
+    h.engine.emit(
+      const EngineInterruptionEvent(
+        began: false,
+        shouldResume: true,
+        resumed: true,
+      ),
+    );
+    await h.flush();
+    await h.flush();
+
+    final logs = KesongLog.instance.entries.skip(before).toList();
+    final beginLog = logs.singleWhere(
+      (e) => e.event == 'playback.interruption.begin',
+    );
+    expect(beginLog.fields['wasPlaying'], isTrue);
+    expect(beginLog.fields.containsKey('nativeKeepAlive'), isFalse);
+    final endLog = logs.singleWhere(
+      (e) => e.event == 'playback.interruption.end',
+    );
+    expect(endLog.fields['nativeShouldResume'], isTrue);
+    expect(endLog.fields['resumed'], isTrue);
+    // Dart 不再替原生 toggle，状态保持原样。
+    expect(h.state.status, PlaybackStatus.playing);
     h.dispose();
   });
 
@@ -1405,6 +1531,383 @@ void main() {
     expect(engine.loads.single.url, 'https://cdn.test/resolver-lossless.flac');
     expect(resolverCalls, 1);
     expect(accounts.refreshed, <String>['kugou']);
+  });
+
+  test('当前曲剩余 30 秒时提前预取下一首，切歌直接复用预取结果', () async {
+    final h = _Harness();
+    final resolvedRefs = <String>[];
+    h.kugou.onResolve = (track) async {
+      resolvedRefs.add(track.ref);
+      return PlayUrl(
+        url: 'https://example.test/${track.ref}.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      );
+    };
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    expect(resolvedRefs, <String>[kTrackA.ref]);
+    expect(h.engine.loads.length, 1);
+
+    // 离结尾还早：不预取。
+    h.engine.emit(
+      const EngineTimeEvent(position: 100, duration: 223, playing: true),
+    );
+    await h.flush();
+    expect(resolvedRefs, <String>[kTrackA.ref]);
+
+    // 剩余 23 秒：提前解析下一首。
+    h.engine.emit(
+      const EngineTimeEvent(position: 200, duration: 223, playing: true),
+    );
+    await h.flush();
+    expect(resolvedRefs, <String>[kTrackA.ref, kTrackB.ref]);
+
+    // 当前曲结束：直接切到预取好的下一首，不再二次取流。
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    await h.flush();
+    expect(h.state.track, kTrackB);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.index, 1);
+    expect(resolvedRefs, <String>[kTrackA.ref, kTrackB.ref]);
+    expect(h.engine.loads.length, 2);
+    expect(h.engine.loads.last.url, 'https://example.test/${kTrackB.ref}.mp3');
+  });
+
+  test('后台只收到一次临近结尾进度事件：也能启动预取并在切歌时命中', () async {
+    final h = _Harness();
+    final resolvedRefs = <String>[];
+    h.kugou.onResolve = (track) async {
+      resolvedRefs.add(track.ref);
+      return PlayUrl(
+        url: 'https://example.test/${track.ref}-320.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      );
+    };
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    expect(resolvedRefs, <String>[kTrackA.ref]);
+    h.container
+        .read(appLifecycleProvider.notifier)
+        .update(AppLifecycleState.paused);
+
+    // 模拟原生后台仅在剩余 ≤30 秒时补发一次 time 事件。
+    h.engine.emit(
+      const EngineTimeEvent(position: 200, duration: 223, playing: true),
+    );
+    await h.flush();
+    expect(resolvedRefs, <String>[kTrackA.ref, kTrackB.ref]);
+
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    await h.flush();
+    expect(h.state.track, kTrackB);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(resolvedRefs, <String>[kTrackA.ref, kTrackB.ref]);
+    expect(h.engine.loads.length, 2);
+    expect(
+      h.engine.loads.last.url,
+      'https://example.test/${kTrackB.ref}-320.mp3',
+    );
+  });
+
+  test('后台切歌时预取未完成但已有官方完整流：立即兜底开播', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final slowResolverGate = Completer<PlayUrl>();
+    final kugou = FakeKugouClient(
+      onResolve: (track) async => PlayUrl(
+        url: track.id == kTrackB.id
+            ? 'https://example.test/b-low.mp3'
+            : 'https://example.test/a-high.mp3',
+        format: 'mp3',
+        bitrate: track.id == kTrackB.id ? 128000 : 320000,
+      ),
+    );
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '慢脚本',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) => slowResolverGate.future,
+        ),
+      ],
+      raceTimeout: const Duration(seconds: 5),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        musicCatalogProvider.overrideWithValue(catalog),
+        initialAppSettingsProvider.overrideWithValue(
+          const AppSettings(
+            qualityPreference: AudioQualityPreference.high,
+            cacheLimitBytes: 2 * 1024 * 1024 * 1024,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    await controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    expect(engine.loads.single.url, 'https://example.test/a-high.mp3');
+
+    container
+        .read(appLifecycleProvider.notifier)
+        .update(AppLifecycleState.paused);
+    engine.emit(
+      const EngineTimeEvent(position: 200, duration: 223, playing: true),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    // 预取还在等慢脚本，此时上个播放流已经放完。
+    engine.emit(const EngineEndedEvent());
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(playerControllerProvider).track, kTrackB);
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+    expect(engine.loads.length, 2);
+    expect(engine.loads.last.url, 'https://example.test/b-low.mp3');
+
+    // 收尾：让慢脚本返回，避免竞速定时器悬空。
+    slowResolverGate.complete(
+      const PlayUrl(
+        url: 'https://example.test/b-high.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+  });
+
+  test('后台首次播放没有预取：官方已给完整流时不等满竞速超时', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final slowResolverGate = Completer<PlayUrl>();
+    final kugou = FakeKugouClient(
+      onResolve: (_) async => const PlayUrl(
+        url: 'https://example.test/a-low.mp3',
+        format: 'mp3',
+        bitrate: 128000,
+      ),
+    );
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '慢脚本',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) => slowResolverGate.future,
+        ),
+      ],
+      raceTimeout: const Duration(seconds: 5),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        musicCatalogProvider.overrideWithValue(catalog),
+        initialAppSettingsProvider.overrideWithValue(
+          const AppSettings(
+            qualityPreference: AudioQualityPreference.high,
+            cacheLimitBytes: 2 * 1024 * 1024 * 1024,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(appLifecycleProvider.notifier)
+        .update(AppLifecycleState.paused);
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+
+    await controller.playTrack(kTrackA);
+    await Future<void>.delayed(Duration.zero);
+    expect(engine.loads.single.url, 'https://example.test/a-low.mp3');
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+
+    slowResolverGate.complete(
+      const PlayUrl(
+        url: 'https://example.test/a-high.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+  });
+
+  test('无损偏好+酷狗会员，后台首次播放官方先给完整高品流：不等无损窗口立即开播', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final accounts = FakePluginAccountsNotifier(
+      loggedIn: true,
+      sourceId: 'kugou',
+    );
+    final slowResolverGate = Completer<PlayUrl>();
+    final kugou = FakeKugouClient(
+      onResolve: (_) async => const PlayUrl(
+        url: 'https://example.test/official-320.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      ),
+    );
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '慢脚本',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) => slowResolverGate.future,
+        ),
+      ],
+      raceTimeout: const Duration(seconds: 10),
+      losslessFirstWindow: const Duration(seconds: 10),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        pluginAccountManagerProvider.overrideWith(() => accounts),
+        musicCatalogProvider.overrideWithValue(catalog),
+        initialAppSettingsProvider.overrideWithValue(
+          const AppSettings(
+            qualityPreference: AudioQualityPreference.lossless,
+            cacheLimitBytes: 2 * 1024 * 1024 * 1024,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(appLifecycleProvider.notifier)
+        .update(AppLifecycleState.paused);
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+
+    final sw = Stopwatch()..start();
+    await controller.playTrack(kTrackA);
+    sw.stop();
+    expect(engine.loads.single.url, 'https://example.test/official-320.mp3');
+    expect(sw.elapsedMilliseconds, lessThan(1000));
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+
+    slowResolverGate.complete(
+      const PlayUrl(
+        url: 'https://example.test/resolver-lossless.flac',
+        format: 'flac',
+        bitrate: 1000000,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+  });
+
+  test('QQ 会员无损偏好，后台首次播放官方先给完整 320K：不等竞速立即兜底开播', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final accounts = FakePluginAccountsNotifier(loggedIn: true, sourceId: 'qq');
+    final slowResolverGate = Completer<PlayUrl>();
+    final qqClient = FakeSourceClient(
+      MusicSource.qq,
+      onResolve: (_) async => const PlayUrl(
+        url: 'https://example.test/qq-official-320.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      ),
+    );
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{
+        MusicSource.kugou: FakeKugouClient(),
+        MusicSource.qq: qqClient,
+      },
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '慢脚本QQ',
+          supports: <MusicSource>{MusicSource.qq},
+          onResolve: (_) => slowResolverGate.future,
+        ),
+      ],
+      raceTimeout: const Duration(seconds: 10),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        pluginAccountManagerProvider.overrideWith(() => accounts),
+        musicCatalogProvider.overrideWithValue(catalog),
+        initialAppSettingsProvider.overrideWithValue(
+          const AppSettings(
+            qualityPreference: AudioQualityPreference.lossless,
+            cacheLimitBytes: 2 * 1024 * 1024 * 1024,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(appLifecycleProvider.notifier)
+        .update(AppLifecycleState.paused);
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+
+    final sw = Stopwatch()..start();
+    await controller.playTrack(kQqTrackA);
+    sw.stop();
+    expect(engine.loads.single.url, 'https://example.test/qq-official-320.mp3');
+    expect(sw.elapsedMilliseconds, lessThan(1000));
+    expect(
+      container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+
+    slowResolverGate.complete(
+      const PlayUrl(
+        url: 'https://example.test/qq-resolver-lossless.flac',
+        format: 'flac',
+        bitrate: 1000000,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
   });
 }
 

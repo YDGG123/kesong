@@ -43,6 +43,10 @@ class KesongPlayerCore(
     private var lastBuffering = false
     private var seamlessSwitcher: KesongSeamlessSwitcher? = null
 
+    // 与 Dart `_kNextTrackPrefetchLead` 对齐：后台播放时，剩余多少秒补发一次进度事件。
+    private val prefetchLeadSeconds = 30.0
+    private var prefetchHintSent = false
+
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
 
@@ -51,15 +55,39 @@ class KesongPlayerCore(
             if (disposed) return
             val current = controller
             val sink = eventSink
-            if (current != null && sink != null && KesongAppState.visible) {
-                sink.success(
-                    mapOf(
-                        "type" to "time",
-                        "position" to current.currentPosition.coerceAtLeast(0L) / 1000.0,
-                        "duration" to durationSeconds(current),
-                        "playing" to current.isPlaying,
+            if (current != null && sink != null) {
+                val pos = current.currentPosition.coerceAtLeast(0L) / 1000.0
+                val total = durationSeconds(current)
+                val playing = current.isPlaying
+                val remaining = if (total > 0) total - pos else 0.0
+                if (total > 0 && remaining > prefetchLeadSeconds) {
+                    prefetchHintSent = false
+                } else if (total > 0 && KesongAppState.visible && remaining >= 0 && playing) {
+                    prefetchHintSent = true
+                }
+                if (KesongAppState.visible) {
+                    sink.success(
+                        mapOf(
+                            "type" to "time",
+                            "position" to pos,
+                            "duration" to total,
+                            "playing" to playing,
+                        )
                     )
-                )
+                } else if (playing && !prefetchHintSent && total > 0 &&
+                    remaining >= 0 && remaining <= prefetchLeadSeconds
+                ) {
+                    // 后台不发 20Hz 进度，只在临近结尾补一次事件让 Dart 启动下一首预取。
+                    prefetchHintSent = true
+                    sink.success(
+                        mapOf(
+                            "type" to "time",
+                            "position" to pos,
+                            "duration" to total,
+                            "playing" to true,
+                        )
+                    )
+                }
             }
             mainHandler.postDelayed(this, 50)
         }
@@ -278,6 +306,7 @@ class KesongPlayerCore(
             "seek" -> {
                 val position = (call.argument<Any>("position") as? Number)?.toDouble() ?: 0.0
                 val ms = if (position.isFinite() && position > 0) (position * 1000).toLong() else 0L
+                prefetchHintSent = false
                 c.seekTo(ms)
                 result.success(null)
             }
@@ -293,6 +322,7 @@ class KesongPlayerCore(
                 c.clearMediaItems()
                 mainHandler.post { KesongPlaybackService.instance?.onLyricsChanged() }
                 lastBuffering = false
+                prefetchHintSent = false
                 emit(mapOf("type" to "state", "state" to "stopped"))
                 result.success(null)
             }
@@ -327,6 +357,7 @@ class KesongPlayerCore(
             .setMediaMetadata(metadata)
             .build()
 
+        prefetchHintSent = false
         c.setMediaItem(mediaItem)
         c.prepare()
         c.setPlaybackParameters(PlaybackParameters(rate.toFloat()))

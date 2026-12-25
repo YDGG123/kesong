@@ -2,7 +2,25 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../models/plugin_error.dart';
+
+/// 把底层 SocketException 细分为「连接超时」与「连接中断」，避免把超时误报成断网。
+@visibleForTesting
+PluginException classifyPluginSocketException(SocketException error) {
+  final code = error.osError?.errorCode;
+  final message = error.message.toLowerCase();
+  final isConnectTimeout =
+      code == 60 ||
+      code == 110 ||
+      code == 10060 ||
+      message.contains('timed out');
+  return PluginException(
+    PluginErrorCodes.network,
+    isConnectTimeout ? '连接服务器超时，请稍后重试' : '网络连接中断，请稍后重试',
+  );
+}
 
 /// `host.net.fetch` 的一次底层 HTTP 响应。
 class PluginHttpResponseData {
@@ -90,8 +108,8 @@ class IoPluginHttpTransport implements PluginHttpTransport {
       throw const PluginException(PluginErrorCodes.network, '请求超时，请检查网络后重试');
     } on HandshakeException {
       throw const PluginException(PluginErrorCodes.network, '安全连接失败，请稍后重试');
-    } on SocketException {
-      throw const PluginException(PluginErrorCodes.network, '网络连接失败，请检查网络后重试');
+    } on SocketException catch (error) {
+      throw classifyPluginSocketException(error);
     } on HttpException catch (error) {
       throw PluginException(
         PluginErrorCodes.network,

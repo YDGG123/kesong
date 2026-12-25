@@ -55,9 +55,7 @@ class KesongPrimaryButton extends StatelessWidget {
               : null,
           borderRadius: BorderRadius.circular(KesongRadius.pill),
           border: jelly
-              ? Border.all(
-                  color: colors.glassShine.withValues(alpha: 0.45 * dim),
-                )
+              ? Border.all(color: colors.glassShineAt(0.45 * dim))
               : null,
           boxShadow: isEnabled
               ? <BoxShadow>[
@@ -120,9 +118,7 @@ class KesongGhostButton extends StatelessWidget {
         constraints: BoxConstraints(minWidth: expand ? double.infinity : 96),
         padding: const EdgeInsets.symmetric(horizontal: KesongSpace.xl),
         decoration: BoxDecoration(
-          color: colors.isJelly
-              ? colors.surface
-              : colors.surface.withValues(alpha: 0.6),
+          color: colors.isJelly ? colors.surface : colors.surfaceAt(0.6),
           borderRadius: BorderRadius.circular(KesongRadius.pill),
           border: Border.all(
             color: colors.isJelly

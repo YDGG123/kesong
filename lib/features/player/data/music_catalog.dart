@@ -37,6 +37,7 @@ class MusicCatalog {
     this.lyricFallback,
     this.raceTimeout = const Duration(seconds: 18),
     this.highFallbackGrace = const Duration(seconds: 7),
+    this.preferredQualityGrace = const Duration(milliseconds: 800),
     this.losslessFirstWindow = const Duration(milliseconds: 2000),
     this.resolverWaveSize = 2,
     this.resolverWaveDelay = const Duration(milliseconds: 1500),
@@ -52,6 +53,9 @@ class MusicCatalog {
 
   /// 无损偏好首轮竞速里，出现 ≥320K 的完整流后最多再等多久的无损窗口（默认 7 秒）。
   final Duration? highFallbackGrace;
+
+  /// 竞速中先拿到比用户偏好更高的完整流时，最多再等多久偏好档位的候选（默认 800ms）。
+  final Duration preferredQualityGrace;
 
   /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，
   final Duration losslessFirstWindow;
@@ -89,6 +93,7 @@ class MusicCatalog {
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
     bool enableCrossSourceLossless = false,
+    void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     final log = KesongLog.instance;
     final stopwatch = Stopwatch()..start();
@@ -124,6 +129,7 @@ class MusicCatalog {
         preferOfficialFor: preferOfficialFor,
         onPreferredOfficialFailed: onPreferredOfficialFailed,
         attemptId: attemptId,
+        onOfficialFallback: onOfficialFallback,
       );
       tried.addAll(fast.triedSources);
       trace.addAll(fast.trace);
@@ -150,6 +156,7 @@ class MusicCatalog {
       preferOfficialFor: preferOfficialFor,
       onPreferredOfficialFailed: onPreferredOfficialFailed,
       attemptId: attemptId,
+      onOfficialFallback: onOfficialFallback,
     );
     if (first.full != null) {
       _logResolveSuccess(
@@ -192,6 +199,7 @@ class MusicCatalog {
         preferOfficialFor: preferOfficialFor,
         onPreferredOfficialFailed: onPreferredOfficialFailed,
         attemptId: attemptId,
+        onOfficialFallback: onOfficialFallback,
       );
       if (second.full != null) {
         _logResolveSuccess(
@@ -321,6 +329,7 @@ class MusicCatalog {
     bool Function(MusicSource source)? preferOfficialFor,
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
+    void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     final sw = Stopwatch()..start();
     final window = losslessFirstWindow;
@@ -407,6 +416,7 @@ class MusicCatalog {
               preferOfficialFor: preferOfficialFor,
               onPreferredOfficialFailed: onPreferredOfficialFailed,
               attemptId: attemptId,
+              onOfficialFallback: onOfficialFallback,
             )
             .then((outcome) {
               if (outcome.full != null && !outcome.full!.url.partial) {
@@ -456,6 +466,7 @@ class MusicCatalog {
                 maxResolvers: 2,
                 raceTimeoutOverride: raceTimeout,
                 attemptId: attemptId,
+                onOfficialFallback: onOfficialFallback,
               );
               if (attempt.full != null) {
                 completedFulls.add(attempt.full!);
@@ -510,6 +521,7 @@ class MusicCatalog {
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
     Duration? raceTimeoutOverride,
+    void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     ResolvedPlay? partial;
     for (final target in chain) {
@@ -522,6 +534,7 @@ class MusicCatalog {
         onPreferredOfficialFailed: onPreferredOfficialFailed,
         attemptId: attemptId,
         raceTimeoutOverride: raceTimeoutOverride,
+        onOfficialFallback: onOfficialFallback,
       );
       if (attempt.error != null) errors.add(attempt.error!);
       if (attempt.full != null) {
@@ -553,6 +566,7 @@ class MusicCatalog {
     Duration? raceTimeoutOverride,
     bool includeOfficial = true,
     bool losslessCapableResolversOnly = false,
+    void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     final log = KesongLog.instance;
     final label = target.source.label;
@@ -816,6 +830,15 @@ class MusicCatalog {
     // 官方失败、只给片段或明确低于设定音质时，再并发补源并保留官方兜底。
     if (includeOfficial && preferOfficial && client != null) {
       final official = await officialSpec.run();
+      if (official.isFull) {
+        onOfficialFallback?.call(
+          ResolvedPlay(
+            url: official.url!,
+            via: target,
+            trace: const <String>[],
+          ),
+        );
+      }
       if (official.isFull &&
           _officialResultAcceptable(official.url!, preference)) {
         return _TrackAttempt(
@@ -837,6 +860,7 @@ class MusicCatalog {
         );
         return _attemptOutcome(
           target: target,
+          preference: preference,
           results: <_CandidateResult>[official],
           trace: trace,
           clientMissing: false,
@@ -852,6 +876,17 @@ class MusicCatalog {
         preference,
         attemptId: attemptId,
         timeout: raceTimeoutOverride,
+        onOfficialReady: (result) {
+          if (result.isFull) {
+            onOfficialFallback?.call(
+              ResolvedPlay(
+                url: result.url!,
+                via: target,
+                trace: const <String>[],
+              ),
+            );
+          }
+        },
       );
       final trace = <String>[
         ...official.traceLines,
@@ -864,6 +899,7 @@ class MusicCatalog {
       ];
       return _attemptOutcome(
         target: target,
+        preference: preference,
         results: results,
         trace: List<String>.unmodifiable(trace),
         clientMissing: false,
@@ -882,6 +918,17 @@ class MusicCatalog {
       preference,
       attemptId: attemptId,
       timeout: raceTimeoutOverride,
+      onOfficialReady: (result) {
+        if (result.isFull) {
+          onOfficialFallback?.call(
+            ResolvedPlay(
+              url: result.url!,
+              via: target,
+              trace: const <String>[],
+            ),
+          );
+        }
+      },
     );
     final trace = _traceLines(specs, race.results, timedOut: race.timedOut);
     final results = <_CandidateResult>[
@@ -890,6 +937,7 @@ class MusicCatalog {
     ];
     return _attemptOutcome(
       target: target,
+      preference: preference,
       results: results,
       trace: trace,
       clientMissing: client == null,
@@ -982,6 +1030,7 @@ class MusicCatalog {
     AudioQualityPreference preference, {
     String? attemptId,
     Duration? timeout,
+    void Function(_CandidateResult result)? onOfficialReady,
   }) async {
     final log = KesongLog.instance;
     final effectiveTimeout = timeout ?? raceTimeout;
@@ -1020,6 +1069,9 @@ class MusicCatalog {
           traceLines: <String>['$name：$message'],
         );
       }
+      if (spec.order == 0 && result.isFull) {
+        onOfficialReady?.call(result);
+      }
       _recordResolverHealth(spec.resolverId, result, preference);
       return _RaceOutcome(
         results: <int, _CandidateResult>{result.order: result},
@@ -1032,6 +1084,7 @@ class MusicCatalog {
     Timer? timer;
     Timer? waveTimer;
     Timer? highFallbackTimer;
+    Timer? preferredQualityTimer;
     var timedOut = false;
     var launched = 0;
     var pending = 0;
@@ -1041,7 +1094,9 @@ class MusicCatalog {
       timer?.cancel();
       waveTimer?.cancel();
       highFallbackTimer?.cancel();
+      preferredQualityTimer?.cancel();
       highFallbackTimer = null;
+      preferredQualityTimer = null;
       waveTimer = null;
       // 已分出胜负/超时后取消仍在跑或排队的解析器调用，避免慢脚本占住 QuickJS
       // 运行时，把下一首的请求堵在队列里造成连续跳歌。
@@ -1093,12 +1148,42 @@ class MusicCatalog {
 
     void check() {
       if (done.isCompleted) return;
-      final hasTarget = results.values.any(
-        (result) => result.isFull && _meetsPreference(result, preference),
-      );
-      if (hasTarget) {
+      final fullRanks = <int>[
+        for (final result in results.values)
+          if (result.isFull)
+            qualityRankForBitrate(
+              _effectiveBitrate(result),
+              format: result.url!.format,
+            ),
+      ];
+      if (fullRanks.contains(preference.expectedRank)) {
         finish();
         return;
+      }
+      final hasHigher = fullRanks.any((rank) => rank > preference.expectedRank);
+      if (hasHigher) {
+        if (preferredQualityGrace <= Duration.zero) {
+          finish();
+          return;
+        }
+        if (preferredQualityTimer == null || !preferredQualityTimer!.isActive) {
+          preferredQualityTimer = Timer(preferredQualityGrace, () {
+            if (done.isCompleted) return;
+            log.info(
+              'resolve',
+              'resolve.race.preferred_grace',
+              message: '偏好档位未到，已有更高品质完整流，宽限结束先开播',
+              fields: <String, Object?>{
+                'preference': preference.name,
+                'expectedRank': preference.expectedRank,
+                'elapsedMs': raceStopwatch.elapsedMilliseconds,
+                'graceMs': preferredQualityGrace.inMilliseconds,
+              },
+              attemptId: attemptId,
+            );
+            finish();
+          });
+        }
       }
       if (results.length == specs.length) finish();
     }
@@ -1129,6 +1214,9 @@ class MusicCatalog {
           );
         }
         if (done.isCompleted) return;
+        if (spec.order == 0 && result.isFull) {
+          onOfficialReady?.call(result);
+        }
         results[spec.order] = result;
         pending--;
         if (isScript) runningScripts--;
@@ -1271,13 +1359,14 @@ class MusicCatalog {
 
   _TrackAttempt _attemptOutcome({
     required Track target,
+    required AudioQualityPreference preference,
     required List<_CandidateResult> results,
     required List<String> trace,
     required bool clientMissing,
     required int resolverAttempts,
   }) {
     final fulls = results.where((result) => result.isFull).toList()
-      ..sort(_compareFullCandidates);
+      ..sort((a, b) => _compareFullCandidates(a, b, preference));
     if (fulls.isNotEmpty) {
       final chosen = fulls.first;
       final chosenUrl = chosen.url!;
@@ -1354,10 +1443,30 @@ class MusicCatalog {
     return rank * 10;
   }
 
-  static int _compareFullCandidates(_CandidateResult a, _CandidateResult b) {
+  static const List<int> _losslessFallbackOrder = <int>[30, 20, 15, 10];
+  static const List<int> _highFallbackOrder = <int>[20, 30, 15, 10];
+  static const List<int> _standardFallbackOrder = <int>[10, 20, 30, 15];
+
+  static int _compareFullCandidates(
+    _CandidateResult a,
+    _CandidateResult b,
+    AudioQualityPreference preference,
+  ) {
     final rankA = _sortRankOf(a);
     final rankB = _sortRankOf(b);
-    if (rankA != rankB) return rankB.compareTo(rankA);
+    if (rankA != rankB) {
+      final order = switch (preference) {
+        AudioQualityPreference.lossless => _losslessFallbackOrder,
+        AudioQualityPreference.high => _highFallbackOrder,
+        AudioQualityPreference.standard => _standardFallbackOrder,
+      };
+      final indexA = order.indexOf(rankA);
+      final indexB = order.indexOf(rankB);
+      final priorityA = indexA < 0 ? order.length : indexA;
+      final priorityB = indexB < 0 ? order.length : indexB;
+      if (priorityA != priorityB) return priorityA.compareTo(priorityB);
+      return rankB.compareTo(rankA);
+    }
     final left = _effectiveBitrate(a) ?? 0;
     final right = _effectiveBitrate(b) ?? 0;
     if (left != right) return right.compareTo(left);

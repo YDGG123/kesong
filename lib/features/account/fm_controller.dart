@@ -155,6 +155,64 @@ const Object _unset = Object();
 
 const String _fmSeenKey = 'kesong.fm.seen.v1';
 const String _fmModeKey = 'kesong.fm.mode.v1';
+const String _fmSessionKey = 'kesong.fm.session.v1';
+const String _fmOptionsCachePrefix = 'kesong.fm.options.v1.';
+
+/// 冷启动续播时需要恢复的电台上下文：账号来源 + 频道 + 选项。
+@immutable
+class _SavedFmSession {
+  const _SavedFmSession({
+    required this.sourceId,
+    required this.mode,
+    required this.optionId,
+  });
+
+  final String sourceId;
+  final FmMode mode;
+  final String optionId;
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'sourceId': sourceId,
+      'mode': <String, Object?>{
+        'id': mode.id,
+        'label': mode.label,
+        'hint': mode.hint,
+        'group': mode.group,
+        'personal': mode.personal,
+      },
+      'optionId': optionId,
+      'savedAt': DateTime.now().millisecondsSinceEpoch,
+    };
+  }
+
+  static _SavedFmSession? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final sourceId = raw['sourceId'];
+    final modeMap = raw['mode'];
+    if (sourceId is! String || sourceId.trim().isEmpty || modeMap is! Map) {
+      return null;
+    }
+    final id = modeMap['id'];
+    if (id is! String || id.trim().isEmpty) return null;
+    final label = modeMap['label'];
+    final hint = modeMap['hint'];
+    final group = modeMap['group'];
+    final personal = modeMap['personal'];
+    final optionId = raw['optionId'];
+    return _SavedFmSession(
+      sourceId: sourceId,
+      mode: FmMode(
+        id: id,
+        label: label is String && label.trim().isNotEmpty ? label : id,
+        hint: hint is String ? hint : '',
+        group: group == 'official' ? 'official' : 'you',
+        personal: personal == true,
+      ),
+      optionId: optionId is String ? optionId : '',
+    );
+  }
+}
 
 class _PendingFmReport {
   const _PendingFmReport({
@@ -201,8 +259,27 @@ class FmController extends Notifier<FmState> {
   bool _starting = false;
   bool _seenLoaded = false;
   Future<void>? _seenLoadFuture;
+  _SavedFmSession? _savedSession;
+  bool _sessionRestoreHandled = false;
+  bool _attachingRestoredSession = false;
   String _optionsModeId = '';
   int _optionsGeneration = 0;
+  final Map<String, PluginFmOptionCatalog> _optionsCacheMemory =
+      <String, PluginFmOptionCatalog>{};
+  bool _lastTracksFetchFailed = false;
+  int _lastResumeRetryAt = 0;
+
+  /// 可选项目录首次失败后的静默重试间隔，测试可调短。
+  @visibleForTesting
+  Duration optionsRetryDelay = const Duration(milliseconds: 400);
+
+  /// 曲目首次拉取失败后的静默重试间隔，测试可调短。
+  @visibleForTesting
+  Duration tracksRetryDelay = const Duration(milliseconds: 400);
+
+  /// 回到前台时自动补拉失败请求的最小间隔，避免频繁切前后台刷接口。
+  @visibleForTesting
+  Duration resumeRetryThrottle = const Duration(seconds: 30);
 
   /// 已发过 garbage（不喜欢）反馈的曲目 id：切歌时不再为它补发 play 上报。
   String? _skipPlayReportFor;
@@ -225,6 +302,8 @@ class FmController extends Notifier<FmState> {
       _generation += 1;
       _optionsGeneration += 1;
       _optionsModeId = '';
+      _optionsCacheMemory.clear();
+      _lastTracksFetchFailed = false;
       _pending.clear();
       state = next == kCloudAccountSourceId
           ? state.copyWith(
@@ -239,12 +318,19 @@ class FmController extends Notifier<FmState> {
               optionsError: null,
             )
           : const FmState();
+      _maybeRestoreSession();
+    });
+    ref.listen(pluginCloudRecommendationsActiveProvider, (previous, next) {
+      if (!next || !state.active) return;
+      // 插件账号刚恢复完成时，如果冷启动时首轮补歌因插件未就绪被跳过，这里补一次。
+      unawaited(_refill());
     });
     ref.listen(
       playerControllerProvider.select(
-        (s) => (s.track?.id, s.index, s.queue.length, s.queueOrigin),
+        (s) => (s.track?.id, s.index, s.queue.length, s.queueOrigin, s.status),
       ),
       (previous, next) {
+        _maybeRestoreSession();
         if (!state.active || _starting) return;
         if (next.$4 != 'fm') {
           Future<void>.microtask(() {
@@ -267,10 +353,63 @@ class FmController extends Notifier<FmState> {
           // 只在真正切到新歌后补队列；index 改变但新歌还在加载时不提前拉。
           final remaining = next.$3 - next.$2 - 1;
           if (remaining <= 3) unawaited(_refill());
+        } else if (current != null &&
+            next.$4 == 'fm' &&
+            previous != null &&
+            previous.$5 == PlaybackStatus.idle &&
+            next.$5 == PlaybackStatus.loading) {
+          // 冷启动恢复后用户点继续播放：若恢复时队列已临近末尾且首轮补歌没成功，
+          // 进入 loading 时插件通常已就绪，再补一次。
+          final remaining = next.$3 - next.$2 - 1;
+          if (remaining <= 3) unawaited(_refill());
         }
       },
     );
     return const FmState();
+  }
+
+  /// 冷启动恢复的电台会话：只有当播放器恢复出的队列来源也是 fm、且当前账号
+  void _maybeRestoreSession() {
+    if (!ref.mounted ||
+        _sessionRestoreHandled ||
+        _attachingRestoredSession ||
+        state.active) {
+      if (state.active) _sessionRestoreHandled = true;
+      return;
+    }
+    final saved = _savedSession;
+    if (saved == null) return;
+    final player = ref.read(playerControllerProvider);
+    if (player.track == null || player.queueOrigin != 'fm') return;
+    if (ref.read(activeAccountProvider).sourceId != saved.sourceId) return;
+    _attachingRestoredSession = true;
+    _sessionRestoreHandled = true;
+    try {
+      _reportTimer?.cancel();
+      _reportTimer = null;
+      _pendingReport = null;
+      _pending.clear();
+      _exclude.clear();
+      _generation += 1;
+      _lastTrack = player.track;
+      _lastStartedAt = DateTime.now().millisecondsSinceEpoch;
+      state = state.copyWith(
+        active: true,
+        mode: saved.mode,
+        optionId: saved.optionId,
+        loading: false,
+        error: null,
+        note: null,
+        batches: 0,
+        loaded: player.queue.length,
+      );
+      if (saved.sourceId != kCloudAccountSourceId) {
+        unawaited(_loadOptionsIfNeeded(saved.mode));
+      }
+      unawaited(_refill());
+    } finally {
+      _attachingRestoredSession = false;
+    }
   }
 
   Future<void> _loadSeen(KeyValueStore store) async {
@@ -282,14 +421,27 @@ class FmController extends Notifier<FmState> {
           _seen.addAll(parsed.whereType<String>());
         }
       }
+    } catch (_) {
+      // 忽略损坏的 FM 历史。
+    }
+    try {
       final savedMode = await store.getString(_fmModeKey);
       if (savedMode != null && savedMode.isNotEmpty && ref.mounted) {
         state = state.copyWith(mode: FmMode.fromId(savedMode));
       }
     } catch (_) {
-      // 忽略损坏的 FM 历史。
+      // 忽略损坏的频道记忆。
+    }
+    try {
+      final rawSession = await store.getString(_fmSessionKey);
+      if (rawSession != null && rawSession.isNotEmpty) {
+        _savedSession = _SavedFmSession.fromJson(jsonDecode(rawSession));
+      }
+    } catch (_) {
+      // 忽略损坏的续播上下文。
     }
     _seenLoaded = true;
+    if (ref.mounted) _maybeRestoreSession();
   }
 
   Future<void> _persistSeen() async {
@@ -324,6 +476,23 @@ class FmController extends Notifier<FmState> {
       } catch (_) {
         // 忽略。
       }
+    }
+  }
+
+  Future<void> _persistSession() async {
+    final active = ref.read(activeAccountProvider);
+    final saved = _SavedFmSession(
+      sourceId: active.sourceId,
+      mode: state.mode,
+      optionId: state.optionId,
+    );
+    _savedSession = saved;
+    try {
+      await ref
+          .read(keyValueStoreProvider)
+          .setString(_fmSessionKey, jsonEncode(saved.toJson()));
+    } catch (_) {
+      // 记录失败不影响本次播放。
     }
   }
 
@@ -364,49 +533,158 @@ class FmController extends Notifier<FmState> {
 
   Future<bool> _loadOptionsIfNeeded(FmMode mode) async {
     if (!_pluginMode) return false;
-    if (_optionsModeId == mode.id && state.hasOptions) return true;
+    if (_optionsModeId == mode.id &&
+        state.hasOptions &&
+        state.optionsError == null) {
+      return true;
+    }
     final sourceId = ref.read(activeAccountProvider).sourceId;
     final gateway = ref.read(pluginCloudGatewayProvider);
     if (!gateway.supports(sourceId, 'recommendations@1', 'getFmOptions')) {
       return false;
     }
+
+    var hasCached = state.hasOptions;
+    if (!hasCached) {
+      final cached = await _readCachedOptions(sourceId, mode.id);
+      if (!ref.mounted) return false;
+      if (cached != null && !cached.isEmpty) {
+        final selectedId =
+            cached.optionById(cached.selectedId)?.id ?? cached.firstOptionId;
+        state = state.copyWith(
+          options: cached,
+          optionId: selectedId,
+          optionsError: null,
+        );
+        hasCached = true;
+      }
+    }
+
     final generation = ++_optionsGeneration;
     _optionsModeId = mode.id;
     state = state.copyWith(
-      options: const PluginFmOptionCatalog.empty(),
-      optionId: '',
-      optionsLoading: true,
+      optionsLoading: !state.hasOptions,
       optionsError: null,
     );
-    try {
-      final catalog = await gateway.getFmOptions(sourceId, mode.id);
-      if (!ref.mounted || generation != _optionsGeneration) return false;
-      if (catalog.isEmpty) {
-        state = state.copyWith(
-          options: const PluginFmOptionCatalog.empty(),
-          optionId: '',
-          optionsLoading: false,
-        );
-        return false;
-      }
-      final selectedId =
-          catalog.optionById(catalog.selectedId)?.id ?? catalog.firstOptionId;
-      state = state.copyWith(
-        options: catalog,
-        optionId: selectedId,
-        optionsLoading: false,
-        optionsError: null,
+
+    Future<bool> doFetch() async {
+      final catalog = await _requestOptionsWithRetry(
+        gateway,
+        sourceId,
+        mode.id,
       );
-      return true;
-    } catch (error) {
       if (!ref.mounted || generation != _optionsGeneration) return false;
+      if (catalog != null) {
+        if (catalog.isEmpty) {
+          // 请求成功但插件没有可选项目录：不算错误，按默认频道直接开播；
+          // 冷启动恢复出来的 optionId 要保留，后续补歌仍按原风格请求。
+          state = state.copyWith(
+            options: const PluginFmOptionCatalog.empty(),
+            optionsLoading: false,
+            optionsError: null,
+          );
+          return false;
+        }
+        final currentId = state.optionId;
+        final selectedId =
+            catalog.optionById(currentId)?.id ??
+            catalog.optionById(catalog.selectedId)?.id ??
+            catalog.firstOptionId;
+        state = state.copyWith(
+          options: catalog,
+          optionId: selectedId,
+          optionsLoading: false,
+          optionsError: null,
+        );
+        unawaited(_writeCachedOptions(sourceId, mode.id, catalog, selectedId));
+        return true;
+      }
+      if (state.hasOptions) {
+        state = state.copyWith(optionsLoading: false, optionsError: null);
+        return true;
+      }
       state = state.copyWith(
         options: const PluginFmOptionCatalog.empty(),
-        optionId: '',
         optionsLoading: false,
-        optionsError: _short(error),
+        optionsError: '暂时没加载出来',
       );
       return false;
+    }
+
+    if (hasCached || state.hasOptions) {
+      unawaited(doFetch());
+      return true;
+    }
+    return doFetch();
+  }
+
+  Future<PluginFmOptionCatalog?> _requestOptionsWithRetry(
+    PluginCloudGateway gateway,
+    String sourceId,
+    String channelId,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await gateway.getFmOptions(sourceId, channelId);
+      } catch (_) {
+        if (attempt == 0) {
+          if (optionsRetryDelay > Duration.zero) {
+            await Future<void>.delayed(optionsRetryDelay);
+          }
+          if (!ref.mounted) return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<PluginFmOptionCatalog?> _readCachedOptions(
+    String sourceId,
+    String channelId,
+  ) async {
+    final memKey = '$sourceId:$channelId';
+    final memory = _optionsCacheMemory[memKey];
+    if (memory != null) return memory;
+    try {
+      final raw = await ref
+          .read(keyValueStoreProvider)
+          .getString(_optionsCacheKey(sourceId, channelId));
+      if (raw == null || raw.isEmpty) return null;
+      final catalog = PluginFmOptionCatalog.fromJson(jsonDecode(raw));
+      if (catalog != null && !catalog.isEmpty) {
+        _optionsCacheMemory[memKey] = catalog;
+        return catalog;
+      }
+    } catch (_) {
+      // 损坏的缓存忽略。
+    }
+    return null;
+  }
+
+  String _optionsCacheKey(String sourceId, String channelId) =>
+      '$_fmOptionsCachePrefix$sourceId.$channelId';
+
+  Future<void> _writeCachedOptions(
+    String sourceId,
+    String channelId,
+    PluginFmOptionCatalog catalog,
+    String selectedId,
+  ) async {
+    final toStore = PluginFmOptionCatalog(
+      groups: catalog.groups,
+      selectedId: selectedId,
+      subtitle: catalog.subtitle,
+    );
+    _optionsCacheMemory['$sourceId:$channelId'] = toStore;
+    try {
+      await ref
+          .read(keyValueStoreProvider)
+          .setString(
+            _optionsCacheKey(sourceId, channelId),
+            jsonEncode(toStore.toJson()),
+          );
+    } catch (_) {
+      // 缓存写入失败不影响当前使用。
     }
   }
 
@@ -425,6 +703,14 @@ class FmController extends Notifier<FmState> {
     final changed = state.optionId != option.id;
     if (!changed && state.active) return;
     state = state.copyWith(optionId: option.id, optionsError: null);
+    unawaited(
+      _writeCachedOptions(
+        ref.read(activeAccountProvider).sourceId,
+        state.mode.id,
+        state.options,
+        option.id,
+      ),
+    );
     await start();
   }
 
@@ -456,6 +742,7 @@ class FmController extends Notifier<FmState> {
     if (!_seenLoaded && _seenLoadFuture != null) {
       await _seenLoadFuture;
     }
+    _sessionRestoreHandled = true;
     _pending.clear();
     _exclude.clear();
     _generation += 1;
@@ -497,6 +784,7 @@ class FmController extends Notifier<FmState> {
         if (!ref.mounted) return;
         _lastTrack = ref.read(playerControllerProvider).track ?? tracks.first;
         _lastStartedAt = DateTime.now().millisecondsSinceEpoch;
+        await _persistSession();
       } finally {
         _starting = false;
       }
@@ -510,6 +798,7 @@ class FmController extends Notifier<FmState> {
   Future<void> nextStation() => start();
 
   void stop() {
+    _sessionRestoreHandled = true;
     state = state.copyWith(active: false, loading: false);
     _pending.clear();
     _reportTimer?.cancel();
@@ -608,15 +897,12 @@ class FmController extends Notifier<FmState> {
             tracks = const <Track>[];
           } else {
             final sourceId = ref.read(activeAccountProvider).sourceId;
-            tracks =
-                (await ref
-                        .read(pluginCloudGatewayProvider)
-                        .getFmTracks(
-                          sourceId,
-                          state.mode.id,
-                          optionId: state.optionId,
-                        ))
-                    .tracks;
+            tracks = await _fetchPluginTracksWithRetry(
+              ref.read(pluginCloudGatewayProvider),
+              sourceId,
+              state.mode.id,
+              state.optionId,
+            );
           }
           if (!ref.mounted) return const <Track>[];
           if (tracks.isNotEmpty) requested = true;
@@ -628,11 +914,16 @@ class FmController extends Notifier<FmState> {
                   ? '官方这次没补新歌，先放完队列里的歌'
                   : null,
             );
+          } else if (tracks.isNotEmpty) {
+            _lastTracksFetchFailed = false;
           }
         } catch (error) {
           if (!ref.mounted) return const <Track>[];
+          _lastTracksFetchFailed = true;
           if (state.active) {
-            state = state.copyWith(note: '官方推荐没回（${_short(error)}）');
+            state = state.copyWith(note: '官方推荐这次没响应，点「换一批」或稍后再试');
+          } else {
+            state = state.copyWith(note: '推荐歌曲暂时没连上，切回前台会自动重试，也可稍后再点');
           }
         }
       }
@@ -664,9 +955,55 @@ class FmController extends Notifier<FmState> {
     }
   }
 
-  String _short(Object error) {
-    final text = '$error';
-    return text.length > 36 ? '${text.substring(0, 36)}…' : text;
+  Future<List<Track>> _fetchPluginTracksWithRetry(
+    PluginCloudGateway gateway,
+    String sourceId,
+    String channelId,
+    String optionId,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final page = await gateway.getFmTracks(
+          sourceId,
+          channelId,
+          optionId: optionId,
+        );
+        _lastTracksFetchFailed = false;
+        return page.tracks;
+      } catch (_) {
+        if (attempt == 0) {
+          if (tracksRetryDelay > Duration.zero) {
+            await Future<void>.delayed(tracksRetryDelay);
+          }
+          if (!ref.mounted) {
+            throw StateError('fm controller disposed');
+          }
+          continue;
+        }
+        rethrow;
+      }
+    }
+    return const <Track>[];
+  }
+
+  /// App 回到前台：若刚才因切后台或网络波动导致目录/曲目拉取失败，自动静默补拉一次。
+  Future<void> onAppResumed() async {
+    if (!ref.mounted || !_pluginMode) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastResumeRetryAt < resumeRetryThrottle.inMilliseconds) return;
+    _lastResumeRetryAt = now;
+
+    if (state.optionsError != null && !state.hasOptions) {
+      unawaited(reloadOptions());
+    }
+    if (_lastTracksFetchFailed) {
+      _lastTracksFetchFailed = false;
+      if (state.active) {
+        await _refill();
+      } else if (state.error != null) {
+        await start();
+      }
+    }
   }
 
   Future<void> _refill() async {
@@ -674,6 +1011,11 @@ class FmController extends Notifier<FmState> {
     final player = ref.read(playerControllerProvider);
     if (player.queueOrigin != 'fm') return;
     if (player.queue.length - player.index > 4) return;
+    if (!_pluginMode) {
+      // 冷启动账号插件可能晚一步就绪，记下来等插件恢复/回前台时重试。
+      _lastTracksFetchFailed = true;
+      return;
+    }
     final tracks = await _fetchBatch(20);
     if (!ref.mounted || tracks.isEmpty) return;
     ref.read(playerControllerProvider.notifier).appendToQueue(tracks);

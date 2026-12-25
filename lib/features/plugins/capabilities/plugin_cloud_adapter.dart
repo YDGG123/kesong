@@ -76,6 +76,29 @@ class PluginRecommendationEntry {
 
   /// 插件给出的语义图标键：`heart` / `radio` / `radar` 等。
   final String icon;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'name': name,
+    'hint': hint,
+    'personal': personal,
+    'icon': icon,
+  };
+
+  /// 解析本地缓存里的入口项；字段不完整时返回 null，避免坏缓存影响发现页。
+  static PluginRecommendationEntry? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'] is String ? (raw['id'] as String).trim() : '';
+    final name = raw['name'] is String ? (raw['name'] as String).trim() : '';
+    if (id.isEmpty || name.isEmpty) return null;
+    return PluginRecommendationEntry(
+      id: id,
+      name: name,
+      hint: raw['hint'] is String ? (raw['hint'] as String).trim() : '',
+      personal: raw['personal'] == true,
+      icon: raw['icon'] is String ? (raw['icon'] as String).trim() : '',
+    );
+  }
 }
 
 /// FM 频道里的一个可选项（例如 QQ 音乐的「探索模式」「动感DJ」）。
@@ -145,6 +168,93 @@ class PluginFmOptionCatalog {
       if (group.options.isNotEmpty) return group.options.first.id;
     }
     return '';
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'groups': <Map<String, Object?>>[
+      for (final group in groups)
+        <String, Object?>{
+          'id': group.id,
+          'title': group.title,
+          'layout': group.layout,
+          'options': <Map<String, Object?>>[
+            for (final option in group.options)
+              <String, Object?>{
+                'id': option.id,
+                'name': option.name,
+                'hint': option.hint,
+                'iconUrl': option.iconUrl,
+              },
+          ],
+        },
+    ],
+    'selectedId': selectedId,
+    'subtitle': subtitle,
+  };
+
+  /// 解析插件返回或本地缓存的目录 Map；非 Map 或缺少 groups 列表时返回 null。
+  static PluginFmOptionCatalog? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final rawGroups = raw['groups'];
+    if (rawGroups is! List) return null;
+    final groups = <PluginFmOptionGroup>[];
+    final seenOptionIds = <String>{};
+    for (final rawGroup in rawGroups.take(6)) {
+      if (rawGroup is! Map) continue;
+      final groupId = '${rawGroup['id'] ?? ''}'.trim();
+      final title = '${rawGroup['title'] ?? ''}'.trim();
+      if (groupId.isEmpty || title.isEmpty) continue;
+      final layoutRaw = '${rawGroup['layout'] ?? ''}'.trim();
+      final layout = layoutRaw == 'grid' ? 'grid' : 'chips';
+      final rawOptions = rawGroup['options'];
+      if (rawOptions is! List) continue;
+      final options = <PluginFmOption>[];
+      for (final rawOption in rawOptions.take(60)) {
+        if (rawOption is! Map) continue;
+        final id = '${rawOption['id'] ?? ''}'.trim();
+        final name = '${rawOption['name'] ?? ''}'.trim();
+        if (id.isEmpty || name.isEmpty || id.length > 32) continue;
+        if (!seenOptionIds.add(id)) continue;
+        final hintRaw = '${rawOption['hint'] ?? ''}'.trim();
+        final iconRaw = '${rawOption['iconUrl'] ?? ''}'.trim();
+        final iconUrl =
+            (iconRaw.startsWith('https://') || iconRaw.startsWith('http://'))
+            ? iconRaw.replaceFirst('http://', 'https://')
+            : '';
+        options.add(
+          PluginFmOption(
+            id: id,
+            name: name.length > 16 ? name.substring(0, 16) : name,
+            hint: hintRaw.length > 30 ? hintRaw.substring(0, 30) : hintRaw,
+            iconUrl: iconUrl.length > 600 ? '' : iconUrl,
+          ),
+        );
+      }
+      if (options.isEmpty) continue;
+      groups.add(
+        PluginFmOptionGroup(
+          id: groupId,
+          title: title.length > 20 ? title.substring(0, 20) : title,
+          layout: layout,
+          options: options,
+        ),
+      );
+    }
+    final selectedRaw = '${raw['selectedId'] ?? ''}'.trim();
+    var selectedId = '';
+    for (final group in groups) {
+      for (final option in group.options) {
+        if (option.id == selectedRaw) selectedId = selectedRaw;
+      }
+    }
+    final subtitleRaw = '${raw['subtitle'] ?? ''}'.trim();
+    return PluginFmOptionCatalog(
+      groups: groups,
+      selectedId: selectedId,
+      subtitle: subtitleRaw.length > 80
+          ? subtitleRaw.substring(0, 80)
+          : subtitleRaw,
+    );
   }
 }
 
@@ -397,71 +507,11 @@ class PluginCloudGateway {
       <Object?>[channelId],
       timeout: const Duration(seconds: 20),
     );
-    if (raw is! Map) {
+    final parsed = PluginFmOptionCatalog.fromJson(raw);
+    if (parsed == null) {
       throw const PluginCloudException('getFmOptions 返回格式不对');
     }
-    final rawGroups = raw['groups'];
-    if (rawGroups is! List) {
-      throw const PluginCloudException('getFmOptions 返回格式不对');
-    }
-    final groups = <PluginFmOptionGroup>[];
-    final seenOptionIds = <String>{};
-    for (final rawGroup in rawGroups.take(6)) {
-      if (rawGroup is! Map) continue;
-      final groupId = '${rawGroup['id'] ?? ''}'.trim();
-      final title = '${rawGroup['title'] ?? ''}'.trim();
-      if (groupId.isEmpty || title.isEmpty) continue;
-      final layoutRaw = '${rawGroup['layout'] ?? ''}'.trim();
-      final layout = layoutRaw == 'grid' ? 'grid' : 'chips';
-      final rawOptions = rawGroup['options'];
-      if (rawOptions is! List) continue;
-      final options = <PluginFmOption>[];
-      for (final rawOption in rawOptions.take(60)) {
-        if (rawOption is! Map) continue;
-        final id = '${rawOption['id'] ?? ''}'.trim();
-        final name = '${rawOption['name'] ?? ''}'.trim();
-        if (id.isEmpty || name.isEmpty || id.length > 32) continue;
-        if (!seenOptionIds.add(id)) continue;
-        final hintRaw = '${rawOption['hint'] ?? ''}'.trim();
-        final iconRaw = '${rawOption['iconUrl'] ?? ''}'.trim();
-        final iconUrl =
-            (iconRaw.startsWith('https://') || iconRaw.startsWith('http://'))
-            ? iconRaw.replaceFirst('http://', 'https://')
-            : '';
-        options.add(
-          PluginFmOption(
-            id: id,
-            name: name.length > 16 ? name.substring(0, 16) : name,
-            hint: hintRaw.length > 30 ? hintRaw.substring(0, 30) : hintRaw,
-            iconUrl: iconUrl.length > 600 ? '' : iconUrl,
-          ),
-        );
-      }
-      if (options.isEmpty) continue;
-      groups.add(
-        PluginFmOptionGroup(
-          id: groupId,
-          title: title.length > 20 ? title.substring(0, 20) : title,
-          layout: layout,
-          options: options,
-        ),
-      );
-    }
-    final selectedRaw = '${raw['selectedId'] ?? ''}'.trim();
-    var selectedId = '';
-    for (final group in groups) {
-      for (final option in group.options) {
-        if (option.id == selectedRaw) selectedId = selectedRaw;
-      }
-    }
-    final subtitleRaw = '${raw['subtitle'] ?? ''}'.trim();
-    return PluginFmOptionCatalog(
-      groups: groups,
-      selectedId: selectedId,
-      subtitle: subtitleRaw.length > 80
-          ? subtitleRaw.substring(0, 80)
-          : subtitleRaw,
-    );
+    return parsed;
   }
 
   Future<PluginSongPage> getFmTracks(

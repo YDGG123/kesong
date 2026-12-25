@@ -151,7 +151,8 @@ void main() {
     expect(find.text('酷狗 · 高品'), findsOneWidget);
     expect(find.text('稻香'), findsOneWidget);
     expect(find.text('周杰伦'), findsOneWidget);
-    expect(find.text('魔杰座'), findsOneWidget);
+    // 播放页不显示专辑名。
+    expect(find.text('魔杰座'), findsNothing);
     expect(find.text('0:00'), findsOneWidget);
     expect(find.text('3:43'), findsOneWidget);
     expect(find.text('顺序'), findsOneWidget);
@@ -192,15 +193,15 @@ void main() {
     expect(lyricRowStartX(canvasWidth: 100, rowWidth: 180), 0);
   });
 
-  testWidgets('专辑名与歌名相同时只显示一次歌名，不夹在歌手与歌词中间', (tester) async {
+  testWidgets('播放页不显示专辑名，避免与歌名/歌手重复成两条一样的名字', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
     final track = Track(
-      id: 'kugou:hashSameAlbum',
-      source: MusicSource.kugou,
+      id: 'qq:sameAlbum',
+      source: MusicSource.qq,
       title: '就好',
       artist: '王栎鑫',
-      ref: 'hashSameAlbum',
+      ref: 'sameAlbum',
       album: ' 就好 ',
       duration: 228,
       quality: 'high',
@@ -210,7 +211,25 @@ void main() {
     expect(find.text('就好'), findsOneWidget);
     expect(find.text(' 就好 '), findsNothing);
     expect(find.text('王栎鑫'), findsOneWidget);
-    expect(find.text('魔杰座'), findsNothing);
+
+    // 专辑名与歌名/歌手不同时也不在播放页出现（QQ 来源的专辑字段经常重复）。
+    final h2 = _PageHarness();
+    _cleanup(tester, h2);
+    final track2 = Track(
+      id: 'qq:otherAlbum',
+      source: MusicSource.qq,
+      title: '晴天',
+      artist: '周杰伦',
+      ref: 'otherAlbum',
+      album: '叶惠美',
+      duration: 269,
+      quality: 'high',
+    );
+    await h2.pump(tester, track: track2);
+    expect(find.text('晴天'), findsOneWidget);
+    expect(find.text('周杰伦'), findsOneWidget);
+    expect(find.text('叶惠美'), findsNothing);
+    expect(find.text('周杰伦 · 叶惠美'), findsNothing);
   });
 
   testWidgets('播放页封面下方显示两行歌词并随播放切换，点歌词预览进入歌词页', (tester) async {
@@ -1103,6 +1122,29 @@ void main() {
     );
     expect(find.byTooltip('不喜欢'), findsOneWidget);
     expect(find.text('已恢复推荐《稻香》'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页「不喜欢」撤销提示会自动消失，不会一直挂着', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    await tester.tap(find.byTooltip('不喜欢'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('已标为不喜欢，登录酷狗账号后会同步到官方'), findsOneWidget);
+    expect(find.text('撤销'), findsOneWidget);
+
+    // 不点「撤销」时，提示在默认时长后自动收回。
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('已标为不喜欢，登录酷狗账号后会同步到官方'), findsNothing);
+    expect(find.text('撤销'), findsNothing);
+    expect(
+      h.container.read(dislikeControllerProvider).isDisliked(kTrackA),
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 

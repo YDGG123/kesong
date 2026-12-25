@@ -25,7 +25,7 @@ Future<String?> showPlaylistNameDialog(
     builder: (dialogContext) {
       final colors = KesongColors.of(dialogContext);
       return AlertDialog(
-        backgroundColor: colors.surface,
+        backgroundColor: colors.surfaceSolid,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(KesongRadius.xl),
@@ -180,7 +180,7 @@ class _AddToCloudPlaylistSheetState
       child: Container(
         constraints: BoxConstraints(maxHeight: maxHeight),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: colors.surfaceSolid,
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(KesongRadius.xxl),
           ),

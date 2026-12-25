@@ -65,7 +65,7 @@ Future<T?> showKesongSheet<T>({
                 child: Container(
                   key: const Key('kesong-sheet-landscape-drawer'),
                   decoration: BoxDecoration(
-                    color: colors.glassStrong,
+                    color: colors.surfaceSolid,
                     borderRadius: BorderRadius.circular(KesongRadius.xxl + 2),
                     border: Border.all(color: colors.glassLine),
                     boxShadow: <BoxShadow>[
@@ -135,7 +135,7 @@ Future<T?> showKesongSheet<T>({
               child: Container(
                 key: const Key('kesong-sheet-landscape-frame'),
                 decoration: BoxDecoration(
-                  color: colors.surface,
+                  color: colors.surfaceSolid,
                   borderRadius: BorderRadius.circular(KesongRadius.xl),
                   border: Border.all(color: colors.lineSoft),
                   boxShadow: <BoxShadow>[
@@ -163,8 +163,9 @@ Future<T?> showKesongSheet<T>({
       return Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
         child: Container(
+          key: const Key('kesong-sheet-portrait-frame'),
           decoration: BoxDecoration(
-            color: colors.surface,
+            color: colors.surfaceSolid,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(KesongRadius.xl),
             ),

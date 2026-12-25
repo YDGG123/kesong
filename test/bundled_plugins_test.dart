@@ -106,7 +106,7 @@ void main() {
     test('内置官方插件资源齐全且全部通过官方验签', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       const expected = <String, String>{
-        'kesong-qq': '1.4.0',
+        'kesong-qq': '1.4.3',
         'kesong-vkeys': '1.0.2',
         'kesong-kugou': '1.1.3',
         'kesong-jbsou': '1.0.2',

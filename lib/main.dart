@@ -11,6 +11,7 @@ import 'core/diagnostics/kesong_log.dart';
 import 'core/diagnostics/kesong_log_runtime.dart';
 import 'core/storage/key_value_store.dart';
 import 'features/account/kugou_session_migration.dart';
+import 'features/account/plugin_account_cloud.dart';
 import 'features/plugins/auth/plugin_account_manager.dart';
 import 'features/plugins/manager/bundled_plugins.dart';
 import 'features/plugins/manager/plugin_manager.dart';
@@ -33,15 +34,23 @@ Future<void> main() async {
   );
   final store = NativeKeyValueStore();
   final settingsLoad = AppSettings.load(store);
-  final initialSettings = await settingsLoad.timeout(
+  final discoveryCacheLoad = DiscoveryEntriesCache.load(store);
+  final initialSettingsFuture = settingsLoad.timeout(
     const Duration(milliseconds: 800),
     onTimeout: AppSettings.new,
   );
+  final initialDiscoveryCacheFuture = discoveryCacheLoad.timeout(
+    const Duration(milliseconds: 400),
+    onTimeout: DiscoveryEntriesCache.new,
+  );
+  final initialSettings = await initialSettingsFuture;
+  final initialDiscoveryCache = await initialDiscoveryCacheFuture;
   final container = ProviderContainer(
     overrides: [
       keyValueStoreProvider.overrideWithValue(store),
       initialAppSettingsProvider.overrideWithValue(initialSettings),
       initialAppSettingsLoadProvider.overrideWithValue(settingsLoad),
+      discoveryEntriesCacheProvider.overrideWithValue(initialDiscoveryCache),
       pluginToastSinkProvider.overrideWithValue((pluginName, text) {
         final messenger = kesongScaffoldMessengerKey.currentState;
         messenger

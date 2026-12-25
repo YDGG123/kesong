@@ -598,7 +598,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         child: Container(
           key: const ValueKey<String>('plugin-login-sheet'),
           decoration: BoxDecoration(
-            color: colors.surface,
+            color: colors.surfaceSolid,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(KesongRadius.xxl),
             ),

@@ -7,10 +7,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/diagnostics/kesong_log.dart';
+import '../features/account/fm_controller.dart';
 import '../features/plugins/manager/plugin_manager.dart';
 import '../features/plugins/models/plugin_record.dart';
 import '../features/plugins/ui/install_confirm_sheet.dart';
 import 'router.dart';
+import 'state/app_lifecycle.dart';
 import 'state/app_settings.dart';
 import 'theme/theme.dart';
 
@@ -38,6 +40,9 @@ class _KesongAppState extends ConsumerState<KesongApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 启动即挂起私人 FM 控制器：冷启动恢复「私人 FM / 猜你喜欢」会话后，
+    // 播放到队尾时需要它继续按原频道和账号补歌，不能等进 FM 页面才初始化。
+    ref.listenManual<int>(fmControllerProvider.select((_) => 0), (_, _) {});
     // 首帧预读如果超时，等本地设置真正读出来后再补挂，避免每次都回退默认皮肤。
     final pending = ref.read(initialAppSettingsLoadProvider);
     if (pending != null) {
@@ -126,11 +131,15 @@ class _KesongAppState extends ConsumerState<KesongApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    ref.read(appLifecycleProvider.notifier).update(state);
     KesongLog.instance.info(
       'app',
       'app.lifecycle',
       message: '应用生命周期：${state.name}',
     );
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(fmControllerProvider.notifier).onAppResumed());
+    }
   }
 
   @override

@@ -879,12 +879,8 @@ class _LandscapePlayerStage extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
-    final album = (track.album ?? '').trim();
-    final showAlbum =
-        album.isNotEmpty &&
-        album.toLowerCase() != track.title.trim().toLowerCase();
+    // 播放页不展示专辑名：各平台专辑字段质量不一（QQ 有时与歌名/歌手重复），只保留歌手与缓存状态。
     final subParts = <String>[track.artist];
-    if (showAlbum) subParts.add(album);
     if (cacheEntry != null) {
       subParts.add('已离线缓存');
     }
@@ -1149,7 +1145,7 @@ class _LandscapePlayerStage extends StatelessWidget {
   }
 }
 
-/// 横屏果冻/奶油主播放钮。
+/// 横屏果冻/奶油主播放钮（遵循 play_arrow_rounded -1dp 偏移修正与圆形高光铺满硬规则）。
 class _LandPlayButton extends StatelessWidget {
   const _LandPlayButton({
     required this.playing,
@@ -1904,11 +1900,6 @@ class _PlayerPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
-    final album = (track.album ?? '').trim();
-    // 歌曲的专辑字段与歌名相同时（单曲常这样标），只保留歌名，避免连续出现两行同名。
-    final showAlbum =
-        album.isNotEmpty &&
-        album.toLowerCase() != track.title.trim().toLowerCase();
     return LayoutBuilder(
       builder: (context, constraints) {
         final available = constraints.maxHeight;
@@ -1956,16 +1947,6 @@ class _PlayerPanel extends StatelessWidget {
                 fontSize: 15,
               ),
             ),
-            if (showAlbum) ...<Widget>[
-              const SizedBox(height: 3),
-              Text(
-                album,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-              ),
-            ],
             const SizedBox(height: 10),
             _PlayerLyricPreview(
               lyric: lyric,
@@ -2149,7 +2130,8 @@ class _PlayerCover extends StatelessWidget {
     final lyricPill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
-        color: colors.glassStrong,
+        // 直接叠在封面图上，用不透明面板色避免专辑图透出影响小字可读性。
+        color: colors.surfaceSolid,
         borderRadius: BorderRadius.circular(KesongRadius.pill),
         border: Border.all(color: jelly ? colors.glassLine : colors.line),
         boxShadow: <BoxShadow>[
@@ -2215,7 +2197,7 @@ class _PlayerCover extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: colors.glassLine.withValues(alpha: 0.9),
+                    color: colors.glassLineAt(0.9),
                     width: 1.2,
                   ),
                   boxShadow: <BoxShadow>[

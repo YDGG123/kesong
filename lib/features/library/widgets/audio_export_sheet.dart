@@ -73,6 +73,7 @@ Future<void> _dispatchExport(
       ?..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          persist: false,
           content: Text('导出失败：${_exportErrorText(error)}'),
           action: SnackBarAction(
             label: '重试',

@@ -8,6 +8,7 @@ import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/core/contact_links.dart';
 import 'package:kesong/core/project_links.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
+import 'package:kesong/features/library/models/cache_limit.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 
 void main() {
@@ -44,6 +45,15 @@ void main() {
     });
   });
 
+  group('可颂音乐官网地址', () {
+    test('指向 https 官网根地址', () {
+      final website = Uri.parse(kKesongWebsiteUrl);
+      expect(website.scheme, 'https');
+      expect(website.host, 'ydgg123.cv');
+      expect(website.path, '/');
+    });
+  });
+
   group('开源主页仓库地址', () {
     test('GitHub 与 Gitee 都指向公开的 kesong 仓库', () {
       final github = Uri.parse(kKesongGitHubUrl);
@@ -68,6 +78,8 @@ void main() {
         'swipeSwitchEnabled': false,
         'lyricTextSize': 'large',
         'qualityPreference': 'high',
+        'cacheLimitBytes': 8 * 1024 * 1024 * 1024,
+        'accountPlaylistsExpanded': false,
       });
 
       final loaded = await AppSettings.load(store);
@@ -81,6 +93,8 @@ void main() {
           swipeSwitchEnabled: false,
           lyricTextSize: LyricTextSize.large,
           qualityPreference: AudioQualityPreference.high,
+          cacheLimitBytes: 8 * 1024 * 1024 * 1024,
+          accountPlaylistsExpanded: false,
         ),
       );
     });
@@ -134,6 +148,8 @@ void main() {
         'reduceMotion': 3,
         'lyricTextSize': 'huge',
         'qualityPreference': 'ultra',
+        'cacheLimitBytes': 12345,
+        'accountPlaylistsExpanded': 'folded',
       });
 
       final loaded = await AppSettings.load(store);
@@ -206,6 +222,33 @@ void main() {
         (await AppSettings.load(store)).themeStyle,
         KesongThemeStyle.cream,
       );
+    });
+
+    test('自动缓存上限与账号歌单展开状态会落盘，非法容量回到默认 2GB', () async {
+      final store = MemoryKeyValueStore();
+      final container = ProviderContainer(
+        overrides: [keyValueStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(appSettingsProvider.notifier);
+
+      notifier.setCacheLimitBytes(8 * 1024 * 1024 * 1024);
+      notifier.setAccountPlaylistsExpanded(false);
+      await Future<void>.delayed(Duration.zero);
+
+      var loaded = await AppSettings.load(store);
+      expect(loaded.cacheLimitBytes, 8 * 1024 * 1024 * 1024);
+      expect(loaded.accountPlaylistsExpanded, isFalse);
+
+      notifier.setCacheLimitBytes(12345);
+      await Future<void>.delayed(Duration.zero);
+      loaded = await AppSettings.load(store);
+      expect(loaded.cacheLimitBytes, kDefaultCacheLimitBytes);
+      expect(loaded.accountPlaylistsExpanded, isFalse);
+
+      notifier.setAccountPlaylistsExpanded(true);
+      await Future<void>.delayed(Duration.zero);
+      expect((await AppSettings.load(store)).accountPlaylistsExpanded, isTrue);
     });
 
     test('迟到的本地设置会补挂，但不会覆盖用户刚改过的设置', () {

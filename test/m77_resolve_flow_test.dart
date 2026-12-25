@@ -103,6 +103,7 @@ class _StubCatalog extends MusicCatalog {
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
     bool enableCrossSourceLossless = false,
+    void Function(ResolvedPlay play)? onOfficialFallback,
   }) {
     resolveCalls[track.id] = (resolveCalls[track.id] ?? 0) + 1;
     return onResolveTrack(track);

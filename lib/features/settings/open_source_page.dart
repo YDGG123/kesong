@@ -26,6 +26,7 @@ class OpenSourcePage extends ConsumerWidget {
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
+        persist: false,
         content: Text('没能打开 $name，可复制链接到浏览器访问'),
         action: SnackBarAction(
           label: '复制链接',

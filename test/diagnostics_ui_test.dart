@@ -50,6 +50,7 @@ Widget _wrap(
   Widget child, {
   _FakeUpdateBridge? bridge,
   DiagnosticsExportFileSaver? saver,
+  ThemeData? theme,
 }) {
   return ProviderScope(
     overrides: <Override>[
@@ -65,7 +66,7 @@ Widget _wrap(
       locale: const Locale('zh', 'CN'),
       supportedLocales: const <Locale>[Locale('zh', 'CN'), Locale('en', 'US')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: kesongThemeFor(KesongThemeStyle.cream, Brightness.light),
+      theme: theme ?? kesongThemeFor(KesongThemeStyle.cream, Brightness.light),
       home: child,
     ),
   );
@@ -500,6 +501,40 @@ void main() {
       expect(copied, contains('可颂音乐诊断日志'));
       expect(copied, contains('晴天 播放失败'));
       expect(find.textContaining('系统分享不可用，已复制 3 条日志到剪贴板'), findsOneWidget);
+    });
+
+    testWidgets('导出日志弹层在四套主题与亮暗模式下都是不透明面板', (tester) async {
+      _setSurface(tester, const Size(390, 844));
+      log.seedForTesting(_seedRecentLogs(DateTime.now()));
+      for (final style in KesongThemeStyle.values) {
+        for (final brightness in <Brightness>[
+          Brightness.light,
+          Brightness.dark,
+        ]) {
+          final theme = kesongThemeFor(style, brightness);
+          final colors = theme.extension<KesongColors>()!;
+          await tester.pumpWidget(_wrap(const DiagnosticsPage(), theme: theme));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey<String>('diagnostics-export')),
+          );
+          await tester.pumpAndSettle();
+          final panel = tester.widget<Container>(
+            find.byKey(
+              const ValueKey<String>('diagnostics-export-sheet-panel'),
+            ),
+          );
+          final decoration = panel.decoration! as BoxDecoration;
+          expect(
+            decoration.color,
+            colors.surfaceSolid,
+            reason: '$style/$brightness',
+          );
+          expect(decoration.color!.a, 1.0, reason: '$style/$brightness');
+          await tester.tap(find.text('取消'));
+          await tester.pumpAndSettle();
+        }
+      }
     });
 
     testWidgets('奶油烘焙主题下页面背景使用主题底色而非透明', (tester) async {
