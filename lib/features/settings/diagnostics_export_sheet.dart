@@ -12,10 +12,10 @@ import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
 import '../../core/widgets/kesong_pressable.dart';
 import '../update/update_controller.dart';
+import '../player/widgets/player_sheets.dart';
 
 const double _sheetHandleWidth = 38;
 const double _sheetHandleHeight = 4.5;
-const double _sheetBarrierAlpha = 0.34;
 const double _sheetMaxHeightFactor = 0.86;
 const double _countIndicatorHeight = 2;
 const double _iconSizeSmall = 17;
@@ -53,12 +53,8 @@ Future<void> showDiagnosticsExportSheet(
   required KesongLogEnvironment environment,
   DateTime Function()? now,
 }) {
-  return showModalBottomSheet<void>(
+  return showKesongSheet<void>(
     context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: _sheetBarrierAlpha),
     builder: (sheetContext) {
       final colors = KesongColors.of(sheetContext);
       final bottomInset = MediaQuery.paddingOf(sheetContext).bottom;

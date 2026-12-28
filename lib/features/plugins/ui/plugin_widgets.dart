@@ -18,7 +18,7 @@ String pluginErrorText(Object error) {
   return text.startsWith('Exception: ') ? text.substring(11) : text;
 }
 
-/// 插件权限的人类可读名称（§10.4）。
+/// 插件权限的人类可读名称。
 String pluginPermissionLabel(String permission) {
   return switch (permission) {
     'net' => '访问网络',
@@ -103,7 +103,7 @@ String pluginRoleLabel(PluginManifest? manifest) {
 bool pluginInAccountGroup(PluginManifest? manifest) =>
     pluginRoleLabel(manifest).contains('账号');
 
-/// 成功状态（运行中）用的前景色：把浅色 sage 往正文色方向压一压，
+/// 成功状态（运行中）用的前景色：把浅色 sage 往正文色方向压一压，在奶油烘焙 / 琉璃果冻的浅色主题下也能满足小字号 4.5:1 对比度。
 Color pluginSuccessTone(KesongColors colors) =>
     Color.lerp(colors.sage, colors.ink, 0.55)!;
 
@@ -140,15 +140,15 @@ IconData pluginRoleIcon(PluginManifest? manifest) {
 
 /// 各插件对应的图标资源；未收录的插件回退到角色图标。
 const Map<String, String> _kPluginIconAssets = <String, String>{
-  'kugou': 'assets/branding/accounts/kugou.png',
-  'qq': 'assets/branding/accounts/qq.png',
-  'netease': 'assets/branding/accounts/netease.png',
-  'kuwo': 'assets/branding/plugins/kuwo.png',
-  'haitang': 'assets/branding/plugins/haitang.png',
-  'vkeys': 'assets/branding/plugins/vkeys.png',
-  'jbsou': 'assets/branding/plugins/jbsou.png',
-  'buguyy': 'assets/branding/plugins/buguyy.png',
-  'mitu': 'assets/branding/plugins/mitu.png',
+  'kugou': 'assets/branding/accounts/kugou.webp',
+  'qq': 'assets/branding/accounts/qq.webp',
+  'netease': 'assets/branding/accounts/netease.webp',
+  'kuwo': 'assets/branding/plugins/kuwo.webp',
+  'haitang': 'assets/branding/plugins/haitang.webp',
+  'vkeys': 'assets/branding/plugins/vkeys.webp',
+  'jbsou': 'assets/branding/plugins/jbsou.webp',
+  'buguyy': 'assets/branding/plugins/buguyy.webp',
+  'mitu': 'assets/branding/plugins/mitu.webp',
 };
 
 const Map<String, String> _kPluginLibraryLabels = <String, String>{
@@ -258,6 +258,9 @@ class PluginIcon extends StatelessWidget {
         asset,
         width: size,
         height: size,
+        cacheWidth: size.ceil(),
+        cacheHeight: size.ceil(),
+        useLogicalCacheSize: true,
         fit: BoxFit.cover,
         filterQuality: FilterQuality.medium,
         semanticLabel: manifest?.name,

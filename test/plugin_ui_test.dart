@@ -34,6 +34,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:kesong/features/plugins/ui/plugin_widgets.dart';
 
+import 'image_test_helpers.dart';
 import 'support/plugin_test_support.dart' hide MemoryKeyValueStore;
 
 const String _pluginId = 'hello-music';
@@ -489,43 +490,43 @@ void main() {
         'kesong-kugou',
         'kugou',
         <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
-        'assets/branding/accounts/kugou.png',
+        'assets/branding/accounts/kugou.webp',
       ),
       (
         'kesong-qq',
         'qq',
         <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
-        'assets/branding/accounts/qq.png',
+        'assets/branding/accounts/qq.webp',
       ),
       (
         'kesong-haitang',
         'haitang',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/haitang.png',
+        'assets/branding/plugins/haitang.webp',
       ),
       (
         'kesong-vkeys',
         'vkeys',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/vkeys.png',
+        'assets/branding/plugins/vkeys.webp',
       ),
       (
         'kesong-jbsou',
         'jbsou',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/jbsou.png',
+        'assets/branding/plugins/jbsou.webp',
       ),
       (
         'kesong-buguyy',
         'buguyy',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/buguyy.png',
+        'assets/branding/plugins/buguyy.webp',
       ),
       (
         'kesong-mitu',
         'mitu',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/mitu.png',
+        'assets/branding/plugins/mitu.webp',
       ),
     ];
     for (final (id, sourceId, requires, asset) in cases) {
@@ -544,7 +545,7 @@ void main() {
     expect(pluginIconAsset(fallback), isNull);
     expect(
       pluginIconAsset(fallback, pluginId: 'kesong-qq'),
-      'assets/branding/accounts/qq.png',
+      'assets/branding/accounts/qq.webp',
     );
   });
 
@@ -559,49 +560,49 @@ void main() {
         '酷狗音乐',
         'demo-kugou',
         <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
-        'assets/branding/accounts/kugou.png',
+        'assets/branding/accounts/kugou.webp',
       ),
       (
         'kesong-qq',
         'QQ 音乐',
         'demo-qq',
         <String>['auth@1', 'search@1', 'playback.audio@1', 'lyrics@1'],
-        'assets/branding/accounts/qq.png',
+        'assets/branding/accounts/qq.webp',
       ),
       (
         'kesong-haitang',
         '海棠补源',
         'demo-haitang',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/haitang.png',
+        'assets/branding/plugins/haitang.webp',
       ),
       (
         'kesong-vkeys',
         'vkeys 补源',
         'demo-vkeys',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/vkeys.png',
+        'assets/branding/plugins/vkeys.webp',
       ),
       (
         'kesong-jbsou',
         '煎饼搜补源',
         'demo-jbsou',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/jbsou.png',
+        'assets/branding/plugins/jbsou.webp',
       ),
       (
         'kesong-buguyy',
         '布谷补源',
         'demo-buguyy',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/buguyy.png',
+        'assets/branding/plugins/buguyy.webp',
       ),
       (
         'kesong-mitu',
         '米兔补源',
         'demo-mitu',
         <String>['playback.audio@1'],
-        'assets/branding/plugins/mitu.png',
+        'assets/branding/plugins/mitu.webp',
       ),
     ];
     for (final (id, name, sourceId, requires, _) in defs) {
@@ -621,10 +622,7 @@ void main() {
     }
 
     Finder imageWithAsset(String asset) => find.byWidgetPredicate(
-      (widget) =>
-          widget is Image &&
-          widget.image is AssetImage &&
-          (widget.image as AssetImage).assetName == asset,
+      (widget) => widget is Image && assetNameOf(widget.image) == asset,
     );
 
     await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
@@ -665,7 +663,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      imageWithAsset('assets/branding/plugins/haitang.png'),
+      imageWithAsset('assets/branding/plugins/haitang.webp'),
       findsOneWidget,
     );
   });
@@ -1904,17 +1902,15 @@ void main() {
     expect(openSourceIcon, findsOneWidget);
     final openSourceImage = tester.widget<Image>(openSourceIcon);
     expect(
-      (openSourceImage.image as AssetImage).assetName,
-      'assets/branding/github_mark.png',
+      assetNameOf(openSourceImage.image),
+      'assets/branding/github_mark.webp',
     );
     expect(openSourceImage.color, isNotNull);
     expect(
       find.byWidgetPredicate(
         (widget) =>
             widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                'assets/branding/github.png',
+            assetNameOf(widget.image) == 'assets/branding/github.webp',
       ),
       findsNothing,
     );
@@ -1949,9 +1945,7 @@ void main() {
       find.byWidgetPredicate(
         (widget) =>
             widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                'assets/branding/github.png',
+            assetNameOf(widget.image) == 'assets/branding/github.webp',
       ),
       findsWidgets,
     );
@@ -1959,9 +1953,7 @@ void main() {
       find.byWidgetPredicate(
         (widget) =>
             widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                'assets/branding/gitee.png',
+            assetNameOf(widget.image) == 'assets/branding/gitee.webp',
       ),
       findsOneWidget,
     );

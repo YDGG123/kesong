@@ -4,8 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_image_cache.dart';
+import '../../core/widgets/kesong_image_headers.dart';
+import '../../core/widgets/kesong_network_image.dart';
 import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_buttons.dart';
+import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
 import '../../core/widgets/kesong_pressable.dart';
 import '../player/player_controller.dart';
@@ -15,6 +21,7 @@ import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import 'active_account.dart';
 import 'fm_controller.dart';
 import '../../core/diagnostics/kesong_navigation_log.dart';
+import '../player/widgets/player_sheets.dart';
 
 /// 私人 FM：先选频道、再开播；开播后自动续队列，所有推荐都过最近听过窗口。
 class FmPage extends ConsumerWidget {
@@ -32,6 +39,21 @@ class FmPage extends ConsumerWidget {
     final hasPlayer = player.hasTrack;
     final current = player.track;
     final isKugouSource = activeAccount.sourceId == kCloudAccountSourceId;
+
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscape(
+        context,
+        ref,
+        colors: colors,
+        theme: theme,
+        fm: fm,
+        controller: controller,
+        activeAccount: activeAccount,
+        account: account,
+        player: player,
+        isKugouSource: isKugouSource,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -54,7 +76,7 @@ class FmPage extends ConsumerWidget {
                       : isKugouSource
                       ? '选一个频道，再点开始收听'
                       : fm.hasOptions
-                      ? '选个听歌模式或音乐风格，点一下开播'
+                      ? '选个听歌模式或风格场景，点一下开播'
                       : '点开始收听，就会连着为你播',
                   trailing: fm.active
                       ? KesongPillChip(
@@ -92,7 +114,7 @@ class FmPage extends ConsumerWidget {
                         !fm.optionsLoading &&
                         fm.optionsError != null) ...<Widget>[
                       _Notice(
-                        text: '听歌模式和音乐风格暂时没加载出来，先按默认猜你喜欢来。',
+                        text: '听歌模式和风格场景暂时没加载出来，先按默认推荐来。',
                         colors: colors,
                         theme: theme,
                         error: true,
@@ -223,6 +245,289 @@ class FmPage extends ConsumerWidget {
               ),
             )
           : null,
+    );
+  }
+
+  Widget _buildLandscape(
+    BuildContext context,
+    WidgetRef ref, {
+    required KesongColors colors,
+    required ThemeData theme,
+    required FmState fm,
+    required FmController controller,
+    required ActiveAccount activeAccount,
+    required dynamic account,
+    required PlayerState player,
+    required bool isKugouSource,
+  }) {
+    final current = player.track;
+    final isPlayingFm = fm.active && player.queueOrigin == 'fm';
+    final isBusy = fm.loading || fm.optionsLoading;
+    final selectedOption = fm.selectedOption;
+    final isLoggedIn = account.isLoggedIn as bool;
+    final title = isKugouSource ? '私人 FM' : fm.mode.label;
+    final subtitle = fm.active
+        ? '正在为你连续播 · 已加载 ${fm.loaded} 首'
+        : isKugouSource
+        ? '选一个频道，再点开始收听'
+        : fm.hasOptions
+        ? '选个听歌模式或风格场景，点一下开播'
+        : '点开始收听，就会连着为你播';
+    final actionLabel = fm.optionsLoading
+        ? '正在加载玩法…'
+        : fm.loading
+        ? '正在领歌…'
+        : isPlayingFm
+        ? '打开播放页'
+        : (fm.active ? '重新开播' : '开始收听');
+    final caption = isPlayingFm && current != null
+        ? '${current.title}${current.artist.isNotEmpty ? ' · ${current.artist}' : ''}'
+        : selectedOption != null
+        ? selectedOption.name
+        : fm.mode.hint;
+
+    final left = SingleChildScrollView(
+      child: Column(
+        children: <Widget>[
+          KesongCard(
+            padding: const EdgeInsets.all(KesongSpace.md),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors.isJelly
+                  ? <Color>[
+                      colors.sageStart,
+                      colors.coolStart.withValues(alpha: 0.75),
+                      colors.warmStart.withValues(alpha: 0.65),
+                    ]
+                  : <Color>[colors.coolStart, colors.coolEnd],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.surfaceAt(0.72),
+                      border: Border.all(color: colors.glassLine, width: 1.2),
+                    ),
+                    child: ClipOval(
+                      child: const KesongMascot(
+                        pose: KesongMascotPose.radio,
+                        size: 68,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: KesongSpace.xs),
+                Text(
+                  fm.active
+                      ? '正在为你挑选'
+                      : !isKugouSource
+                      ? '为你连续挑选'
+                      : '先选频道，再开播',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.accentInk,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  !isKugouSource ? fm.mode.label : '${fm.mode.label} FM',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  caption,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.inkSoft,
+                    fontSize: 11,
+                  ),
+                ),
+                const SizedBox(height: KesongSpace.sm),
+                KesongPrimaryButton(
+                  key: const ValueKey<String>('fm-landscape-main-action'),
+                  label: actionLabel,
+                  icon: isPlayingFm
+                      ? Icons.open_in_full_rounded
+                      : Icons.play_arrow_rounded,
+                  onTap: isBusy
+                      ? null
+                      : () async {
+                          if (isPlayingFm) {
+                            await openKesongPlayer<void>(context, 'fm_page');
+                          } else {
+                            await controller.start();
+                          }
+                        },
+                ),
+                const SizedBox(height: KesongSpace.xs),
+                Text(
+                  !isKugouSource && fm.hasOptions
+                      ? '点模式或风格场景直接开播 · 开播后自动连着播'
+                      : '选台和开播分开 · 开播后自动连着为你播',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.muted,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (fm.note != null) ...<Widget>[
+            const SizedBox(height: KesongSpace.xs),
+            _Notice(text: fm.note!, colors: colors, theme: theme),
+          ],
+          if (fm.error != null) ...<Widget>[
+            const SizedBox(height: KesongSpace.xs),
+            _Notice(text: fm.error!, colors: colors, theme: theme, error: true),
+          ],
+        ],
+      ),
+    );
+
+    return KesongLandscapeSecondaryPage(
+      title: title,
+      subtitle: subtitle,
+      actions: <Widget>[
+        if (fm.active)
+          KesongLandscapeActionPill(
+            key: const ValueKey<String>('fm-landscape-next-station'),
+            label: '换一批',
+            icon: Icons.shuffle_rounded,
+            onTap: fm.loading ? null : controller.nextStation,
+          ),
+      ],
+      leftWidth: 244,
+      left: left,
+      child: ListView(
+        key: const ValueKey<String>('fm-landscape-content'),
+        padding: const EdgeInsets.only(bottom: 4),
+        children: <Widget>[
+          if (!isKugouSource && fm.optionsLoading) ...<Widget>[
+            _LoadingOptions(colors: colors, theme: theme),
+            const SizedBox(height: KesongSpace.sm),
+          ],
+          if (!isKugouSource &&
+              !fm.optionsLoading &&
+              fm.optionsError != null) ...<Widget>[
+            _Notice(
+              text: '听歌模式和风格场景暂时没加载出来，先按默认推荐来。',
+              colors: colors,
+              theme: theme,
+              error: true,
+              actionLabel: '重试',
+              onAction: controller.reloadOptions,
+            ),
+            const SizedBox(height: KesongSpace.sm),
+          ],
+          if (!isKugouSource &&
+              !fm.optionsLoading &&
+              fm.optionsError == null &&
+              fm.hasOptions) ...<Widget>[
+            _GuessOptionsSection(fm: fm),
+            const SizedBox(height: KesongSpace.sm),
+          ],
+          if (isKugouSource) ...<Widget>[
+            Text('为你推荐', style: theme.textTheme.titleSmall),
+            const SizedBox(height: KesongSpace.xs),
+            Wrap(
+              spacing: KesongSpace.xs,
+              runSpacing: KesongSpace.xs,
+              children: <Widget>[
+                for (final mode in FmMode.values.where((m) => m.group == 'you'))
+                  KesongPillChip(
+                    label: mode.label,
+                    icon: mode == FmMode.normal
+                        ? Icons.favorite_rounded
+                        : Icons.explore_outlined,
+                    selected: fm.mode == mode,
+                    onTap: () => controller.selectMode(mode),
+                  ),
+              ],
+            ),
+            const SizedBox(height: KesongSpace.sm),
+            Text('官方频道', style: theme.textTheme.titleSmall),
+            const SizedBox(height: KesongSpace.xs),
+            Wrap(
+              spacing: KesongSpace.xs,
+              runSpacing: KesongSpace.xs,
+              children: <Widget>[
+                for (final mode in FmMode.values.where(
+                  (m) => m.group == 'official',
+                ))
+                  KesongPillChip(
+                    label: mode.label,
+                    icon: mode == FmMode.vip
+                        ? Icons.workspace_premium_rounded
+                        : mode == FmMode.hot
+                        ? Icons.local_fire_department_rounded
+                        : Icons.auto_awesome_rounded,
+                    selected: fm.mode == mode,
+                    onTap: () => controller.selectMode(mode),
+                  ),
+              ],
+            ),
+            const SizedBox(height: KesongSpace.sm),
+          ],
+          if (isKugouSource ||
+              (!fm.optionsLoading && fm.optionsError == null && !fm.hasOptions))
+            Text(
+              fm.mode.hint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.muted,
+                fontSize: 11,
+              ),
+            ),
+          if (!isLoggedIn) ...<Widget>[
+            const SizedBox(height: KesongSpace.sm),
+            KesongCard(
+              padding: const EdgeInsets.all(KesongSpace.sm),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 18,
+                    color: colors.accentInk,
+                  ),
+                  const SizedBox(width: KesongSpace.xs),
+                  Expanded(
+                    child: Text(
+                      isKugouSource
+                          ? '私人 FM 需要登录酷狗账号，推荐会跟着你的口味走。'
+                          : '${fm.mode.label}需要登录${activeAccount.sourceName}账号，推荐会跟着你的口味走。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.inkSoft,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: KesongSpace.sm),
+          _HowItWorks(
+            colors: colors,
+            theme: theme,
+            kugouStyle: isKugouSource,
+            optionsStyle: !isKugouSource && fm.hasOptions,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -446,7 +751,7 @@ class _HeroCard extends ConsumerWidget {
           const SizedBox(height: KesongSpace.sm),
           Text(
             directEntry && fm.hasOptions
-                ? '点模式或风格直接开播 · 开播后自动连着播'
+                ? '点模式或风格场景直接开播 · 开播后自动连着播'
                 : '选台和开播分开 · 开播后自动连着为你播',
             textAlign: TextAlign.center,
             style: theme.textTheme.labelSmall?.copyWith(color: colors.muted),
@@ -549,7 +854,7 @@ class _HowItWorks extends StatelessWidget {
         kugouStyle
             ? '频道选择和开播分开；点「换一批」才会丢掉当前 FM 队列重新领歌。'
             : optionsStyle
-            ? '在页面上换听歌模式或音乐风格，会按新选择重新开一批；点「换一批」按当前选择再领。'
+            ? '在页面上换听歌模式或风格场景，会按新选择重新开一批；点「换一批」按当前选择再领。'
             : '回发现页点另一张卡片就能换玩法；点「换一批」重新领一批。',
       ),
     ];
@@ -620,7 +925,7 @@ class _LoadingOptions extends StatelessWidget {
           const SizedBox(width: KesongSpace.sm),
           Expanded(
             child: Text(
-              '正在加载听歌模式和音乐风格…',
+              '正在加载听歌模式和风格场景…',
               style: theme.textTheme.bodySmall?.copyWith(color: colors.inkSoft),
             ),
           ),
@@ -662,11 +967,8 @@ class _GuessOptionsSection extends ConsumerWidget {
     final catalog = fm.options;
 
     Future<void> openAllOptions(PluginFmOptionGroup group) async {
-      final picked = await showModalBottomSheet<String>(
+      final picked = await showKesongSheet<String>(
         context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
         builder: (_) => _AllOptionsSheet(group: group, selectedId: fm.optionId),
       );
       if (picked == null || !context.mounted) return;
@@ -1215,8 +1517,12 @@ class _OptionIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallbackIcon = Icon(fallback, size: size, color: color);
     if (url.isEmpty) return fallbackIcon;
-    return Image.network(
-      url,
+    return Image(
+      image: kesongSizedImageProvider(
+        KesongNetworkImageProvider(url, headers: kesongImageHeaders(url)),
+        width: size,
+        height: size,
+      ),
       width: size,
       height: size,
       fit: BoxFit.contain,

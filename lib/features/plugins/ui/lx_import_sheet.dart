@@ -12,14 +12,13 @@ import '../manager/plugin_storage_fs.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_record.dart';
 import 'plugin_widgets.dart';
+import '../../player/widgets/player_sheets.dart';
 
 /// 弹出「导入洛雪音源」底部弹层；导入成功返回新记录，取消返回 null。
 Future<InstalledPluginRecord?> showLxImportSheet(BuildContext context) {
-  return showModalBottomSheet<InstalledPluginRecord>(
+  return showKesongSheet<InstalledPluginRecord>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    useRootNavigator: false,
     builder: (_) => const LxImportSheet(),
   );
 }

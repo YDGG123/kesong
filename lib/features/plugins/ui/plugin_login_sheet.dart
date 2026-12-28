@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/widgets/kesong_buttons.dart';
+import '../../../core/widgets/kesong_image_cache.dart';
+import '../../../core/widgets/kesong_image_headers.dart';
+import '../../../core/widgets/kesong_network_image.dart';
 import '../../../core/widgets/kesong_pill_chip.dart';
 import '../../../core/widgets/kesong_pressable.dart';
+import '../../../core/widgets/kesong_qr_code.dart';
 import '../../../core/widgets/kesong_skeleton.dart';
 import '../auth/plugin_account_manager.dart';
 import '../auth/plugin_account_store.dart';
@@ -15,6 +20,18 @@ import '../auth/plugin_auth_models.dart';
 import '../auth/plugin_web_session.dart';
 import '../models/plugin_error.dart';
 import 'plugin_widgets.dart';
+import '../../player/widgets/player_sheets.dart';
+
+/// 安全验证页按手机浏览器 UA 打开：WKWebView / Android WebView 的默认 UA容易被网易云等风控页判成内置浏览器而直接返回 403。
+String get _captchaUserAgent {
+  if (Platform.isIOS) {
+    return 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) '
+        'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 '
+        'Mobile/15E148 Safari/604.1';
+  }
+  return 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+}
 
 /// 弹出通用登录弹层（`auth@1`）；登录成功返回新账号资料，取消/关闭返回 null。
 Future<PluginAccountRecord?> showPluginLoginSheet(
@@ -23,13 +40,10 @@ Future<PluginAccountRecord?> showPluginLoginSheet(
   required String sourceId,
   required String sourceName,
 }) {
-  return showModalBottomSheet<PluginAccountRecord>(
+  return showKesongSheet<PluginAccountRecord>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    isDismissible: false,
-    enableDrag: false,
-    backgroundColor: Colors.transparent,
+    barrierDismissible: false,
+    useRootNavigator: false,
     builder: (_) => PluginLoginSheet(
       pluginId: pluginId,
       sourceId: sourceId,
@@ -38,7 +52,7 @@ Future<PluginAccountRecord?> showPluginLoginSheet(
   );
 }
 
-/// 通用登录弹层（§12 / P3-3）：
+/// 通用登录弹层：方式切换（扫码 / 短信 / 网页）、二维码轮询（15 次容错、过期自动刷新）、短信倒计时、网页登录流程门禁与取消钩子。
 class PluginLoginSheet extends ConsumerStatefulWidget {
   const PluginLoginSheet({
     super.key,
@@ -93,6 +107,8 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
   bool _smsCaptchaOpened = false;
   bool _smsCaptchaCancelled = false;
   bool _smsCaptchaOpening = false;
+  bool _smsCaptchaForLogin = false;
+  bool _smsWebFallbackRequired = false;
   List<PluginSmsAccountOption> _smsAccounts = const <PluginSmsAccountOption>[];
   String? _smsPickingUserId;
 
@@ -197,6 +213,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
       _smsCaptchaUrl = null;
       _smsCaptchaOpened = false;
       _smsCaptchaCancelled = false;
+      _smsCaptchaForLogin = false;
       _smsAccounts = const <PluginSmsAccountOption>[];
       _smsPickingUserId = null;
     });
@@ -248,7 +265,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
       setState(() {
         _qrLoading = false;
         _qrTicket = ticket;
-        _qrStatus = ticket.message ?? '请使用「${widget.sourceName}」App 扫码登录';
+        _qrStatus = '等待扫码…';
       });
       _scheduleQrTimers(generation, ticket, methodId);
     } catch (error) {
@@ -382,6 +399,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
       _smsSending = true;
       _smsAccounts = const <PluginSmsAccountOption>[];
       _smsPickingUserId = null;
+      _smsWebFallbackRequired = false;
       _error = null;
     });
     try {
@@ -399,6 +417,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
           _smsCaptchaUrl = captchaUrl;
           _smsCaptchaOpened = false;
           _smsCaptchaCancelled = false;
+          _smsCaptchaForLogin = false;
           _error = null;
         });
         if (allowAutoCaptcha) {
@@ -413,6 +432,8 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         _smsCaptchaUrl = null;
         _smsCaptchaOpened = false;
         _smsCaptchaCancelled = false;
+        _smsCaptchaForLogin = false;
+        _smsWebFallbackRequired = false;
       });
       _smsTimer?.cancel();
       _smsTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -437,7 +458,10 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
     }
   }
 
-  Future<void> _openSmsCaptcha({bool autoRetry = true}) async {
+  Future<void> _openSmsCaptcha({
+    bool autoRetry = true,
+    bool retryLogin = false,
+  }) async {
     final url = _smsCaptchaUrl;
     if (url == null || _smsCaptchaOpening) return;
     setState(() {
@@ -452,6 +476,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
             PluginWebSessionOptions(
               url: url,
               title: '安全验证',
+              userAgent: _captchaUserAgent,
               captchaMode: true,
               timeoutMs: 300000,
             ),
@@ -462,8 +487,10 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         _smsCaptchaOpened = true;
         _smsCaptchaCancelled = false;
       });
-      // 验证弹层自动关闭后直接重发一次短信验证码，不再让用户手动点「已验证」。
-      if (autoRetry) {
+      // 验证弹层自动关闭后直接继续原流程：发短信前的验证重发验证码，登录前的验证重试登录。
+      if (retryLogin) {
+        await _submitSms(allowAutoCaptcha: false);
+      } else if (autoRetry) {
         await _sendSmsCode(allowAutoCaptcha: false);
       }
     } on PluginException catch (error) {
@@ -480,8 +507,11 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         _smsCaptchaOpening = false;
         _smsCaptchaOpened = false;
         _smsCaptchaCancelled = error.code == PluginErrorCodes.timeout;
+        final message = error.message;
         _error = error.code == PluginErrorCodes.timeout
             ? '安全验证超时，请重新打开官方页面完成验证'
+            : message.contains('安全验证页面打不开')
+            ? message
             : '无法打开安全验证页面，请稍后重试或改用扫码登录';
       });
     } catch (_) {
@@ -493,7 +523,10 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
     }
   }
 
-  Future<void> _submitSms({String? selectedUserId}) async {
+  Future<void> _submitSms({
+    String? selectedUserId,
+    bool allowAutoCaptcha = true,
+  }) async {
     if (_smsLoggingIn) return;
     final phone = _phoneController.text.trim();
     final code = _codeController.text.trim();
@@ -528,6 +561,29 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         _smsPickingUserId = null;
         _smsAccounts = selection.accounts;
         _error = null;
+      });
+    } on PluginSmsCaptchaRequired catch (captcha) {
+      if (!mounted) return;
+      setState(() {
+        _smsLoggingIn = false;
+        _smsPickingUserId = null;
+        _smsCaptchaUrl = captcha.captchaUrl;
+        _smsCaptchaForLogin = true;
+        _smsCaptchaOpened = false;
+        _smsCaptchaCancelled = false;
+        _error = null;
+      });
+      if (allowAutoCaptcha) {
+        unawaited(_openSmsCaptcha(autoRetry: false, retryLogin: true));
+      }
+    } on PluginSmsWebLoginRequired catch (fallback) {
+      if (!mounted) return;
+      setState(() {
+        _smsLoggingIn = false;
+        _smsPickingUserId = null;
+        _smsCaptchaUrl = null;
+        _smsWebFallbackRequired = true;
+        _error = fallback.message;
       });
     } catch (error) {
       if (!mounted) return;
@@ -889,13 +945,26 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         Center(child: qrBox),
         const SizedBox(height: KesongSpace.sm),
         Text(
-          _qrStatus ?? ticket.message ?? '请使用「${widget.sourceName}」App 扫码登录',
+          _qrStatus ?? '等待扫码…',
           key: const ValueKey<String>('plugin-login-qr-status'),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.ink,
             fontWeight: FontWeight.w600,
             height: 1.4,
+          ),
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        Text(
+          ticket.message?.trim().isNotEmpty == true
+              ? ticket.message!.trim()
+              : '请使用「${widget.sourceName}」App 扫码登录',
+          key: const ValueKey<String>('plugin-login-qr-instruction'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.ink,
+            fontWeight: FontWeight.w600,
+            height: 1.45,
           ),
         ),
         const SizedBox(height: KesongSpace.xs),
@@ -907,6 +976,26 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
             height: 1.45,
           ),
         ),
+        if (ticket.qrText != null && ticket.qrText!.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KesongSpace.xs),
+          Center(
+            child: TextButton(
+              key: const ValueKey<String>('plugin-login-qr-copy'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: ticket.qrText!));
+              },
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  KesongTouch.minTarget,
+                  KesongTouch.minTarget,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('复制二维码链接'),
+            ),
+          ),
+        ],
         if (_error != null) ...<Widget>[
           const SizedBox(height: KesongSpace.sm),
           _buildErrorBox(theme, colors, _error!),
@@ -934,39 +1023,14 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
           child: Icon(Icons.qr_code_2_rounded, size: 68, color: colors.muted),
         );
       }
+      // 插件只返回二维码内容时，由宿主真正绘制成可扫描的二维码；
+      // 不能再把原始 URL 当正文展示，否则用户扫到的只是文字。
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(Icons.qr_code_2_rounded, size: 42, color: colors.ink),
-            const SizedBox(height: 6),
-            Flexible(
-              child: SelectableText(
-                text,
-                key: const ValueKey<String>('plugin-login-qr-text'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.ink,
-                  height: 1.3,
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: text));
-              },
-              style: TextButton.styleFrom(
-                minimumSize: const Size(
-                  KesongTouch.minTarget,
-                  KesongTouch.minTarget,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text('复制二维码内容'),
-            ),
-          ],
+        child: KesongQrCode(
+          key: const ValueKey<String>('plugin-login-qr-rendered'),
+          data: text,
+          size: 168,
+          semanticLabel: '登录二维码',
         ),
       );
     }
@@ -975,14 +1039,24 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
       return Image.memory(
         ticket.imageBytes!,
         key: const ValueKey<String>('plugin-login-qr-image'),
+        cacheWidth: 200,
+        cacheHeight: 200,
+        useLogicalCacheSize: true,
         fit: BoxFit.contain,
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => fallback(),
       );
     }
     if (ticket.imageUrl != null) {
-      return Image.network(
-        ticket.imageUrl!,
+      return Image(
+        image: kesongSizedImageProvider(
+          KesongNetworkImageProvider(
+            ticket.imageUrl!,
+            headers: kesongImageHeaders(ticket.imageUrl!),
+          ),
+          width: 200,
+          height: 200,
+        ),
         key: const ValueKey<String>('plugin-login-qr-image'),
         fit: BoxFit.contain,
         gaplessPlayback: true,
@@ -1048,10 +1122,14 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
               Expanded(
                 child: Text(
                   opened
-                      ? '已完成腾讯安全验证，请重新点「获取验证码」继续。'
+                      ? _smsCaptchaForLogin
+                            ? '已完成${widget.sourceName}的安全验证，请重新点「登录」继续。'
+                            : '已完成${widget.sourceName}的安全验证，请重新点「获取验证码」继续。'
                       : _smsCaptchaCancelled
                       ? '已取消安全验证，可重新打开官方页面完成验证。'
-                      : '需要先完成腾讯官方安全验证，验证通过后重新获取验证码。',
+                      : _smsCaptchaForLogin
+                      ? '需要先完成${widget.sourceName}的安全验证，验证通过后继续登录。'
+                      : '需要先完成${widget.sourceName}的安全验证，验证通过后重新获取验证码。',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.ink,
                     fontWeight: FontWeight.w600,
@@ -1071,7 +1149,12 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
                 : '去安全验证',
             onTap: _smsCaptchaOpening
                 ? null
-                : () => unawaited(_openSmsCaptcha()),
+                : () => unawaited(
+                    _openSmsCaptcha(
+                      autoRetry: !_smsCaptchaForLogin,
+                      retryLogin: _smsCaptchaForLogin,
+                    ),
+                  ),
           ),
         ],
       ),
@@ -1138,8 +1221,17 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
                       ),
                       child: option.avatarUrl == null
                           ? Icon(Icons.person_rounded, color: colors.accentInk)
-                          : Image.network(
-                              option.avatarUrl!,
+                          : Image(
+                              image: kesongSizedImageProvider(
+                                KesongNetworkImageProvider(
+                                  option.avatarUrl!,
+                                  headers: kesongImageHeaders(
+                                    option.avatarUrl!,
+                                  ),
+                                ),
+                                width: 42,
+                                height: 42,
+                              ),
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => Icon(
                                 Icons.person_rounded,
@@ -1283,6 +1375,14 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
           const SizedBox(height: KesongSpace.sm),
           _buildErrorBox(theme, colors, _error!),
         ],
+        if (_smsWebFallbackRequired) ...<Widget>[
+          const SizedBox(height: KesongSpace.sm),
+          KesongGhostButton(
+            key: const ValueKey<String>('plugin-login-web-fallback'),
+            label: _webLoggingIn ? '正在打开官方网页…' : '使用官方网页完成登录',
+            onTap: _webLoggingIn ? null : () => unawaited(_startWeb()),
+          ),
+        ],
         const SizedBox(height: KesongSpace.md),
         KesongPrimaryButton(
           key: const ValueKey<String>('plugin-login-sms-submit'),
@@ -1312,7 +1412,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
               const SizedBox(width: KesongSpace.xs),
               Expanded(
                 child: Text(
-                  '将打开一个隔离的登录网页，在网页里完成登录后会自动关闭并返回。',
+                  '将打开官方登录页，按页面提示完成登录；验证码由官方发送，成功后自动返回。',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.inkSoft,
                     height: 1.5,
@@ -1329,7 +1429,7 @@ class _PluginLoginSheetState extends ConsumerState<PluginLoginSheet> {
         const SizedBox(height: KesongSpace.md),
         KesongPrimaryButton(
           key: const ValueKey<String>('plugin-login-web-start'),
-          label: _webLoggingIn ? '正在网页登录…' : '打开登录网页',
+          label: _webLoggingIn ? '正在打开官方登录页…' : '打开官方登录页',
           icon: Icons.open_in_browser_rounded,
           onTap: _webLoggingIn ? null : () => unawaited(_startWeb()),
         ),

@@ -304,14 +304,18 @@ const String kLxShimJs = r'''
     var interval = mm + ':' + (ss < 10 ? '0' : '') + ss;
     var id = song.id === null || song.id === undefined ? '' : String(song.id);
     var platform = item.platform ? String(item.platform) : '';
-    var isTx = platform === 'tx';
-    var isKg = platform === 'kg';
-    var isKw = platform === 'kw';
+    // 表驱动：宿主平台适配器在 item 里给出该平台 musicInfo 的标识字段与 _types 规则，
+    // 不再在这里写死 tx/kg/kw；未提供配置的旧配置按 source 为空兼容。
+    var idFields = Array.isArray(item.musicInfoIdFields)
+      ? item.musicInfoIdFields.map(function (f) { return String(f || ''); }).filter(Boolean)
+      : [];
+    var typesHash = item.musicInfoTypesHash === true;
 
     // 字段语义对齐洛雪规范：
-    // - hash 仅酷狗填 FileHash（以前把 QQ songmid 塞进 hash，跨平台酷狗匹配 100% 因 hash 不符失败）；
-    // - rid/musicrid 仅酷我、strMediaMid 仅 QQ，source 填洛雪平台号（tx/kg/kw）而非可颂源 id；
-    // - types 给出声明音质列表；_types 只在确定的酷狗 128K 给 hash，其它不编造 hash 字段。
+    // - 每个平台只填写适配表声明的标识字段（如酷狗 hash、QQ songmid/strMediaMid、酷我 rid/musicrid，
+    //   网易云 songmid/mid/songId），其它平台字段保持空串，避免跨平台匹配因字段串台失败；
+    // - source 填洛雪平台号（tx/kg/kw/wy）而非可颂源 id；
+    // - types 给出声明音质列表；_types 只在适配表标记 typesHash 的平台（酷狗）128K 填 hash。
     var declared = [];
     var rawQualities = Array.isArray(item.sourceQualities) && item.sourceQualities.length
       ? item.sourceQualities : item.qualities;
@@ -330,7 +334,7 @@ const String kLxShimJs = r'''
       types.push({ type: declared[k], size: '' });
       typesMap[declared[k]] = { size: '' };
     }
-    if (isKg && id) {
+    if (typesHash && id) {
       if (!typesMap['128k']) {
         types.push({ type: '128k', size: '' });
         typesMap['128k'] = { hash: id, size: '' };
@@ -339,27 +343,35 @@ const String kLxShimJs = r'''
       }
     }
 
-    return {
+    var info = {
       name: String(song.title || song.name || ''),
       singer: String(singer || ''),
       artist: String(singer || ''),
       album: album,
       albumName: album,
       interval: interval,
-      songmid: isTx ? id : '',
+      songmid: '',
       songId: id,
       id: id,
-      mid: isTx ? id : '',
-      hash: isKg ? id : '',
-      rid: isKw ? (song.rid ? String(song.rid) : id) : '',
-      musicrid: isKw ? (song.rid ? String(song.rid) : id) : '',
-      strMediaMid: isTx ? (song.strMediaMid ? String(song.strMediaMid) : id) : '',
+      mid: '',
+      hash: '',
+      rid: '',
+      musicrid: '',
+      strMediaMid: '',
       trackId: id,
       albumId: String(song.albumId || ''),
       types: types,
       _types: typesMap,
       source: platform || (song.source ? String(song.source) : '')
     };
+    for (var fi = 0; fi < idFields.length; fi++) {
+      var field = idFields[fi];
+      var value = song[field] === null || song[field] === undefined
+        ? ''
+        : String(song[field]);
+      info[field] = value || id;
+    }
+    return info;
   }
 
   function __ksLxTargetRank(pref) {
@@ -379,12 +391,12 @@ const String kLxShimJs = r'''
     });
   }
 
-  // 取链策略（M73）：不再「见到第一个合法 URL 就收工」。
+  // 取链策略：不再「见到第一个合法 URL 就收工」。
   // 按候选顺序逐个请脚本取链 → lx.probeUrl 实测真实码率与格式魔数：
   // - 实测达到当前偏好目标立即返回（附 bitrateVerified，宿主不重复探测）；
   // - 没达到偏好先留作最佳兜底，继续试队列下一档（解决 high 先试 128K、或接口把 128K 冒充 320K 就停的问题）；
   // - 队列耗尽或总预算用尽仍未达标，返回已验证的最好候选。
-  // 取链策略（M73 + M77 错峰并发）：
+  // 取链策略（错峰并发）：
   // - 按偏好候选顺序取链 → lx.probeUrl 实测真实码率与魔数，达到偏好立即返回；
   // - 首选档慢未出结果时按缩放错峰间隔并发补下一档（最多同时 2 档），避免 flac 卡满超时饿死 320k/128k 预算；
   // - 前档快速失败且手里无可播候选时立即补下一档；已有 best 后只向上补更高档，并给有限宽限等高分，到点先交付。
@@ -755,7 +767,7 @@ String buildLxRuntimeCode({
   return buffer.toString();
 }
 
-/// 生成无网络探测用的入口脚本：执行脚本并等待 `send(inited, ...)`，把结果放进
+/// 生成无网络探测用的入口脚本：执行脚本并等待 `send(inited, ...)`，把结果放进一个只读来源的常量里供宿主读取。
 String buildLxProbeCode(String scriptCode) {
   final buffer = StringBuffer()
     ..writeln('globalThis.__KS_LX_PROBE = true;')

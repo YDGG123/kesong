@@ -13,7 +13,7 @@
 | 参考项目 | 仓库地址 | 许可证 | 对应能力 |
 | --- | --- | --- | --- |
 | MoeKoeMusic | <https://github.com/MoeKoeMusic/MoeKoeMusic>（原 `iAJue/MoeKoeMusic`） | GPL-2.0 | 早期产品形态，以及酷狗概念版账号、云歌单、歌单增删、每日 VIP 等接口方案调研；最终 Flutter 与插件实现独立重写，未复用源码 |
-| KuGouMusicApi | <https://github.com/MakcRe/KuGouMusicApi> | MIT | 酷狗搜索、歌词、取流、账号歌单、喜欢、私人 FM、每日推荐、概念版身份与设备注册等接口协议与参数结构 |
+| KuGouMusicApi | <https://github.com/MakcRe/KuGouMusicApi> | MIT | 酷狗搜索、歌词、取流、账号歌单、喜欢、私人 FM、每日推荐、概念版身份与设备注册等接口协议与参数结构；歌单搜索（`/v1/search/special`）与公开歌单曲目（`/pubsongs/v2/get_other_list_file_nofilt`）的协议字段参考 |
 
 ## 二、QQ 音乐能力
 
@@ -29,8 +29,16 @@
 | lyren | <https://github.com/huxint/lyren> | MIT | 账号偏好类接口走签名路 `musics.fcg?sign=<zzc>` 的客户端路由调研；其 `ct=20` 档案实测被拒，未采用 |
 | QQMusicApi_HelperNext | <https://github.com/LeeDespo/QQMusicApi_HelperNext> | GPL-3.0 | 「不喜欢」当前采用的 Web 账号档案与 `zzc` 签名协议（经真机验证） |
 | 腾讯 QQ 音乐开放平台文档 | <https://developer.y.qq.com/docs/edge_harmony#/feature/openApi> | 官方公开文档 | 猜你喜欢为个性化推荐流、请求间隔不低于 500ms 的行为约束 |
+| musicdl（`CharlesPikachu`） | <https://github.com/CharlesPikachu/musicdl> | PolyForm Noncommercial 1.0.0 | QQ 音乐歌单搜索（`music.search.SearchCgiService` / `DoSearchForQQMusicMobile`，`search_type:3`，`item_songlist` 字段）与公开歌单详情（`fcg_ucc_getcdinfo_byids_cp.fcg`）协议字段调研；仅核对协议，未复用源码 |
+| uta QQ 协议笔记 | <https://docs.rs/crate/uta/0.1.1/source/docs/qq-protocol.md> | 文档参考（Rust crate 源码文档） | QQ 音乐歌单搜索与公开歌单详情接口路径、参数与返回结构交叉核对 |
 
-## 三、第三方补源与洛雪（LX Music）脚本兼容
+## 三、网易云音乐能力
+
+| 参考项目 | 仓库地址 | 许可证 | 对应能力 |
+| --- | --- | --- | --- |
+| NeteaseCloudMusicApi（`MFC-Creations` 社区维护分支） | <https://github.com/MFC-Creations/NeteaseCloudMusicApi> | MIT | 私人漫游 `module/radio_fm_personal_mode.js` 的协议参数：`/api/v1/radio/get` 通过 `mode`（`DEFAULT` / `FAMILIAR` / `EXPLORE` / `SCENE_RCMD`）与 `subMode`（`EXERCISE` / `FOCUS` / `NIGHT_EMO`）切换听歌模式与场景；歌曲与歌单搜索对应 `cloudsearch` 的 `type:1000`（返回 `result.playlists[]` 与 `playlistCount`），公开歌单详情走 `/api/v6/playlist/detail`；经真实账号核对返回后独立实现，未复制源码 |
+
+## 四、第三方补源与洛雪（LX Music）脚本兼容
 
 | 参考项目 / 服务 | 地址 | 许可证 / 类型 | 对应能力 |
 | --- | --- | --- | --- |
@@ -42,13 +50,13 @@
 | 布谷音乐 | <https://buguyy.top/> | 非开源第三方服务 | QQ / 酷狗 / 酷我 / 网易云社区备用音源解析 |
 | 米兔音乐 | <https://www.qqmp3.vip/> | 非开源第三方服务 | QQ / 酷狗 / 酷我 / 网易云社区备用音源解析 |
 
-## 四、界面与布局参考
+## 五、界面与布局参考
 
 | 参考项目 | 仓库地址 | 许可证 | 对应能力 |
 | --- | --- | --- | --- |
 | Harmony-Music | <https://github.com/anandnet/Harmony-Music> | GPL-3.0 | 手机横屏播放页双栏与响应式布局思路；后续横屏界面已按可颂自己的设计稿重做 |
 
-## 五、源码内置组件
+## 六、源码内置组件
 
 | 组件 | 仓库地址 | 许可证 | 用途 |
 | --- | --- | --- | --- |

@@ -32,7 +32,7 @@ class PluginException implements Exception {
   String toString() => 'PluginException($code): $message';
 }
 
-/// 错误码常量（§7.7）。
+/// 错误码常量。
 abstract final class PluginErrorCodes {
   // 宿主自身抛出的码
   static const String permissionDenied = 'permission-denied';

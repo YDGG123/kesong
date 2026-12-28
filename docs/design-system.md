@@ -50,8 +50,8 @@
 
 ## 品牌与吉祥物
 
-- **图标「可颂唱片」**：`KesongLogoMark` 渲染 `assets/branding/app_icon.png`（奶油）/ `app_icon_jelly.png`（青提），1024 母版在 `docs/branding/kesong-icon.png`。
-- **吉祥物「酥酥」**：奶油 / 琉璃各 7 种姿态透明 PNG（`assets/mascot/{cream,jelly}/{hero,sleep,search,sun,radio,heart,sad}.png`），统一由 `KesongMascot` / `KesongMascotTip` / `KesongStateView(mascot:)` 使用；新增姿态两套都要补齐。`KesongMascot` 常驻上下轻弹 + 左右轻摆 + 呼吸缩放，按姿态区分幅度与节奏，只在 Widget 测试绑定（`KesongMascotMotion.isTestBinding`）和「减弱动效」时停住。
+- **图标「可颂唱片」**：`KesongLogoMark` 渲染 `assets/branding/app_icon.webp`（奶油）/ `app_icon_jelly.webp`（青提），1024 母版在 `docs/branding/kesong-icon.png`。
+- **吉祥物「酥酥」**：奶油 / 琉璃各 7 种姿态透明无损 WebP（`assets/mascot/{cream,jelly}/{hero,sleep,search,sun,radio,heart,sad}.webp`），统一由 `KesongMascot` / `KesongMascotTip` / `KesongStateView(mascot:)` 使用；新增姿态两套都要补齐。`KesongMascot` 常驻上下轻弹 + 左右轻摆 + 呼吸缩放，按姿态区分幅度与节奏，只在 Widget 测试绑定（`KesongMascotMotion.isTestBinding`）和「减弱动效」时停住。
 
 ## 通用组件（`lib/core/widgets`）
 
@@ -97,5 +97,5 @@
 - **最近播放（`/recents`）/ 离线缓存（`/cache`）**：缓存页含容量环、收藏优先保留 / 换源自动升级说明、已缓存歌曲与删除。
 - **不喜欢的歌（`/dislikes`）**：从设置页「播放」分组进入，支持恢复推荐与清空二次确认。
 - **登录弹层**：底部弹层含扫码登录 / 手机号登录两个 tab；统一按酷狗概念版身份，无「官方网页登录」入口；风控时拉起原生人机验证弹层。
-- **设置（`/settings`）**：固定毛玻璃页头（`BackdropFilter` + 背景色 86% + `colors.line` 底部分隔线）；四个分组「外观 / 播放 / 体验 / 关于」；主题风格双预览（88dp 迷你场景 + 酥酥图片）、明暗模式、歌词字号、音质偏好与「不喜欢的歌」；体验卡保留触感反馈 / 减弱动效；关于卡展示「可颂音乐」「Kesong Music」、版本号与检查更新；页脚为酥酥提示 + 「第三方组件许可」。
+- **设置（`/settings`）**：固定毛玻璃页头（`BackdropFilter` + 背景色 86% + `colors.line` 底部分隔线）；四个分组「外观 / 播放 / 体验 / 关于」；主题风格双预览（88dp 迷你场景 + 酥酥图片）、明暗模式、歌词字号、音质偏好与「不喜欢的歌」；体验卡保留触感反馈 / 减弱动效；关于卡展示「可颂音乐」「Kesong Music」、版本号（不展示构建号）与检查更新；页脚为酥酥提示 + 「第三方组件许可」。
 - **设计系统（`/design`）**：色板、文字、按钮、胶囊、圆角、骨架屏、空状态总览（验收页）。

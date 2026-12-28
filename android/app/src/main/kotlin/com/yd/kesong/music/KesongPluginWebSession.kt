@@ -221,6 +221,22 @@ class KesongPluginWebSession(
                     return false
                 }
 
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    errorResponse: android.webkit.WebResourceResponse,
+                ) {
+                    if (captchaMode && request.isForMainFrame && !initialPageLoaded) {
+                        val status = errorResponse.statusCode
+                        if (status >= 400) {
+                            finishError(
+                                "unavailable",
+                                "安全验证页面打不开（HTTP $status），请稍后重试或改用扫码登录",
+                            )
+                        }
+                    }
+                }
+
                 override fun onPageFinished(view: WebView, loadedUrl: String) {
                     if (captchaMode) {
                         if (!initialPageLoaded) {

@@ -129,9 +129,11 @@ class PluginSmsCodeResult {
   static const Set<String> trustedCaptchaDomains = <String>{
     'qq.com',
     'tencent.com',
+    '163.com',
+    '163yun.com',
   };
 
-  /// 只允许腾讯官方 HTTPS 安全验证页，防止插件把宿主当成任意链接跳板。
+  /// 只允许官方机构提供的 HTTPS 安全验证页，防止插件把宿主当成任意链接跳板。
   static String? validateCaptchaUrl(String raw) {
     final text = raw.trim();
     if (text.isEmpty || text.length > 2048) return null;
@@ -188,6 +190,45 @@ class PluginSmsCodeResult {
   static int _clampRetry(num value) {
     return value.round().clamp(1000, 300000);
   }
+}
+
+/// 插件 `smsLogin` 返回 `{captchaUrl: ...}` 时由宿主抛出：平台在最终登录校验阶段要求先完成官方安全验证，验证完成后再重试登录。
+@immutable
+class PluginSmsCaptchaRequired implements Exception {
+  const PluginSmsCaptchaRequired(this.captchaUrl);
+
+  final String captchaUrl;
+
+  static PluginSmsCaptchaRequired? tryParse(Object? raw) {
+    if (raw is! Map || raw['captchaUrl'] == null) return null;
+    final result = PluginSmsCodeResult.parse(raw);
+    final captchaUrl = result.captchaUrl;
+    if (captchaUrl == null) return null;
+    return PluginSmsCaptchaRequired(captchaUrl);
+  }
+
+  @override
+  String toString() => 'PluginSmsCaptchaRequired';
+}
+
+/// 插件 `smsLogin` 返回 `{webLoginRequired: true, message: ...}` 时由宿主抛出：手机号验证码登录被平台风控拦截，且没有可直接打开的验证页，改在手机号页内打开平台官方网页登录兜底。
+@immutable
+class PluginSmsWebLoginRequired implements Exception {
+  const PluginSmsWebLoginRequired({this.message = '网易云要求行为验证，请在官方网页完成登录。'});
+
+  final String message;
+
+  static PluginSmsWebLoginRequired? tryParse(Object? raw) {
+    if (raw is! Map || raw['webLoginRequired'] != true) return null;
+    final rawMessage = raw['message'];
+    final message = rawMessage is String && rawMessage.trim().isNotEmpty
+        ? rawMessage.trim()
+        : '网易云要求行为验证，请在官方网页完成登录。';
+    return PluginSmsWebLoginRequired(message: message);
+  }
+
+  @override
+  String toString() => 'PluginSmsWebLoginRequired';
 }
 
 /// 插件 `auth@1` 返回的二维码登录票据。
@@ -343,7 +384,7 @@ class PluginSmsAccountOption {
   final int? level;
 }
 
-/// 插件 `smsLogin` 返回 `{selectionRequired: true, accounts: [...]}` 时由宿主抛出，
+/// 插件 `smsLogin` 返回 `{selectionRequired: true, accounts: [...]}` 时由宿主抛出，登录弹层据此展示账号选择列表；选定后带 `selectedUserId` 重新调用 `smsLogin`。
 @immutable
 class PluginSmsAccountSelectionRequired implements Exception {
   const PluginSmsAccountSelectionRequired(this.accounts);

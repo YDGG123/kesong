@@ -185,7 +185,7 @@ final updateClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
-/// 自动检查默认在真机/模拟器开启；Widget 测试默认关闭，避免启动时的网络与计时器
+/// 自动检查默认在真机/模拟器开启；Widget 测试默认关闭，避免启动时的网络与计时器干扰其它用例，自动检查相关用例显式覆盖为 true。
 final updateAutoCheckEnabledProvider = Provider<bool>((ref) {
   return !KesongMascotMotion.isTestBinding;
 });
@@ -427,7 +427,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// 自动检查：不改变 `checking/error` 等手动检查状态，不覆盖下载/已下载状态，
+  /// 自动检查：不改变 `checking/error` 等手动检查状态，不覆盖下载/已下载状态，失败完全静默。冷启动时若有上次未处理的更新提醒会忽略节流补查一次，保证重启后常驻提醒不会因为 12 小时节流而消失。
   Future<void> autoCheckIfDue({bool coldStart = false}) async {
     if (!ref.read(updateAutoCheckEnabledProvider)) return;
     if (_silentInFlight || !_canAutoCheck(state)) return;
@@ -488,7 +488,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// 关闭更新条：忽略当前这个版本（含构建号），之后不再提示；
+  /// 关闭更新条：忽略当前这个版本（含构建号），之后不再提示。
   Future<void> dismissNotice() async {
     await _ensureMetaLoaded();
     if (!ref.mounted) return;

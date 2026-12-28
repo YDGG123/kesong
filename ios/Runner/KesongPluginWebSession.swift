@@ -451,6 +451,24 @@ private final class KesongWebSessionController: UIViewController, WKNavigationDe
 
   func webView(
     _ webView: WKWebView,
+    decidePolicyFor navigationResponse: WKNavigationResponse,
+    decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+  ) {
+    if captchaMode,
+      !initialPageLoaded,
+      let http = navigationResponse.response as? HTTPURLResponse,
+      http.statusCode >= 400
+    {
+      let status = http.statusCode
+      decisionHandler(.cancel)
+      finish(.failed(message: "安全验证页面打不开（HTTP \(status)），请稍后重试或改用扫码登录"))
+      return
+    }
+    decisionHandler(.allow)
+  }
+
+  func webView(
+    _ webView: WKWebView,
     decidePolicyFor navigationAction: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {

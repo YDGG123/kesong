@@ -116,12 +116,15 @@ class ActiveAccount {
   bool get hasMultipleSources => sources.length > 1;
 }
 
+/// main() 在首帧前预读的上次选中账号来源，避免冷启动先落到默认来源。
+final initialAccountSourceProvider = Provider<String?>((ref) => null);
+
 final activeAccountSourceSelectionProvider =
     NotifierProvider<ActiveAccountSourceSelectionNotifier, String?>(
       ActiveAccountSourceSelectionNotifier.new,
     );
 
-/// 是否已完成启动时的账号来源恢复。发现页用它判断首帧该先显示本地缓存，
+/// 是否已完成启动时的账号来源恢复。发现页用它判断首帧该先显示本地缓存，避免把缓存里的「猜你喜欢」误判成当前来源不匹配而先闪一下「私人 FM」。
 final activeAccountSourceRestoredProvider =
     NotifierProvider<ActiveAccountSourceRestoredNotifier, bool>(
       ActiveAccountSourceRestoredNotifier.new,
@@ -143,6 +146,16 @@ class ActiveAccountSourceSelectionNotifier extends Notifier<String?> {
   @override
   String? build() {
     _userSelected = false;
+    final initial = ref.read(initialAccountSourceProvider)?.trim() ?? '';
+    if (initial.isNotEmpty) {
+      // 首帧前已拿到上次选中的来源：立即生效，只要补一个微任务标记恢复完成。
+      Future<void>.microtask(() {
+        if (ref.mounted) {
+          ref.read(activeAccountSourceRestoredProvider.notifier).markRestored();
+        }
+      });
+      return initial;
+    }
     unawaited(_restore());
     return null;
   }

@@ -72,6 +72,9 @@ class DislikeState {
 
 const Object _unset = Object();
 
+/// 不喜欢同步后的场景反馈类型：没有账号级统一「不喜欢列表」的来源（例如网易云）只能在具体场景里反馈，宿主按场景决定提示文案。
+enum DislikeFeedbackScene { none, fm, daily }
+
 @immutable
 class DislikeOutcome {
   const DislikeOutcome({
@@ -80,6 +83,8 @@ class DislikeOutcome {
     required this.matchFailed,
     this.syncSupported = true,
     this.accountLabel = '酷狗',
+    this.scene = DislikeFeedbackScene.none,
+    this.sceneFeedbackFailed = false,
   });
 
   final bool loggedIn;
@@ -92,8 +97,44 @@ class DislikeOutcome {
   /// 当前账号的平台名（酷狗 / QQ 音乐 / …），用于提示文案。
   final String accountLabel;
 
+  /// 本次「不喜欢」命中的场景反馈（私人漫游 / 每日推荐）。
+  final DislikeFeedbackScene scene;
+
+  /// 场景反馈是否失败（失败不阻断本地标记，只在提示里说明）。
+  final bool sceneFeedbackFailed;
+
+  DislikeOutcome copyWith({
+    DislikeFeedbackScene? scene,
+    bool? sceneFeedbackFailed,
+  }) {
+    return DislikeOutcome(
+      loggedIn: loggedIn,
+      synced: synced,
+      matchFailed: matchFailed,
+      syncSupported: syncSupported,
+      accountLabel: accountLabel,
+      scene: scene ?? this.scene,
+      sceneFeedbackFailed: sceneFeedbackFailed ?? this.sceneFeedbackFailed,
+    );
+  }
+
   String get message {
-    if (!syncSupported) return '已标为不喜欢，当前账号仅在本机生效';
+    if (!syncSupported) {
+      switch (scene) {
+        case DislikeFeedbackScene.fm:
+          if (sceneFeedbackFailed) {
+            return '已标为不喜欢，但私人漫游反馈没成功，仅在本机生效';
+          }
+          return '已标为不喜欢，私人漫游会少推这类歌';
+        case DislikeFeedbackScene.daily:
+          if (sceneFeedbackFailed) {
+            return '已标为不喜欢，但每日推荐反馈没成功，仅在本机生效';
+          }
+          return '已标为不喜欢，每日推荐会少推这类歌';
+        case DislikeFeedbackScene.none:
+          return '已标为不喜欢，当前账号仅在本机生效';
+      }
+    }
     if (!loggedIn) return '已标为不喜欢，登录$accountLabel账号后会同步到官方';
     if (matchFailed) {
       return '已标为不喜欢（$accountLabel曲库里没找到同款，仅在本机生效）';
@@ -253,7 +294,7 @@ class DislikeController extends Notifier<DislikeState> {
     }
   }
 
-  /// 标为「不喜欢」：先写入当前账号来源的本地列表，登录且当前平台支持时再
+  /// 标为「不喜欢」：先写入当前账号来源的本地列表，登录且当前平台支持时再写入该平台官方黑名单；不会碰其他平台的账号或列表。
   Future<DislikeOutcome> dislike(Track track) async {
     await _ensureLoaded();
     final sourceId = _sourceId;

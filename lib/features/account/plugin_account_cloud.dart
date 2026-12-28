@@ -7,6 +7,7 @@ import '../../core/storage/key_value_store.dart';
 
 import '../plugins/auth/plugin_account_manager.dart';
 import '../plugins/capabilities/plugin_cloud_adapter.dart';
+import '../plugins/manager/plugin_manager.dart';
 import 'active_account.dart';
 
 export 'active_account.dart' show kCloudAccountSourceId;
@@ -135,13 +136,39 @@ final discoveryEntriesCacheProvider = Provider<DiscoveryEntriesCache>(
 /// 当前账号来源在发现页的动态推荐入口卡片（例如 QQ 音乐的猜你喜欢）。
 final recommendationEntriesProvider =
     FutureProvider.autoDispose<RecommendationEntriesSnapshot>((ref) async {
-      final active = ref.watch(activeAccountProvider);
-      final sourceId = active.sourceId;
+      // 只关心来源与是否就绪：账号登录态 / 会员状态变化不应重复请求推荐入口。
+      final active = ref.watch(
+        activeAccountProvider.select(
+          (value) => (sourceId: value.sourceId, pluginReady: value.pluginReady),
+        ),
+      );
+      final selectedRaw = ref.watch(activeAccountSourceSelectionProvider);
+      final selected = selectedRaw?.trim() ?? '';
+      final pluginBootstrapped = ref.watch(
+        pluginManagerProvider.select((state) => state.bootstrapped),
+      );
+      // 冷启动时上次选中的来源已恢复，但对应插件可能还没启动完，
+      // activeAccountProvider 会暂时落到先启动的别家来源；这期间不请求、不写缓存，
+      // 只按选中来源返回本地快照，避免把过渡来源记成 lastSourceId。
+      final waitingForSelected =
+          !pluginBootstrapped &&
+          selected.isNotEmpty &&
+          selected != active.sourceId;
+      final sourceId = waitingForSelected ? selected : active.sourceId;
       final gateway = ref.watch(pluginCloudGatewayProvider);
       final cache = ref.read(discoveryEntriesCacheProvider);
       final store = ref.read(keyValueStoreProvider);
-      if (!active.pluginReady) {
-        // 冷启动插件尚未恢复时先复用上次结果，避免卡片底色闪动。
+      if (!active.pluginReady || waitingForSelected) {
+        // 冷启动插件尚未恢复时先复用对应来源的缓存，避免卡片底色闪动。
+        if (cache.containsSource(sourceId)) {
+          return (sourceId: sourceId, entries: cache.entriesFor(sourceId));
+        }
+        if (waitingForSelected) {
+          return (
+            sourceId: sourceId,
+            entries: const <PluginRecommendationEntry>[],
+          );
+        }
         return cache.latest ??
             (sourceId: sourceId, entries: const <PluginRecommendationEntry>[]);
       }
@@ -158,7 +185,9 @@ final recommendationEntriesProvider =
       }
       try {
         final entries = await gateway.getRecommendationEntries(sourceId);
-        if (ref.mounted) cache.record(store, sourceId, entries);
+        if (ref.mounted && sourceId == active.sourceId) {
+          cache.record(store, sourceId, entries);
+        }
         return (sourceId: sourceId, entries: entries);
       } catch (_) {
         return (sourceId: sourceId, entries: cache.entriesFor(sourceId));
@@ -179,7 +208,7 @@ String? pluginCloudAccountUserId(Ref ref, {String? sourceId}) {
   );
 }
 
-/// 当前账号来源是否支持官方「不喜欢」列表同步（酷狗、QQ 音乐及后续新增平台
+/// 当前账号来源是否支持官方「不喜欢」列表同步（酷狗、QQ 音乐及后续新增平台只要插件声明了 `mutations@1` 的 `getDislikes` / `editDislikes` 就支持）。
 final dislikeSyncSupportedProvider = Provider<bool>((ref) {
   final active = ref.watch(activeAccountProvider);
   if (!active.pluginReady) {

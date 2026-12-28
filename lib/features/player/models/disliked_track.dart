@@ -6,7 +6,7 @@ import 'track.dart';
 /// 旧版本地条目的默认归属来源（旧版只有酷狗账号支持官方「不喜欢」同步）。
 const String kLegacyDislikeSourceId = 'kugou';
 
-/// 取一首歌在当前来源官方「不喜欢」接口里的条目标识（保留原始大小写，
+/// 取一首歌在当前来源官方「不喜欢」接口里的条目标识（保留原始大小写，写官方接口时原样传递；入库和比较时再统一转小写）。
 String trackOfficialDislikeRef(Track track) {
   final explicit = track.data['dislikeRef'];
   if (explicit != null) {

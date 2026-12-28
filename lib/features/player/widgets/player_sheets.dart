@@ -34,14 +34,16 @@ Future<T?> showKesongSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool landscapeRightDrawer = true,
+  bool barrierDismissible = true,
+  bool useRootNavigator = true,
 }) {
   if (landscapeRightDrawer && kesongIsCompactLandscape(context)) {
     // 手机横屏右侧抽屉（画板 05B-05）：右滑入、394pt 宽玻璃面板，
     // 上下右各留安全边距，左侧保留柔和遮罩可点关闭；叠开子弹层同样 push 到根 Navigator。
     return showGeneralDialog<T>(
       context: context,
-      useRootNavigator: true,
-      barrierDismissible: true,
+      useRootNavigator: useRootNavigator,
+      barrierDismissible: barrierDismissible,
       barrierLabel: '关闭弹层',
       barrierColor: Colors.black.withValues(alpha: 0.28),
       transitionDuration: KesongMotion.slow,
@@ -111,8 +113,10 @@ Future<T?> showKesongSheet<T>({
   }
   return showModalBottomSheet<T>(
     context: context,
-    useRootNavigator: true,
+    useRootNavigator: useRootNavigator,
     isScrollControlled: true,
+    isDismissible: barrierDismissible,
+    enableDrag: barrierDismissible,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.34),
     builder: (sheetContext) {

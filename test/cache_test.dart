@@ -557,6 +557,32 @@ void main() {
       expect(h.state.entries[t.id]!.upgradeSkippedFor, 'high');
     });
 
+    test('在线回传同档文件：不重复下载，补写升级跳过标记', () async {
+      final h = _CacheHarness();
+      await h.boot();
+      final t = _track('H8');
+
+      await h.controller.cachePlayback(
+        track: t,
+        url: const PlayUrl(url: 'https://cdn.test/std.mp3', bitrate: 128000),
+        via: t,
+      );
+      await _waitFor(() => h.state.entries[t.id] != null);
+      final callsBefore = h.native.cacheCalls.length;
+      expect(h.state.entries[t.id]!.upgradeSkippedFor, isNull);
+
+      await h.controller.cachePlayback(
+        track: t,
+        url: const PlayUrl(url: 'https://cdn.test/std2.mp3', bitrate: 128000),
+        via: t,
+        preference: AudioQualityPreference.lossless,
+      );
+
+      expect(h.native.cacheCalls.length, callsBefore);
+      expect(h.state.entries[t.id]!.bitrate, 128000);
+      expect(h.state.entries[t.id]!.upgradeSkippedFor, 'lossless');
+    });
+
     test('下载进度事件按曲目 id 展示，换源临时 key 归一到原曲目', () async {
       final native = FakeCacheNative()..onSize = ((url, key) => 2_000_000);
       final h = _CacheHarness(native: native);
@@ -1262,7 +1288,7 @@ void main() {
       expect(h.state.lyric.lines, hasLength(2));
     });
 
-    test('无损优先遇到标准缓存：先在线升级，成功后播放无损流并替换缓存', () async {
+    test('无损优先遇到标准缓存：先本地秒播，后台升级成功后替换缓存供下次播放', () async {
       final store = MemoryKeyValueStore();
       final native = FakeCacheNative();
       native.putFile(kTrackA.id, 1000000);
@@ -1277,33 +1303,45 @@ void main() {
           ).toJson(),
         }),
       );
+      final gate = Completer<PlayUrl>();
       var resolves = 0;
       final h = _PlayerCacheHarness(
         store: store,
         native: native,
         configure: (kugou) {
-          kugou.onResolve = (track) async {
+          kugou.onResolve = (track) {
             resolves++;
-            return const PlayUrl(
-              url: 'https://example.test/lossless-a.flac',
-              format: 'flac',
-              bitrate: 999000,
-            );
+            return gate.future;
           };
         },
       );
       await h.boot();
-      await h.controller.playTrack(kTrackA);
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.lossless);
 
+      // 在线升级还在等网络，本次播放不应被阻塞：先用本地文件起播。
+      await h.controller.playTrack(kTrackA);
       expect(resolves, 1);
-      expect(h.engine.loads.single.url, 'https://example.test/lossless-a.flac');
+      expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
       expect(h.state.status, PlaybackStatus.playing);
-      expect(h.state.playbackBitrate, 999000);
+      expect(h.state.resolverName, '离线缓存');
+      expect(h.state.playbackBitrate, 128000);
+
+      gate.complete(
+        const PlayUrl(
+          url: 'https://example.test/lossless-a.flac',
+          format: 'flac',
+          bitrate: 999000,
+        ),
+      );
       await _waitFor(
         () => h.cache.entries[kTrackA.id]?.bitrate == 999000,
-        reason: '播放无损流后应在后台把标准缓存替换成无损',
+        reason: '后台升级拿到无损后应替换缓存，供下次播放使用',
       );
-      expect(h.cache.entries[kTrackA.id]?.bitrate, 999000);
+      // 当前播放仍是本地文件，不会被后台升级打断。
+      expect(h.engine.loads.length, 1);
+      expect(h.state.resolverName, '离线缓存');
     });
 
     test('已记下升级无改善的标准缓存：无损起播直接播本地，不再反复在线取流', () async {
@@ -1345,6 +1383,187 @@ void main() {
 
       expect(resolves, 0);
       expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
+      expect(h.state.status, PlaybackStatus.playing);
+    });
+
+    test('已下载保留的标准缓存：无损偏好直接本地播放，不再在线升级', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 1000000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            file: '/fake/audio/kugou_hashA.m4a',
+            kbps: 128,
+            bitrate: 128000,
+            downloaded: true,
+          ).toJson(),
+        }),
+      );
+      var resolves = 0;
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async {
+            resolves++;
+            return const PlayUrl(
+              url: 'https://example.test/should-not.flac',
+              format: 'flac',
+              bitrate: 999000,
+            );
+          };
+        },
+      );
+      await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.lossless);
+
+      await h.controller.playTrack(kTrackA);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(resolves, 0);
+      expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
+      expect(h.state.status, PlaybackStatus.playing);
+      expect(h.state.resolverName, '离线缓存');
+      expect(h.cache.entries[kTrackA.id]!.downloaded, isTrue);
+    });
+
+    test('后台升级只返回同档：保留本地缓存并记下跳过 TTL，第二次播放不再取流', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 1000000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            file: '/fake/audio/kugou_hashA.m4a',
+            kbps: 128,
+            bitrate: 128000,
+          ).toJson(),
+        }),
+      );
+      var resolves = 0;
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async {
+            resolves++;
+            return const PlayUrl(
+              url: 'https://example.test/std-same.mp3',
+              format: 'mp3',
+              bitrate: 128000,
+            );
+          };
+        },
+      );
+      await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.lossless);
+
+      await h.controller.playTrack(kTrackA);
+      expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
+      expect(h.state.status, PlaybackStatus.playing);
+      await _waitFor(
+        () => h.cache.entries[kTrackA.id]?.upgradeSkippedFor == 'lossless',
+        reason: '后台返回同档时应写入升级跳过标记',
+      );
+      expect(native.cacheCalls, isEmpty);
+      expect(h.cache.entries[kTrackA.id]!.bitrate, 128000);
+
+      await h.controller.playTrack(kTrackA);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(resolves, 1);
+      expect(h.engine.loads.last.url, 'file:///fake/audio/kugou_hashA.m4a');
+    });
+
+    test('后台升级失败或超时也写跳过 TTL：本地继续播，第二次播放不再取流', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 1000000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            file: '/fake/audio/kugou_hashA.m4a',
+            kbps: 128,
+            bitrate: 128000,
+          ).toJson(),
+        }),
+      );
+      var resolves = 0;
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        configure: (kugou) {
+          kugou.onResolve = (track) async {
+            resolves++;
+            throw const SourceException('网络超时');
+          };
+        },
+      );
+      await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.lossless);
+
+      await h.controller.playTrack(kTrackA);
+      expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
+      expect(h.state.status, PlaybackStatus.playing);
+      await _waitFor(
+        () => h.cache.entries[kTrackA.id]?.upgradeSkippedFor == 'lossless',
+        reason: '后台升级失败后也要写入跳过标记',
+      );
+
+      await h.controller.playTrack(kTrackA);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(resolves, 1);
+      expect(h.state.status, PlaybackStatus.playing);
+    });
+
+    test('缓存断点恢复后点播放：本地加载也带断点起播位置', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 1000000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            file: '/fake/audio/kugou_hashA.m4a',
+            kbps: 128,
+            bitrate: 128000,
+            downloaded: true,
+          ).toJson(),
+        }),
+      );
+      await store.setString(
+        'kesong.player.session.v1',
+        jsonEncode(<String, Object?>{
+          'track': kTrackA.toJson(),
+          'queue': <Object?>[kTrackA.toJson()],
+          'index': 0,
+          'position': 42.0,
+          'rate': 1.0,
+          'mode': 'order',
+        }),
+      );
+      final h = _PlayerCacheHarness(store: store, native: native);
+      await h.boot();
+      expect(h.state.track, kTrackA);
+      expect(h.state.status, PlaybackStatus.idle);
+
+      await h.controller.toggle();
+      expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
+      expect(h.engine.loads.single.startAt, 42);
+      expect(h.engine.seeks, <double>[42]);
       expect(h.state.status, PlaybackStatus.playing);
     });
 

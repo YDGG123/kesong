@@ -31,8 +31,13 @@ class KesongLogoMark extends StatelessWidget {
       ),
       child: Image.asset(
         colors.isJelly
-            ? 'assets/branding/app_icon_jelly.png'
-            : 'assets/branding/app_icon.png',
+            ? 'assets/branding/app_icon_jelly.webp'
+            : 'assets/branding/app_icon.webp',
+        width: size,
+        height: size,
+        cacheWidth: size.ceil(),
+        cacheHeight: size.ceil(),
+        useLogicalCacheSize: true,
         fit: BoxFit.cover,
         filterQuality: FilterQuality.medium,
         semanticLabel: '可颂',

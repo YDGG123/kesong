@@ -14,7 +14,10 @@ import '../../../core/storage/key_value_store.dart';
 import '../../../core/widgets/kesong_background.dart';
 import '../../../core/widgets/kesong_card.dart';
 import '../../../core/widgets/kesong_mascot.dart';
+import '../../../core/widgets/kesong_landscape_secondary.dart';
 import '../../../core/widgets/kesong_page_header.dart';
+import '../../../core/widgets/kesong_responsive.dart';
+import '../../../core/widgets/kesong_state_view.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../../core/widgets/kesong_skeleton.dart';
 import '../manager/plugin_manager.dart';
@@ -682,6 +685,25 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     final sourceUpdateCount =
         updateItems.length - accountUpdateCount - lxUpdateCount;
 
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscape(
+        context,
+        colors: colors,
+        theme: theme,
+        state: state,
+        sourcesState: sourcesState,
+        entries: entries,
+        updateItems: updateItems,
+        accountEntries: accountEntries,
+        sourceEntries: sourceEntries,
+        lxEntries: lxEntries,
+        reduceMotion: reduceMotion,
+        accountUpdateCount: accountUpdateCount,
+        sourceUpdateCount: sourceUpdateCount,
+        lxUpdateCount: lxUpdateCount,
+      );
+    }
+
     return Scaffold(
       backgroundColor: colors.bg,
       body: KesongBackground(
@@ -1038,6 +1060,323 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLandscape(
+    BuildContext context, {
+    required KesongColors colors,
+    required ThemeData theme,
+    required PluginManagerState state,
+    required PluginSourcesState sourcesState,
+    required List<PluginEntryState> entries,
+    required List<PluginUpdateItem> updateItems,
+    required List<PluginEntryState> accountEntries,
+    required List<PluginEntryState> sourceEntries,
+    required List<PluginEntryState> lxEntries,
+    required bool reduceMotion,
+    required int accountUpdateCount,
+    required int sourceUpdateCount,
+    required int lxUpdateCount,
+  }) {
+    final left = ListView(
+      key: const ValueKey<String>('plugins-landscape-actions'),
+      padding: const EdgeInsets.only(bottom: 4),
+      children: <Widget>[
+        const PluginSafetyNotice(),
+        const SizedBox(height: KesongSpace.sm),
+        if (_actionError != null) ...<Widget>[
+          KeyedSubtree(
+            key: _actionErrorKey,
+            child: _ActionErrorCard(
+              message: _actionError!,
+              onRetry: _retryAction,
+              onDismiss: _clearActionError,
+            ),
+          ),
+          const SizedBox(height: KesongSpace.sm),
+        ],
+        KesongCard(
+          key: const ValueKey<String>('plugins-lx-entry-card'),
+          padding: EdgeInsets.zero,
+          child: _InstallMethodRow(
+            key: const ValueKey<String>('plugins-import-lx'),
+            icon: Icons.music_note_rounded,
+            title: '添加洛雪音源',
+            subtitle: '导入 LX Music 第三方 .js 音源脚本',
+            trailing: _picking
+                ? const Icon(Icons.hourglass_top_rounded)
+                : Icon(Icons.chevron_right_rounded, color: colors.muted),
+            onTap: _picking ? null : _importLxScript,
+          ),
+        ),
+        const SizedBox(height: KesongSpace.sm),
+        _SectionHeading(
+          icon: Icons.add_rounded,
+          title: '安装与管理',
+          subtitle: '安装 .mplugin 插件包，或从插件源发现更多',
+          tone: PluginGroupTone(
+            background: colors.surfaceSoft,
+            foreground: colors.inkSoft,
+          ),
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        KesongCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              _InstallMethodRow(
+                key: const ValueKey<String>('plugins-install-from-file'),
+                icon: Icons.folder_open_rounded,
+                title: '从文件安装',
+                subtitle: _picking ? '正在打开文件选择器…' : '选择本地 .mplugin 或 .zip 插件包',
+                trailing: Icon(
+                  _picking
+                      ? Icons.hourglass_top_rounded
+                      : Icons.chevron_right_rounded,
+                  color: colors.muted,
+                ),
+                onTap: _picking ? null : _installFromFile,
+              ),
+              Divider(height: 1, indent: 64, color: colors.lineSoft),
+              _InstallMethodRow(
+                key: const ValueKey<String>('plugins-url-toggle'),
+                icon: Icons.link_rounded,
+                title: '从网址安装',
+                subtitle: '粘贴 .mplugin 下载链接',
+                trailing: _ExpandChevron(
+                  expanded: _showUrlPanel,
+                  reduceMotion: reduceMotion,
+                ),
+                onTap: () => setState(() => _showUrlPanel = !_showUrlPanel),
+              ),
+              _InlineAccordionPanel(
+                expanded: _showUrlPanel,
+                reduceMotion: reduceMotion,
+                child: PluginUrlInstallForm(
+                  controller: _urlController,
+                  busy: _urlInstalling,
+                  allowInsecure: ref.read(pluginAllowInsecureDownloadsProvider),
+                  onInstall: _installFromUrl,
+                ),
+              ),
+              Divider(height: 1, indent: 64, color: colors.lineSoft),
+              _InstallMethodRow(
+                key: const ValueKey<String>('plugins-sources-toggle'),
+                icon: Icons.rss_feed_rounded,
+                title: '插件源',
+                subtitle: sourcesState.sources.isEmpty
+                    ? '还没有添加插件源'
+                    : '已内置官方源 · 共 ${sourcesState.sources.length} 个来源',
+                trailing: _ExpandChevron(
+                  expanded: _showSourcesPanel,
+                  reduceMotion: reduceMotion,
+                ),
+                onTap: () =>
+                    setState(() => _showSourcesPanel = !_showSourcesPanel),
+              ),
+              _InlineAccordionPanel(
+                expanded: _showSourcesPanel,
+                reduceMotion: reduceMotion,
+                child: PluginSourceSection(
+                  sourcesState: sourcesState,
+                  installedEntries: entries,
+                  controller: _sourceController,
+                  adding: _addingSource,
+                  refreshingAll: _refreshingAllSources,
+                  busyIds: _distributionBusy,
+                  onAdd: _addSource,
+                  onRefresh: (config) => unawaited(_refreshSource(config)),
+                  onRefreshAll: _refreshAllSources,
+                  onRemove: (config) => unawaited(_removeSource(config)),
+                  onInstallEntry: (config, entry) {
+                    final installed = entries
+                        .where((item) => item.id == entry.id)
+                        .firstOrNull;
+                    final updating =
+                        installed != null &&
+                        comparePluginVersions(
+                              entry.version,
+                              installed.record.version,
+                            ) >
+                            0;
+                    unawaited(
+                      _installSourceEntry(
+                        config: config,
+                        entry: entry,
+                        updating: updating,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    Widget right;
+    if (!state.bootstrapped) {
+      right = const _PluginsLoadingSkeleton();
+    } else if (entries.isEmpty) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.extension_rounded,
+          title: '还没有安装插件',
+          message: '安装 .mplugin 文件后，新的音源会出现在搜索页，播放与歌词由插件提供。',
+          actionLabel: '从文件安装',
+          actionIcon: Icons.folder_open_rounded,
+          onAction: _picking ? null : _installFromFile,
+        ),
+      );
+    } else {
+      right = ListView(
+        key: const ValueKey<String>('plugins-landscape-list'),
+        padding: const EdgeInsets.only(bottom: 4),
+        children: <Widget>[
+          if (updateItems.isNotEmpty) ...<Widget>[
+            PluginUpdatesSection(
+              updates: updateItems,
+              busyIds: _distributionBusy,
+              onUpdate: (item) {
+                if (item.kind == PluginUpdateKind.source) {
+                  unawaited(
+                    _installSourceEntry(
+                      config: item.sourceConfig!,
+                      entry: item.sourceEntry!,
+                      updating: true,
+                    ),
+                  );
+                } else {
+                  unawaited(_updateFromUrlInfo(item));
+                }
+              },
+            ),
+            const SizedBox(height: KesongSpace.sm),
+          ],
+          Padding(
+            padding: const EdgeInsets.only(
+              left: KesongSpace.xs,
+              bottom: KesongSpace.xs,
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '已安装',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.muted,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${entries.length} 个 · 运行中 ${state.runningCount} 个',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _PluginGroupSection(
+            sectionKey: const ValueKey<String>('plugins-section-account'),
+            toggleKey: const ValueKey<String>('plugins-group-toggle-account'),
+            account: true,
+            title: '账号插件',
+            subtitle: '登录、会员与云端歌单，同一时间只用一个账号',
+            icon: Icons.account_circle_rounded,
+            entries: accountEntries,
+            emptyText: '还没有账号插件，账号登录与云端歌单由它提供',
+            expanded: _accountGroupExpanded,
+            reduceMotion: reduceMotion,
+            runningCount: accountEntries
+                .where((entry) => entry.status == PluginStatus.running)
+                .length,
+            updateCount: accountUpdateCount,
+            onToggleExpanded: () => _setGroupExpanded(
+              account: true,
+              expanded: !_accountGroupExpanded,
+            ),
+            busyIds: _busy,
+            onTap: (entry) => context.push('/plugins/${entry.id}'),
+            onToggle: _toggle,
+            onReload: _reload,
+            onUninstall: _uninstall,
+          ),
+          const SizedBox(height: KesongSpace.sm),
+          _PluginGroupSection(
+            sectionKey: const ValueKey<String>('plugins-section-source'),
+            toggleKey: const ValueKey<String>('plugins-group-toggle-source'),
+            account: false,
+            title: '音源插件',
+            subtitle: '搜索、取流和歌词，可以同时启用多个',
+            icon: Icons.library_music_rounded,
+            entries: sourceEntries,
+            emptyText: '还没有音源插件，搜索、取流与歌词由它提供',
+            expanded: _sourceGroupExpanded,
+            reduceMotion: reduceMotion,
+            runningCount: sourceEntries
+                .where((entry) => entry.status == PluginStatus.running)
+                .length,
+            updateCount: sourceUpdateCount,
+            onToggleExpanded: () => _setGroupExpanded(
+              account: false,
+              expanded: !_sourceGroupExpanded,
+            ),
+            busyIds: _busy,
+            onTap: (entry) => context.push('/plugins/${entry.id}'),
+            onToggle: _toggle,
+            onReload: _reload,
+            onUninstall: _uninstall,
+          ),
+          if (lxEntries.isNotEmpty) ...<Widget>[
+            const SizedBox(height: KesongSpace.sm),
+            _PluginGroupSection(
+              sectionKey: const ValueKey<String>('plugins-section-lx'),
+              toggleKey: const ValueKey<String>('plugins-group-toggle-lx'),
+              account: false,
+              tone: _lxGroupTone(colors),
+              title: '洛雪音源',
+              subtitle: 'LX Music .js 脚本，可同时启用多个',
+              icon: Icons.queue_music_rounded,
+              entries: lxEntries,
+              emptyText: '还没有洛雪音源',
+              expanded: _lxGroupExpanded,
+              reduceMotion: reduceMotion,
+              runningCount: lxEntries
+                  .where((entry) => entry.status == PluginStatus.running)
+                  .length,
+              updateCount: lxUpdateCount,
+              onToggleExpanded: () => _setLxGroupExpanded(!_lxGroupExpanded),
+              busyIds: _busy,
+              onTap: (entry) => context.push('/plugins/${entry.id}'),
+              onToggle: _toggle,
+              onReload: _reload,
+              onUninstall: _uninstall,
+            ),
+          ],
+          const SizedBox(height: KesongSpace.sm),
+          const Center(
+            child: KesongMascotTip(
+              pose: KesongMascotPose.heart,
+              text: '装好插件后，搜索页会多一颗来源胶囊。',
+              mascotSize: 40,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return KesongLandscapeSecondaryPage(
+      title: '插件',
+      subtitle: '账号插件管登录与云端，音源插件管搜索与播放',
+      leftWidth: 316,
+      left: left,
+      child: right,
     );
   }
 }

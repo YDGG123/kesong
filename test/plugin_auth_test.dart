@@ -574,6 +574,53 @@ void main() {
       expect(calls[1].args, <Object?>['13800138000', '123456', '1002']);
     });
 
+    test('短信：登录阶段返回安全验证地址时抛出可信地址异常', () async {
+      var raw = <String, Object?>{
+        'captchaUrl': 'https://music.163.com/security?scope=login&token=xyz',
+      };
+      final h = _Harness(
+        onInvoke: (call) async => call.method == 'smsLogin' ? raw : null,
+      );
+      addTearDown(h.dispose);
+      await h.installAndEnable();
+      try {
+        await h.accounts.smsLogin(
+          _pluginId,
+          _sourceId,
+          phone: '13800138000',
+          code: '123456',
+        );
+        fail('应抛出安全验证异常');
+      } on PluginSmsCaptchaRequired catch (captcha) {
+        expect(
+          captcha.captchaUrl,
+          'https://music.163.com/security?scope=login&token=xyz',
+        );
+      }
+      raw = <String, Object?>{
+        'captchaUrl': 'https://evil.example.com/security?scope=login',
+      };
+      await expectLater(
+        h.accounts.smsLogin(
+          _pluginId,
+          _sourceId,
+          phone: '13800138000',
+          code: '123456',
+        ),
+        _throwsPlugin('invalid-argument'),
+      );
+      raw = <String, Object?>{'captchaUrl': 123};
+      await expectLater(
+        h.accounts.smsLogin(
+          _pluginId,
+          _sourceId,
+          phone: '13800138000',
+          code: '123456',
+        ),
+        _throwsPlugin('invalid-argument'),
+      );
+    });
+
     test('短信倒计时缺省 60 秒，异常值也被夹取', () async {
       var raw = <String, Object?>{};
       final h = _Harness(
@@ -609,7 +656,7 @@ void main() {
       );
     });
 
-    test('短信：安全验证地址仅允许腾讯官方 HTTPS 页面', () async {
+    test('短信：安全验证地址仅允许腾讯、网易云官方 HTTPS 页面', () async {
       var raw = <String, Object?>{
         'captchaUrl':
             'https://ssl.ptlogin2.qq.com/verify?uin=1&ticket=abc&sig=xyz',
@@ -643,10 +690,29 @@ void main() {
       );
       expect(tencent.retryAfterMs, 45000);
 
+      raw = <String, Object?>{
+        'captchaUrl': 'https://music.163.com/security?token=2',
+      };
+      final netease = await h.accounts.sendSmsCode(
+        _pluginId,
+        _sourceId,
+        '13800138000',
+      );
+      expect(netease.captchaUrl, 'https://music.163.com/security?token=2');
+
+      raw = <String, Object?>{'captchaUrl': 'https://dun.163.com/token?x=1'};
+      final yidun = await h.accounts.sendSmsCode(
+        _pluginId,
+        _sourceId,
+        '13800138000',
+      );
+      expect(yidun.captchaUrl, 'https://dun.163.com/token?x=1');
+
       for (final bad in <Object?>[
         'http://ssl.ptlogin2.qq.com/verify',
         'https://evil.com/verify',
         'https://qq.com.evil.com/verify',
+        'https://163.com.evil.com/verify',
         'https://ptlogin2.qq.com@evil.com/verify',
         'https://ssl.ptlogin2.qq.com:8443/verify',
         '   ',

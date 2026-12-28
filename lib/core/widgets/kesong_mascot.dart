@@ -47,7 +47,7 @@ class KesongMascot extends ConsumerStatefulWidget {
   final KesongMascotPose pose;
   final double size;
 
-  /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）；
+  /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）。
   final bool breathe;
 
   @override
@@ -102,10 +102,15 @@ class _KesongMascotState extends ConsumerState<KesongMascot>
         widget.breathe && !reduceMotion && !KesongMascotMotion.isTestBinding;
     _sync(animate);
     final styleDir = colors.isJelly ? 'jelly' : 'cream';
+    // 轻动效最多放大到约 1.075 倍，按 1.15 倍解码留一点余量，避免动效时发虚。
+    final decodeSide = math.max(1, (widget.size * 1.15).ceil());
     final image = Image.asset(
-      'assets/mascot/$styleDir/${widget.pose.name}.png',
+      'assets/mascot/$styleDir/${widget.pose.name}.webp',
       width: widget.size,
       height: widget.size,
+      cacheWidth: decodeSide,
+      cacheHeight: decodeSide,
+      useLogicalCacheSize: true,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
       semanticLabel: '酥酥 · ${widget.pose.label}',
@@ -155,7 +160,7 @@ class KesongMascotMotion {
   final double growX;
   final double growY;
 
-  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画，
+  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画，否则 pumpAndSettle 会被无限动画卡住；真机/模拟器都照常播放。
   static bool get isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 

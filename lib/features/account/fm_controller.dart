@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/diagnostics/kesong_log.dart';
 import '../player/data/prefs.dart';
 import '../player/dislike_controller.dart';
 import '../player/models/song_match.dart';
@@ -214,6 +215,33 @@ class _SavedFmSession {
   }
 }
 
+/// 私人漫游「不喜欢」场景反馈的结果：是否发出垃圾桶反馈、是否成功、返回多少首。
+@immutable
+class FmDislikeOutcome {
+  const FmDislikeOutcome({
+    this.feedbackSent = false,
+    this.feedbackOk = false,
+    this.returned = 0,
+  });
+
+  /// 是否真的向插件发出了 `action=garbage` 垃圾桶反馈。
+  final bool feedbackSent;
+
+  /// 垃圾桶反馈是否成功（未发出时为 false）。
+  final bool feedbackOk;
+
+  /// 垃圾桶反馈返回了几首新歌。
+  final int returned;
+}
+
+class _FmReportResult {
+  const _FmReportResult({required this.ok, this.returned = 0, this.error});
+
+  final bool ok;
+  final int returned;
+  final String? error;
+}
+
 class _PendingFmReport {
   const _PendingFmReport({
     required this.track,
@@ -293,36 +321,53 @@ class FmController extends Notifier<FmState> {
     final store = ref.read(keyValueStoreProvider);
     _seenLoadFuture = _loadSeen(store);
     unawaited(_seenLoadFuture);
-    ref.listen(activeAccountProvider.select((active) => active.sourceId), (
-      previous,
-      next,
-    ) {
-      if (previous == null || previous == next) return;
-      if (state.active) stop();
-      _generation += 1;
-      _optionsGeneration += 1;
-      _optionsModeId = '';
-      _optionsCacheMemory.clear();
-      _lastTracksFetchFailed = false;
-      _pending.clear();
-      state = next == kCloudAccountSourceId
-          ? state.copyWith(
-              mode: FmMode.normal,
-              error: null,
-              note: null,
-              batches: 0,
-              loaded: 0,
-              options: const PluginFmOptionCatalog.empty(),
-              optionId: '',
-              optionsLoading: false,
-              optionsError: null,
-            )
-          : const FmState();
-      _maybeRestoreSession();
-    });
+    ref.listen(
+      activeAccountProvider.select(
+        (active) => (active.sourceId, active.pluginReady),
+      ),
+      (previous, next) {
+        if (previous == null) return;
+        if (previous.$1 != next.$1) {
+          if (state.active) stop();
+          _generation += 1;
+          _optionsGeneration += 1;
+          _optionsModeId = '';
+          _optionsCacheMemory.clear();
+          _lastTracksFetchFailed = false;
+          _pending.clear();
+          state = next.$1 == kCloudAccountSourceId
+              ? state.copyWith(
+                  mode: FmMode.normal,
+                  error: null,
+                  note: null,
+                  batches: 0,
+                  loaded: 0,
+                  options: const PluginFmOptionCatalog.empty(),
+                  optionId: '',
+                  optionsLoading: false,
+                  optionsError: null,
+                )
+              : const FmState();
+          _maybeRestoreSession();
+          return;
+        }
+        // 冷启动首帧插件还没跑起来时 activeAccount 只是默认过渡态：
+        // 同来源从「未就绪」变「就绪」也要再试一次恢复。
+        if (!previous.$2 && next.$2) _maybeRestoreSession();
+      },
+    );
     ref.listen(pluginCloudRecommendationsActiveProvider, (previous, next) {
       if (!next || !state.active) return;
-      // 插件账号刚恢复完成时，如果冷启动时首轮补歌因插件未就绪被跳过，这里补一次。
+      // 插件账号刚恢复完成时，如果冷启动时首轮补歌或听歌模式/场景目录因插件未就绪
+      // 被跳过，这里各补一次。
+      final sourceId = ref.read(activeAccountProvider).sourceId;
+      if (sourceId != kCloudAccountSourceId &&
+          !state.hasOptions &&
+          !state.optionsLoading &&
+          state.optionsError == null &&
+          _optionsModeId != state.mode.id) {
+        unawaited(_loadOptionsIfNeeded(state.mode));
+      }
       unawaited(_refill());
     });
     ref.listen(
@@ -362,13 +407,20 @@ class FmController extends Notifier<FmState> {
           // 进入 loading 时插件通常已就绪，再补一次。
           final remaining = next.$3 - next.$2 - 1;
           if (remaining <= 3) unawaited(_refill());
+        } else if (next.$4 == 'fm' &&
+            previous != null &&
+            previous.$5 == PlaybackStatus.playing &&
+            next.$5 == PlaybackStatus.paused) {
+          // 队列最后一首自然播完会停在 paused（如网易云私人漫游一次只给一首）；
+          // 交给续播逻辑补下一首并接着播。
+          unawaited(_continueAfterTrackEnded());
         }
       },
     );
     return const FmState();
   }
 
-  /// 冷启动恢复的电台会话：只有当播放器恢复出的队列来源也是 fm、且当前账号
+  /// 冷启动恢复的电台会话：只有当播放器恢复出的队列来源也是 fm、且当前账号与保存时的来源一致时，才接管为进行中的私人 FM / 猜你喜欢。
   void _maybeRestoreSession() {
     if (!ref.mounted ||
         _sessionRestoreHandled ||
@@ -379,9 +431,11 @@ class FmController extends Notifier<FmState> {
     }
     final saved = _savedSession;
     if (saved == null) return;
+    final active = ref.read(activeAccountProvider);
+    if (!active.pluginReady) return;
     final player = ref.read(playerControllerProvider);
     if (player.track == null || player.queueOrigin != 'fm') return;
-    if (ref.read(activeAccountProvider).sourceId != saved.sourceId) return;
+    if (active.sourceId != saved.sourceId) return;
     _attachingRestoredSession = true;
     _sessionRestoreHandled = true;
     try {
@@ -517,18 +571,24 @@ class FmController extends Notifier<FmState> {
 
   /// 从发现页的独立入口卡片进入频道。
   Future<void> openChannel(FmMode mode) async {
-    final sameActive = state.active && state.mode.id == mode.id;
     if (state.mode.id != mode.id) {
       if (state.active) stop();
       _resetOptionsState(mode);
     }
     await _persistMode(mode);
-    if (sameActive) {
-      await _loadOptionsIfNeeded(mode);
-      return;
-    }
     final hasOptions = await _loadOptionsIfNeeded(mode);
-    if (!hasOptions) await start();
+    KesongLog.instance.log(
+      KesongLogLevel.info,
+      'playback',
+      'fm.channel.open',
+      message: '进入电台频道：${mode.label}（等待用户点击开始收听）',
+      fields: <String, Object?>{
+        'mode': mode.id,
+        'sourceId': ref.read(activeAccountProvider).sourceId,
+        'hasOptions': hasOptions,
+        'active': state.active,
+      },
+    );
   }
 
   Future<bool> _loadOptionsIfNeeded(FmMode mode) async {
@@ -692,8 +752,7 @@ class FmController extends Notifier<FmState> {
   Future<void> reloadOptions() async {
     if (!_pluginMode) return;
     _optionsModeId = '';
-    final hasOptions = await _loadOptionsIfNeeded(state.mode);
-    if (!hasOptions && !state.active) await start();
+    await _loadOptionsIfNeeded(state.mode);
   }
 
   /// 选中听歌模式/音乐风格：未开播时直接开播；已开播时按新选项重开一批。
@@ -726,6 +785,17 @@ class FmController extends Notifier<FmState> {
   }
 
   Future<void> start() async {
+    KesongLog.instance.log(
+      KesongLogLevel.info,
+      'playback',
+      'fm.start',
+      message: '开始播放电台：${state.mode.label}',
+      fields: <String, Object?>{
+        'mode': state.mode.id,
+        'sourceId': ref.read(activeAccountProvider).sourceId,
+        'optionId': state.optionId,
+      },
+    );
     if (!_pluginMode) {
       final active = ref.read(activeAccountProvider);
       final loggedIn = active.pluginReady && active.state.isLoggedIn;
@@ -806,7 +876,7 @@ class FmController extends Notifier<FmState> {
     _pendingReport = null;
   }
 
-  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play，
+  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play，避免几秒内连续上报十几首触发酷狗风控。队列快放完需要补歌时会立刻冲刷。
   void _scheduleReport(Track track) {
     if (_skipPlayReportFor == track.id) {
       _skipPlayReportFor = null;
@@ -843,24 +913,48 @@ class FmController extends Notifier<FmState> {
     final pending = _pendingReport;
     _pendingReport = null;
     if (pending != null) {
-      _reportChain = _reportChain.then((_) => _sendReport(pending));
+      _reportChain = _reportChain.then((_) async {
+        await _sendReport(pending);
+      });
     }
     await _reportChain;
   }
 
-  Future<void> _sendReport(_PendingFmReport report) async {
-    if (report.generation != _generation) return;
-    if (!_pluginMode) return;
+  /// 把一次反馈排进串行链并拿到这次反馈的结果，供「不喜欢」提示文案区分成败。
+  Future<_FmReportResult> _enqueueReport(_PendingFmReport report) {
+    final completer = Completer<_FmReportResult>();
+    _reportChain = _reportChain.then((_) async {
+      _FmReportResult result;
+      try {
+        result = await _sendReport(report);
+      } catch (error) {
+        result = _FmReportResult(ok: false, error: '$error');
+      }
+      if (!completer.isCompleted) completer.complete(result);
+    });
+    return completer.future;
+  }
+
+  Future<_FmReportResult> _sendReport(_PendingFmReport report) async {
+    final action = report.garbage ? 'garbage' : 'play';
+    if (report.generation != _generation) {
+      return _logReportFailure(report, action, 'stale', '会话已切换，丢弃这次的反馈');
+    }
+    if (!_pluginMode) {
+      return _logReportFailure(report, action, 'plugin-offline', '账号插件还没就绪');
+    }
     try {
       final currentSource = ref.read(activeAccountProvider).sourceId;
-      if (report.sourceId != currentSource) return;
+      if (report.sourceId != currentSource) {
+        return _logReportFailure(report, action, 'source-changed', '账号来源已切换');
+      }
       final tracks = await ref
           .read(pluginCloudGatewayProvider)
           .reportFmFeedback(
             report.sourceId,
             report.track,
             PluginFmFeedback(
-              action: report.garbage ? 'garbage' : 'play',
+              action: action,
               playtime: report.playtime,
               overplay: report.overplay,
               remain: report.remain,
@@ -869,15 +963,61 @@ class FmController extends Notifier<FmState> {
               garbage: report.garbage,
             ),
           );
-      if (!ref.mounted || report.generation != _generation) return;
-      _pending.addAll(tracks);
-      if (state.active) state = state.copyWith(batches: state.batches + 1);
-    } catch (_) {
-      // 回传失败不影响继续放。
+      final fresh = ref.mounted && report.generation == _generation;
+      if (fresh) {
+        _pending.addAll(tracks);
+        if (state.active) state = state.copyWith(batches: state.batches + 1);
+      }
+      if (report.garbage) {
+        KesongLog.instance.log(
+          fresh ? KesongLogLevel.info : KesongLogLevel.warn,
+          'playback',
+          'fm.feedback',
+          message: fresh
+              ? '私人漫游垃圾桶反馈成功，返回 ${tracks.length} 首新歌'
+              : '私人漫游垃圾桶反馈返回时会话已切换，丢弃返回结果',
+          fields: <String, Object?>{
+            'action': action,
+            'ref': report.track.ref,
+            'mode': report.mode,
+            'ok': fresh,
+            'returned': fresh ? tracks.length : 0,
+          },
+        );
+      }
+      if (!fresh) {
+        return const _FmReportResult(ok: false, error: 'stale');
+      }
+      return _FmReportResult(ok: true, returned: tracks.length);
+    } catch (error) {
+      return _logReportFailure(report, action, '$error', '$error');
     }
   }
 
-  Future<List<Track>> _fetchBatch(int size) async {
+  _FmReportResult _logReportFailure(
+    _PendingFmReport report,
+    String action,
+    Object? code,
+    String detail,
+  ) {
+    KesongLog.instance.log(
+      KesongLogLevel.warn,
+      'playback',
+      'fm.feedback',
+      message: report.garbage ? '私人漫游垃圾桶反馈失败：$detail' : '私人漫游切歌反馈失败：$detail',
+      fields: <String, Object?>{
+        'action': action,
+        'ref': report.track.ref,
+        'mode': report.mode,
+        'ok': false,
+        'returned': 0,
+        'error': '$code',
+      },
+    );
+    return _FmReportResult(ok: false, error: '$code');
+  }
+
+  Future<List<Track>> _fetchBatch(int size, {bool forceFetch = false}) async {
     if (_pulling) return const <Track>[];
     _pulling = true;
     try {
@@ -893,7 +1033,10 @@ class FmController extends Notifier<FmState> {
       if (pluginMode && out.length < size) {
         try {
           final List<Track> tracks;
-          if (state.mode.isPersonal && state.batches > 0) {
+          // 个人电台通常靠播放反馈续歌；队列放完续播时允许直接向插件要下一批。
+          if (state.mode.isPersonal &&
+              state.batches > 0 &&
+              (!forceFetch || out.isNotEmpty)) {
             tracks = const <Track>[];
           } else {
             final sourceId = ref.read(activeAccountProvider).sourceId;
@@ -1006,7 +1149,7 @@ class FmController extends Notifier<FmState> {
     }
   }
 
-  Future<void> _refill() async {
+  Future<void> _refill({bool forceFetch = false}) async {
     if (!state.active || _pulling) return;
     final player = ref.read(playerControllerProvider);
     if (player.queueOrigin != 'fm') return;
@@ -1016,18 +1159,88 @@ class FmController extends Notifier<FmState> {
       _lastTracksFetchFailed = true;
       return;
     }
-    final tracks = await _fetchBatch(20);
+    final tracks = await _fetchBatch(20, forceFetch: forceFetch);
     if (!ref.mounted || tracks.isEmpty) return;
     ref.read(playerControllerProvider.notifier).appendToQueue(tracks);
     state = state.copyWith(loaded: state.loaded + tracks.length);
   }
 
+  /// 电台 queue 放完后的续播：有些来源（网易云私人漫游）一次只返回一首，播到最后没有下一首可切时播放器停在结尾，这里补一首并接着播。
+  Future<void> _continueAfterTrackEnded() async {
+    if (!ref.mounted || !state.active || _starting || _pulling) return;
+    // 等播放器完成收尾（此时会把进度落到结尾），再区分是播完还是用户手动暂停。
+    await Future<void>.delayed(Duration.zero);
+    if (!ref.mounted || !state.active || _starting || _pulling) return;
+    final player = ref.read(playerControllerProvider);
+    if (player.queueOrigin != 'fm' || player.status != PlaybackStatus.paused) {
+      return;
+    }
+    final current = player.track;
+    if (current == null) return;
+    if (player.index != player.queue.length - 1) return;
+    final duration = player.duration;
+    if (duration <= 0) return;
+    final position = ref.read(playbackClockProvider).position;
+    if (position < duration - 1.5) return;
+    KesongLog.instance.log(
+      KesongLogLevel.info,
+      'playback',
+      'fm.continue',
+      message: '电台播完最后一首，自动补下一首',
+      fields: <String, Object?>{
+        'mode': state.mode.id,
+        'ref': current.ref,
+        'queueLength': player.queue.length,
+      },
+    );
+    if (state.mode.isPersonal) {
+      // 个人电台的下一首通常由播放反馈返回；先补发这次「播完」的上报。
+      _reportTimer?.cancel();
+      _reportTimer = null;
+      _pendingReport = null;
+      final report = _PendingFmReport(
+        track: current,
+        sourceId: ref.read(activeAccountProvider).sourceId,
+        playtime: max(
+          0,
+          ((DateTime.now().millisecondsSinceEpoch - _lastStartedAt) / 1000)
+              .round(),
+        ),
+        overplay: true,
+        remain: 0,
+        mode: state.mode.id,
+        optionId: state.optionId,
+        generation: _generation,
+      );
+      try {
+        await _reportChain;
+      } catch (_) {
+        // 之前的上报失败不影响续播。
+      }
+      if (!ref.mounted || !state.active) return;
+      await _sendReport(report);
+      if (!ref.mounted || !state.active) return;
+    }
+    final before = ref.read(playerControllerProvider).queue.length;
+    await _refill(forceFetch: true);
+    if (!ref.mounted || !state.active) return;
+    final updated = ref.read(playerControllerProvider);
+    if (updated.queueOrigin != 'fm' || updated.queue.length <= before) {
+      return;
+    }
+    // 接下来 listener 会把上一首当切歌再上报一次，这里跳过避免重复。
+    _skipPlayReportFor = current.id;
+    await ref.read(playerControllerProvider.notifier).playAt(before);
+  }
+
   /// 用户把一首歌标成「不喜欢」时由不喜欢流程调用。
-  Future<void> onTrackDisliked(Track track) async {
+  Future<FmDislikeOutcome> onTrackDisliked(Track track) async {
     final player = ref.read(playerControllerProvider);
     final current = player.track;
     final isCurrent = current != null && sameTrack(current, track);
     _pending.removeWhere((item) => sameTrack(item, track));
+    var feedbackSent = false;
+    Future<_FmReportResult>? feedbackFuture;
     if (isCurrent && state.active && player.queueOrigin == 'fm') {
       _markSeen(track);
       unawaited(_persistSeen());
@@ -1055,9 +1268,74 @@ class FmController extends Notifier<FmState> {
           generation: _generation,
           garbage: true,
         );
-        _reportChain = _reportChain.then((_) => _sendReport(garbage));
+        feedbackSent = true;
+        feedbackFuture = _enqueueReport(garbage);
+        KesongLog.instance.log(
+          KesongLogLevel.info,
+          'playback',
+          'fm.dislike',
+          message: '私人漫游不喜欢：提交垃圾桶反馈并切歌',
+          fields: <String, Object?>{
+            'mode': state.mode.id,
+            'ref': track.ref,
+            'playtime': playtime,
+            'remain': remain,
+          },
+        );
       }
     }
     await ref.read(playerControllerProvider.notifier).dismissTrack(track);
+    var feedbackOk = true;
+    var returned = 0;
+    if (feedbackFuture != null) {
+      final result = await feedbackFuture;
+      feedbackOk = result.ok;
+      returned = result.returned;
+    }
+    if (!ref.mounted) {
+      return FmDislikeOutcome(
+        feedbackSent: feedbackSent,
+        feedbackOk: feedbackOk,
+        returned: returned,
+      );
+    }
+    final after = ref.read(playerControllerProvider);
+    final stillCurrent = after.track != null && sameTrack(after.track!, track);
+    if (stillCurrent && state.active && after.queueOrigin == 'fm') {
+      await _switchToNextAfterDislike(track);
+    }
+    return FmDislikeOutcome(
+      feedbackSent: feedbackSent,
+      feedbackOk: feedbackOk,
+      returned: returned,
+    );
+  }
+
+  /// 队列里已经没有下一首可切时，用垃圾桶返回的新歌（或重新拉一批）接上立即切歌。
+  Future<void> _switchToNextAfterDislike(Track track) async {
+    if (!ref.mounted || !state.active) return;
+    await _flushReport();
+    if (!ref.mounted || !state.active) return;
+    await _refill(forceFetch: true);
+    if (!ref.mounted || !state.active) return;
+    final player = ref.read(playerControllerProvider);
+    if (player.queueOrigin != 'fm') return;
+    final current = player.track;
+    if (current == null || !sameTrack(current, track)) return;
+    var nextIndex = -1;
+    for (var i = 0; i < player.queue.length; i++) {
+      if (!sameTrack(player.queue[i], track)) {
+        nextIndex = i;
+        break;
+      }
+    }
+    if (nextIndex < 0) return;
+    // 接下来 listener 会把上一首当切歌再上报一次，这里跳过避免重复。
+    _skipPlayReportFor = track.id;
+    final notifier = ref.read(playerControllerProvider.notifier);
+    await notifier.playAt(nextIndex);
+    if (!ref.mounted) return;
+    // 切走后再把这首已标不喜欢的歌从队列里清掉，避免「上一首」又切回它。
+    await notifier.dismissTrack(track);
   }
 }

@@ -30,7 +30,7 @@ class AudioExportReceipt {
   final String? directory;
 }
 
-/// 导出原始音频文件：iOS 拉起系统分享面板（可存储到「文件」），
+/// 导出原始音频文件：iOS 拉起系统分享面板（可存储到「文件」），Android 保存到公共音乐目录。测试里用 fake 覆盖。
 abstract interface class AudioExportService {
   Future<AudioExportReceipt> exportFiles(List<AudioExportFile> files);
 }

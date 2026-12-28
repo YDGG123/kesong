@@ -155,13 +155,16 @@ lx.send(lx.EVENT_NAMES.inited, {});
       expect(parseLxScriptMeta('// @version 未知').version, isNull);
     });
 
-    test('平台映射只包含 QQ / 酷狗 / 酷我', () {
-      expect(kLxSupportedPlatforms, <String>['tx', 'kg', 'kw']);
+    test('平台映射由适配表驱动，包含 QQ / 酷狗 / 酷我 / 网易云', () {
+      expect(kLxSupportedPlatforms, <String>['tx', 'kg', 'kw', 'wy']);
       expect(kLxPlatformToSource, <String, String>{
         'tx': 'qq',
         'kg': 'kugou',
         'kw': 'kuwo',
+        'wy': 'netease',
       });
+      expect(kLxPlatformLabels['wy'], '网易云音乐');
+      expect(kLxPlatformShort['wy'], '网易云');
     });
 
     test('音质档位映射与候选顺序逐档降级', () {
@@ -292,6 +295,43 @@ lx.send(lx.EVENT_NAMES.inited, {});
       });
       expect(config.single['timeoutMs'], 16000);
       expect(config.single['deadlineMs'], 15000);
+      expect(config.single['musicInfoIdFields'], <String>[
+        'songmid',
+        'mid',
+        'strMediaMid',
+      ]);
+      expect(config.single['musicInfoTypesHash'], isFalse);
+
+      // 表驱动扩展：网易云（wy）→ netease，并带自己的 musicInfo 字段规则。
+      final wyConfig = buildLxRuntimeConfigSources(
+        pluginId: 'lx-12345678',
+        platforms: const <LxPlatformSource>[
+          LxPlatformSource(
+            platform: 'wy',
+            displayName: '网易云音乐',
+            qualities: <String>['128k', '320k'],
+          ),
+        ],
+      );
+      expect(wyConfig.single['foreignSources'], <String>['netease']);
+      expect(wyConfig.single['musicInfoIdFields'], <String>[
+        'songmid',
+        'mid',
+        'songId',
+      ]);
+      expect(wyConfig.single['musicInfoTypesHash'], isFalse);
+      final kgConfig = buildLxRuntimeConfigSources(
+        pluginId: 'lx-12345678',
+        platforms: const <LxPlatformSource>[
+          LxPlatformSource(
+            platform: 'kg',
+            displayName: '酷狗音乐',
+            qualities: <String>['128k'],
+          ),
+        ],
+      );
+      expect(kgConfig.single['musicInfoIdFields'], <String>['hash']);
+      expect(kgConfig.single['musicInfoTypesHash'], isTrue);
     });
 
     test('普通插件清单 kind 缺省为 plugin；未知 kind 被拒绝；普通包不能伪装 lx-script', () {

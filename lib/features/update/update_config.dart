@@ -1,4 +1,4 @@
-/// 更新通道：默认正式通道；构建时传 `--dart-define=KESONG_UPDATE_CHANNEL=dev`
+/// 更新通道：默认正式通道；构建时传 `--dart-define=KESONG_UPDATE_CHANNEL=dev` 打开开发通道，只读开发仓库的清单与安装包。
 const String kUpdateChannel = String.fromEnvironment(
   'KESONG_UPDATE_CHANNEL',
   defaultValue: 'release',
@@ -16,7 +16,7 @@ const String kReleaseUpdateManifestUrlsRaw =
 const String kDevUpdateManifestUrlsRaw =
     'https://gitee.com/DsgGyida/kesong-dev/raw/master/update-dev.json';
 
-/// 更新清单地址，支持用英文逗号分隔多个：
+/// 更新清单地址，支持用英文逗号分隔多个：第一个是主清单，其余是回退清单。正式版只读发布仓，开发版只读开发清单。
 const String kUpdateManifestUrlsRaw = String.fromEnvironment(
   'KESONG_UPDATE_MANIFEST_URL',
   defaultValue: kIsDevUpdateChannel

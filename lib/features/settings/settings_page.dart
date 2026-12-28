@@ -14,7 +14,9 @@ import '../../core/project_links.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_pressable.dart';
 import '../plugins/manager/plugin_manager.dart';
 import '../player/models/quality_preference.dart';
@@ -22,11 +24,20 @@ import '../update/update_config.dart';
 import '../update/update_controller.dart';
 import '../update/update_sheet.dart';
 
-class SettingsPage extends ConsumerWidget {
+enum _SettingsCategory { plugins, appearance, playback, experience, about }
+
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  _SettingsCategory _category = _SettingsCategory.plugins;
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
     final versionAsync = ref.watch(appVersionProvider);
@@ -44,6 +55,20 @@ class SettingsPage extends ConsumerWidget {
         : '已安装 ${pluginState.entries.length} 个，均未启用';
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
+
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscape(
+        context,
+        ref,
+        settings: settings,
+        notifier: notifier,
+        colors: colors,
+        theme: theme,
+        version: version,
+        updateNoticeVersion: updateNoticeVersion,
+        pluginSubtitle: pluginSubtitle,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -242,12 +267,15 @@ class SettingsPage extends ConsumerWidget {
                             ),
                             leading: _IconBadge(
                               glyph: Image.asset(
-                                'assets/branding/github_mark.png',
+                                'assets/branding/github_mark.webp',
                                 key: const ValueKey<String>(
                                   'settings-open-source-icon',
                                 ),
                                 width: 20,
                                 height: 20,
+                                cacheWidth: 20,
+                                cacheHeight: 20,
+                                useLogicalCacheSize: true,
                                 color: colors.accentInk,
                                 colorBlendMode: BlendMode.srcIn,
                                 semanticLabel: 'GitHub',
@@ -333,6 +361,319 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
+  Widget _buildLandscape(
+    BuildContext context,
+    WidgetRef ref, {
+    required AppSettings settings,
+    required AppSettingsNotifier notifier,
+    required KesongColors colors,
+    required ThemeData theme,
+    required AppVersion version,
+    required String? updateNoticeVersion,
+    required String pluginSubtitle,
+  }) {
+    final items = <(_SettingsCategory, IconData, String, String)>[
+      (
+        _SettingsCategory.plugins,
+        Icons.extension_rounded,
+        '插件与扩展',
+        pluginSubtitle,
+      ),
+      (_SettingsCategory.appearance, Icons.palette_rounded, '外观', '主题风格与明暗'),
+      (_SettingsCategory.playback, Icons.graphic_eq_rounded, '播放', '歌词字号与音质'),
+      (_SettingsCategory.experience, Icons.touch_app_rounded, '体验', '触感、滑动与动效'),
+      (
+        _SettingsCategory.about,
+        Icons.info_rounded,
+        '关于',
+        kIsDevUpdateChannel
+            ? 'v${version.version} · 开发通道'
+            : 'v${version.version}',
+      ),
+    ];
+
+    final left = SingleChildScrollView(
+      child: Column(
+        children: <Widget>[
+          for (final item in items)
+            _SettingsNavItem(
+              key: ValueKey<String>('settings-landscape-nav-${item.$1.name}'),
+              icon: item.$2,
+              label: item.$3,
+              caption: item.$4,
+              selected: _category == item.$1,
+              onTap: () {
+                KesongHaptics.selection();
+                setState(() => _category = item.$1);
+              },
+            ),
+        ],
+      ),
+    );
+
+    final List<Widget> panel = switch (_category) {
+      _SettingsCategory.plugins => <Widget>[
+        const _SectionLabel('插件与扩展'),
+        KesongCard(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: _SettingRow(
+            key: const ValueKey<String>('settings-plugins-row'),
+            icon: Icons.extension_rounded,
+            title: '插件',
+            subtitle: pluginSubtitle,
+            onTap: () => context.push('/plugins'),
+          ),
+        ),
+        const SizedBox(height: KesongSpace.sm),
+        KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const KesongMascot(pose: KesongMascotPose.heart, size: 40),
+              const SizedBox(width: KesongSpace.xs),
+              Expanded(
+                child: Text(
+                  '账号插件、音源插件和洛雪音源都在「插件」里管理；装好中意的音源后，回到首页就能用。',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    fontSize: 11,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      _SettingsCategory.appearance => <Widget>[
+        const _SectionLabel('外观'),
+        KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.md),
+          child: Column(
+            children: <Widget>[
+              _ThemeStylePicker(
+                value: settings.themeStyle,
+                onChanged: (style) {
+                  KesongHaptics.selection();
+                  notifier.setThemeStyle(style);
+                },
+              ),
+              const SizedBox(height: KesongSpace.md),
+              Divider(height: 1, color: colors.lineSoft),
+              const SizedBox(height: KesongSpace.md),
+              _ThemePicker(
+                value: settings.themeMode,
+                onChanged: (mode) {
+                  KesongHaptics.selection();
+                  notifier.setThemeMode(mode);
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+      _SettingsCategory.playback => <Widget>[
+        const _SectionLabel('播放'),
+        KesongCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(KesongSpace.md),
+                child: _LyricSizePicker(
+                  value: settings.lyricTextSize,
+                  onChanged: (size) {
+                    KesongHaptics.selection();
+                    notifier.setLyricTextSize(size);
+                  },
+                ),
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              Padding(
+                padding: const EdgeInsets.all(KesongSpace.md),
+                child: _QualityPicker(
+                  value: settings.qualityPreference,
+                  onChanged: (preference) {
+                    KesongHaptics.selection();
+                    notifier.setQualityPreference(preference);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      _SettingsCategory.experience => <Widget>[
+        const _SectionLabel('体验'),
+        KesongCard(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            children: <Widget>[
+              _SettingSwitchRow(
+                key: const ValueKey<String>('settings-haptics-switch'),
+                icon: Icons.vibration_rounded,
+                title: '触感反馈',
+                subtitle: '点按与选择时给出轻微震动',
+                value: settings.hapticsEnabled,
+                onChanged: (value) {
+                  notifier.setHapticsEnabled(value);
+                  if (value) KesongHaptics.selection();
+                },
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingSwitchRow(
+                key: const ValueKey<String>('settings-swipe-switch'),
+                icon: Icons.swipe_rounded,
+                title: '左右滑动切换页面',
+                subtitle: '在发现与我的之间左右滑着切换',
+                value: settings.swipeSwitchEnabled,
+                onChanged: notifier.setSwipeSwitchEnabled,
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingSwitchRow(
+                key: const ValueKey<String>('settings-reduce-motion-switch'),
+                icon: Icons.animation_rounded,
+                title: '减弱动效',
+                subtitle: '关闭按压缩放与部分转场',
+                value: settings.reduceMotion,
+                onChanged: notifier.setReduceMotion,
+              ),
+            ],
+          ),
+        ),
+      ],
+      _SettingsCategory.about => <Widget>[
+        _SectionLabel(
+          '关于',
+          trailing: kIsDevUpdateChannel
+              ? 'v${version.version} · 开发通道'
+              : 'v${version.version}',
+        ),
+        KesongCard(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(
+            children: <Widget>[
+              _SettingRow(
+                key: const ValueKey<String>('settings-website-row'),
+                icon: Icons.language_rounded,
+                title: '官网',
+                subtitle: 'ydgg123.cv · 下载与更新说明',
+                onTap: () => _openWebsite(context, ref),
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingRow(
+                key: const ValueKey<String>('settings-qq-group-row'),
+                icon: Icons.forum_rounded,
+                title: '加入 QQ 群',
+                subtitle: '$kKesongQqGroupName · 群号 $kKesongQqGroupNumber',
+                onTap: () => _openQqGroup(context, ref),
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingRow(
+                key: const ValueKey<String>('settings-diagnostics-row'),
+                icon: Icons.receipt_long_rounded,
+                title: '诊断与日志',
+                subtitle: '导出播放、换源和插件运行记录',
+                onTap: () => context.push('/diagnostics'),
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingRow(
+                key: const ValueKey<String>('settings-open-source-row'),
+                leading: _IconBadge(
+                  glyph: Image.asset(
+                    'assets/branding/github_mark.webp',
+                    key: const ValueKey<String>('settings-open-source-icon'),
+                    width: 20,
+                    height: 20,
+                    cacheWidth: 20,
+                    cacheHeight: 20,
+                    useLogicalCacheSize: true,
+                    color: colors.accentInk,
+                    colorBlendMode: BlendMode.srcIn,
+                    semanticLabel: 'GitHub',
+                  ),
+                ),
+                title: '开源主页',
+                subtitle: 'GitHub · Gitee',
+                onTap: () => context.push('/open-source'),
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingRow(
+                icon: Icons.system_update_alt_rounded,
+                title: '检查更新',
+                subtitle: '整包下载并覆盖安装，保留本地数据',
+                trailingText: updateNoticeVersion == null
+                    ? null
+                    : '有新版本 $updateNoticeVersion',
+                trailingEmphasis: updateNoticeVersion != null,
+                onTap: () => showUpdateSheet(context),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: KesongSpace.sm),
+        Center(
+          child: Column(
+            children: <Widget>[
+              const KesongMascotTip(
+                pose: KesongMascotPose.heart,
+                text: '先别急，歌单我来翻；你只管点播放。',
+                mascotSize: 40,
+              ),
+              Text(
+                '可颂音乐 · Kesong Music',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.muted,
+                  fontSize: 10.5,
+                  letterSpacing: 0.2,
+                ),
+              ),
+              TextButton(
+                onPressed: () => showLicensePage(
+                  context: context,
+                  applicationName: '可颂音乐',
+                  applicationVersion: version.version,
+                  applicationLegalese: '本页仅列示所用第三方组件的许可声明。',
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.muted,
+                  minimumSize: const Size(
+                    KesongTouch.minTarget,
+                    KesongTouch.minTarget,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KesongSpace.xs,
+                    vertical: 6,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                child: const Text('第三方组件许可'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    };
+
+    return KesongLandscapeSecondaryPage(
+      title: '设置',
+      subtitle: '按你的习惯调整外观、播放与体验',
+      leftWidth: 186,
+      left: left,
+      child: ListView(
+        key: const ValueKey<String>('settings-landscape-panel'),
+        padding: const EdgeInsets.only(bottom: 4),
+        children: panel,
+      ),
+    );
+  }
+
   Future<void> _openWebsite(BuildContext context, WidgetRef ref) async {
     KesongHaptics.selection();
     final opened = await ref
@@ -378,7 +719,105 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-/// 固定在顶部的设置页头：半透明毛玻璃底 + 底部分隔线，
+/// 设置页横屏左列的分类导航项：圆角浅底，选中态主色浅底。
+class _SettingsNavItem extends StatelessWidget {
+  const _SettingsNavItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.caption,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String caption;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: KesongPressable(
+          onTap: onTap,
+          haptic: false,
+          scale: 0.98,
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: selected ? colors.accentSoft : colors.surface,
+              borderRadius: BorderRadius.circular(KesongRadius.md),
+              border: Border.all(
+                color: selected
+                    ? colors.accent.withValues(alpha: 0.28)
+                    : colors.lineSoft,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? colors.accent.withValues(alpha: 0.18)
+                        : colors.surfaceSoft,
+                    borderRadius: BorderRadius.circular(KesongRadius.xs),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 15,
+                    color: selected ? colors.accentInk : colors.inkSoft,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? colors.accentInk : colors.ink,
+                        ),
+                      ),
+                      Text(
+                        caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 10,
+                          height: 1.2,
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 固定在顶部的设置页头：半透明毛玻璃底 + 底部分隔线，列表滚动到下方时内容在分隔线处被裁切，不会再直接贴在副标题下面。
 class _SettingsHeader extends StatelessWidget {
   const _SettingsHeader();
 
@@ -427,14 +866,17 @@ class _SectionLabel extends StatelessWidget {
         bottom: KesongSpace.xs,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: <Widget>[
           Text(text, style: labelStyle),
           if (trailing != null) ...<Widget>[
-            const SizedBox(width: 12),
-            Expanded(
+            const SizedBox(width: 8),
+            Flexible(
               child: Text(
                 trailing!,
-                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
             ),
@@ -481,7 +923,7 @@ class _ControlHeader extends StatelessWidget {
   }
 }
 
-/// 统一的分段选择项：歌词字号、音质偏好、明暗模式共用同一种胶囊样式，
+/// 统一的分段选择项：歌词字号、音质偏好、明暗模式共用同一种胶囊样式，触控高度不低于 44pt。
 class _SegmentOption extends StatelessWidget {
   const _SegmentOption({
     required this.title,
@@ -982,9 +1424,12 @@ Widget _sceneBar(Color color, double width, double height) {
 Widget _sceneMascot(KesongThemeStyle style, String pose, double size) {
   final dir = style == KesongThemeStyle.jelly ? 'jelly' : 'cream';
   return Image.asset(
-    'assets/mascot/$dir/$pose.png',
+    'assets/mascot/$dir/$pose.webp',
     width: size,
     height: size,
+    cacheWidth: size.ceil(),
+    cacheHeight: size.ceil(),
+    useLogicalCacheSize: true,
     fit: BoxFit.contain,
   );
 }

@@ -3,13 +3,35 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/diagnostics/kesong_log.dart';
+import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
 import '../account/fm_controller.dart';
+import '../account/plugin_account_cloud.dart';
+import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import 'dislike_controller.dart';
+import 'models/song_match.dart';
 import 'models/track.dart';
 import 'player_controller.dart';
 
-/// 点「不喜欢」的统一入口：标记（本地/官方黑名单）+ 队列与 FM 联动 + 可撤销提示。
+/// 这首歌是否在今天的每日推荐里：先按曲库 id 匹配，再按同曲规则兜底。
+bool _isInTodayDaily(List<Track> daily, Track track, String sourceId) {
+  final sameSource = daily
+      .where(
+        (item) =>
+            item.source.id == sourceId && item.source.id == track.source.id,
+      )
+      .toList(growable: false);
+  for (final item in sameSource) {
+    if (item.id == track.id) return true;
+  }
+  for (final item in sameSource) {
+    if (sameTrack(item, track)) return true;
+  }
+  return false;
+}
+
+/// 点「不喜欢」的统一入口：标记（本地/官方黑名单）+ 场景反馈 + 队列与 FM 联动 + 可撤销提示。
 Future<void> toggleDislikeFromUi({
   required ProviderContainer container,
   required Track track,
@@ -41,13 +63,15 @@ Future<void> dislikeTrackFromUi({
       .read(cloudLibraryControllerProvider)
       .isLikedTrack(track);
   try {
-    final outcome = await container
+    var outcome = await container
         .read(dislikeControllerProvider.notifier)
         .dislike(track);
     final player = container.read(playerControllerProvider);
     final fm = container.read(fmControllerProvider);
-    if (fm.active && player.queueOrigin == 'fm') {
-      await container
+    final inFm = fm.active && player.queueOrigin == 'fm';
+    FmDislikeOutcome? fmDislike;
+    if (inFm) {
+      fmDislike = await container
           .read(fmControllerProvider.notifier)
           .onTrackDisliked(track);
     } else {
@@ -55,6 +79,79 @@ Future<void> dislikeTrackFromUi({
           .read(playerControllerProvider.notifier)
           .dismissTrack(track);
     }
+    // 没有账号级统一「不喜欢列表」的来源按场景反馈（失败不阻断本地标记）：
+    // 私人漫游走 reportFmFeedback(garbage)，每日推荐走 reportDailyFeedback。
+    final active = container.read(activeAccountProvider);
+    final sourceId = active.sourceId;
+    var inDaily = false;
+    var replacementsCount = 0;
+    if (!outcome.syncSupported &&
+        active.pluginReady &&
+        active.state.isLoggedIn) {
+      final gateway = container.read(pluginCloudGatewayProvider);
+      if (inFm) {
+        if (gateway.supports(
+          sourceId,
+          'recommendations@1',
+          'reportFmFeedback',
+        )) {
+          final sent = fmDislike?.feedbackSent ?? false;
+          final ok = fmDislike?.feedbackOk ?? false;
+          outcome = outcome.copyWith(
+            scene: DislikeFeedbackScene.fm,
+            sceneFeedbackFailed: sent && !ok,
+          );
+        }
+      } else if (gateway.supports(
+        sourceId,
+        'recommendations@1',
+        'reportDailyFeedback',
+      )) {
+        final daily = container
+            .read(cloudLibraryControllerProvider)
+            .dailyTracks;
+        if (_isInTodayDaily(daily, track, sourceId)) {
+          inDaily = true;
+          var failed = false;
+          try {
+            final replacements = await gateway.reportDailyFeedback(
+              sourceId,
+              track,
+            );
+            replacementsCount = replacements.length;
+            if (replacements.isNotEmpty) {
+              await container
+                  .read(cloudLibraryControllerProvider.notifier)
+                  .mergeDailyReplacements(replacements);
+            }
+          } catch (_) {
+            failed = true;
+          }
+          outcome = outcome.copyWith(
+            scene: DislikeFeedbackScene.daily,
+            sceneFeedbackFailed: failed,
+          );
+        }
+      }
+    }
+    KesongLog.instance.log(
+      KesongLogLevel.info,
+      'playback',
+      'dislike.submit',
+      message: '不喜欢：${track.title} · ${track.artist}',
+      fields: <String, Object?>{
+        'sourceId': sourceId,
+        'inFm': inFm,
+        'inDaily': inDaily,
+        'syncSupported': outcome.syncSupported,
+        'scene': outcome.scene.name,
+        'sceneFeedbackFailed': outcome.sceneFeedbackFailed,
+        'replacements': replacementsCount,
+        'fmFeedbackSent': fmDislike?.feedbackSent ?? false,
+        'fmFeedbackOk': fmDislike?.feedbackOk,
+        'fmReturned': fmDislike?.returned ?? 0,
+      },
+    );
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
       SnackBar(
@@ -103,8 +200,17 @@ Future<void> restoreDislikedFromUi({
 }) async {
   try {
     await container.read(dislikeControllerProvider.notifier).undislike(track);
+    final localOnly = !container.read(dislikeSyncSupportedProvider);
     messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(content: Text('已恢复推荐《${track.title}》')));
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          localOnly
+              ? '已恢复推荐《${track.title}》，仅在本机恢复显示'
+              : '已恢复推荐《${track.title}》',
+        ),
+      ),
+    );
   } catch (error) {
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(SnackBar(content: Text('$error')));
@@ -125,9 +231,16 @@ Future<void> _undoDislikeFromUi({
           .read(cloudLibraryControllerProvider.notifier)
           .toggleLike(track);
     }
+    final localOnly = !container.read(dislikeSyncSupportedProvider);
     messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
-      SnackBar(content: Text('已撤销，恢复推荐《${track.title}》')),
+      SnackBar(
+        content: Text(
+          localOnly
+              ? '已恢复推荐《${track.title}》，仅在本机恢复显示'
+              : '已撤销，恢复推荐《${track.title}》',
+        ),
+      ),
     );
   } catch (error) {
     messenger?.hideCurrentSnackBar();

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
+import '../../../core/widgets/kesong_image_cache.dart';
+import '../../../core/widgets/kesong_image_headers.dart';
+import '../../../core/widgets/kesong_network_image.dart';
 
 /// 封面：网络图加载中/失败时显示暖色渐变 + 音符占位，不闪烁不秃。
 class KesongCoverArt extends StatelessWidget {
@@ -29,37 +32,47 @@ class KesongCoverArt extends StatelessWidget {
     final placeholder = _CoverPlaceholder(size: size, iconSize: iconSize);
     final url = cover?.trim() ?? '';
     final local = localPath?.trim() ?? '';
-    final Widget child;
+    final decodeSide = kesongCoverDecodeSide(size);
+    ImageProvider? provider;
+    Widget Function() fallback = () => placeholder;
     if (local.isNotEmpty) {
-      child = Image.file(
-        File(local),
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        frameBuilder: (context, image, frame, syncLoaded) {
-          if (syncLoaded) return image;
-          return Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              placeholder,
-              AnimatedOpacity(
-                opacity: frame == null ? 0 : 1,
-                duration: KesongMotion.normal,
-                curve: KesongMotion.standard,
-                child: image,
-              ),
-            ],
-          );
-        },
-        errorBuilder: (context, error, stackTrace) =>
-            _networkOrPlaceholder(url, placeholder),
+      provider = FileImage(File(local));
+      fallback = () => _networkOrPlaceholder(url, placeholder, decodeSide);
+    } else if (url.isNotEmpty) {
+      provider = KesongNetworkImageProvider(
+        url,
+        headers: kesongImageHeaders(url),
       );
-    } else if (url.isEmpty) {
-      child = placeholder;
-    } else {
-      child = _networkOrPlaceholder(url, placeholder);
     }
+    final Widget child = provider == null
+        ? placeholder
+        : Image(
+            image: kesongSizedImageProvider(
+              provider,
+              width: decodeSide,
+              height: decodeSide,
+            ),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            frameBuilder: (context, image, frame, syncLoaded) {
+              if (syncLoaded) return image;
+              return Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  placeholder,
+                  AnimatedOpacity(
+                    opacity: frame == null ? 0 : 1,
+                    duration: KesongMotion.normal,
+                    curve: KesongMotion.standard,
+                    child: image,
+                  ),
+                ],
+              );
+            },
+            errorBuilder: (context, error, stackTrace) => fallback(),
+          );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -75,10 +88,18 @@ class KesongCoverArt extends StatelessWidget {
     );
   }
 
-  Widget _networkOrPlaceholder(String url, Widget placeholder) {
+  Widget _networkOrPlaceholder(
+    String url,
+    Widget placeholder,
+    double decodeSide,
+  ) {
     if (url.isEmpty) return placeholder;
-    return Image.network(
-      url,
+    return Image(
+      image: kesongSizedImageProvider(
+        KesongNetworkImageProvider(url, headers: kesongImageHeaders(url)),
+        width: decodeSide,
+        height: decodeSide,
+      ),
       width: size,
       height: size,
       fit: BoxFit.cover,

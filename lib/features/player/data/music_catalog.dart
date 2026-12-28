@@ -2,11 +2,14 @@ import 'dart:async';
 
 import '../../../core/diagnostics/kesong_log.dart';
 import '../models/quality_preference.dart';
+import '../models/search_playlist.dart';
 import '../models/track.dart';
 import 'aggregate_search.dart';
 import 'community_resolvers.dart';
+import 'line_candidate_matcher.dart';
 import 'lyric_fallback.dart';
 import 'kesong_http.dart';
+import 'platform_adapters.dart';
 import 'resolver_health.dart';
 import 'source_models.dart';
 
@@ -18,6 +21,9 @@ class ResolvedPlay {
     required this.trace,
     this.resolverName,
     this.actualQuality,
+    this.originSource,
+    this.lineSource,
+    this.lineLabel,
   });
 
   final PlayUrl url;
@@ -27,6 +33,42 @@ class ResolvedPlay {
 
   /// 插件/客户端如实回报的实际音质档位（如偏好无损但只拿到高品）。
   final String? actualQuality;
+
+  /// 队列里原曲的来源；为空时回退 [via] 的来源，兼容旧调用。
+  final MusicSource? originSource;
+
+  /// 实际出声的线路平台（跨平台补源/插件自搜可能与原曲平台不同）。
+  final MusicSource? lineSource;
+
+  /// 实际线路的展示文案（如「酷狗线路」），可空。
+  final String? lineLabel;
+
+  MusicSource get effectiveOriginSource => originSource ?? via.source;
+
+  MusicSource get effectiveLineSource =>
+      lineSource ?? url.lineSource ?? via.source;
+
+  ResolvedPlay copyWith({
+    PlayUrl? url,
+    Track? via,
+    String? resolverName,
+    String? actualQuality,
+    List<String>? trace,
+    MusicSource? originSource,
+    MusicSource? lineSource,
+    String? lineLabel,
+  }) {
+    return ResolvedPlay(
+      url: url ?? this.url,
+      via: via ?? this.via,
+      resolverName: resolverName ?? this.resolverName,
+      actualQuality: actualQuality ?? this.actualQuality,
+      trace: trace ?? this.trace,
+      originSource: originSource ?? this.originSource,
+      lineSource: lineSource ?? this.lineSource,
+      lineLabel: lineLabel ?? this.lineLabel,
+    );
+  }
 }
 
 /// 三源统一目录：搜索聚合 + 取流换源 + 歌词兜底。
@@ -41,6 +83,10 @@ class MusicCatalog {
     this.losslessFirstWindow = const Duration(milliseconds: 2000),
     this.resolverWaveSize = 2,
     this.resolverWaveDelay = const Duration(milliseconds: 1500),
+    this.enableCrossPlatform = true,
+    this.crossPlatformTimeout = const Duration(seconds: 8),
+    this.crossPlatformMaxPlatforms = 2,
+    this.crossPlatformMatcher = const CrossPlatformMatchMatcher(),
     ResolverHealthTracker? resolverHealth,
   }) : resolverHealth = resolverHealth ?? ResolverHealthTracker();
 
@@ -57,7 +103,7 @@ class MusicCatalog {
   /// 竞速中先拿到比用户偏好更高的完整流时，最多再等多久偏好档位的候选（默认 800ms）。
   final Duration preferredQualityGrace;
 
-  /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，
+  /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，窗口内谁先出真无损直接用谁开播；窗口到点仍无无损则用已拿到的最佳完整流（如 320K）稳播。
   final Duration losslessFirstWindow;
 
   /// 首轮最多同时启动的脚本解析器数量（官方源不占名额）。
@@ -68,6 +114,35 @@ class MusicCatalog {
 
   /// 记录各脚本近况：失败后短暂降权，冷却结束后恢复优先级排序。
   final ResolverHealthTracker resolverHealth;
+
+  /// 跨平台补源阶段开关（放在同源失败后、现有官方兜底前）。
+  final bool enableCrossPlatform;
+
+  /// 跨平台补源独立超时预算；到点即取消/忽略剩余线路，回到原回退链路。
+  final Duration crossPlatformTimeout;
+
+  /// 单次解析最多尝试的目标平台数；每个目标平台最多 1 个候选。
+  final int crossPlatformMaxPlatforms;
+
+  /// 高置信候选匹配器（歌名 + 歌手 + 时长 + 版本噪声校验）。
+  final CrossPlatformMatchMatcher crossPlatformMatcher;
+
+  bool _crossPlatformCancelled = false;
+  List<CommunityResolver> _activeCrossResolvers = const <CommunityResolver>[];
+
+  /// 切歌/取消加载时由播放控制器调用：取消当前跨平台线路请求并让阶段尽快结束。
+  void cancelPendingCrossPlatform() {
+    _crossPlatformCancelled = true;
+    final active = _activeCrossResolvers;
+    _activeCrossResolvers = const <CommunityResolver>[];
+    for (final resolver in active) {
+      if (resolver is CancellableResolver) {
+        try {
+          (resolver as CancellableResolver).cancelPending();
+        } catch (_) {}
+      }
+    }
+  }
 
   Future<AggregateSearchResult> search(
     String keyword, {
@@ -84,7 +159,45 @@ class MusicCatalog {
     );
   }
 
-  /// 顺着「主源 → alts → 现场搜索其他源」依次试：
+  Future<AggregatePlaylistSearchResult> searchPlaylists(
+    String keyword, {
+    MusicSource? source,
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    return searchPlaylistsAcrossSources(
+      clients,
+      keyword,
+      only: source,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  /// 读取搜索结果里公开歌单的曲目：显式走该歌单所属来源的插件账号，不依赖当前 active account，也不复用账号资料库的 `library@1`。
+  Future<SearchResult> getPublicPlaylistTracks(
+    SearchPlaylist playlist, {
+    int page = 1,
+    int pageSize = 200,
+  }) {
+    final client = clients[playlist.source];
+    if (client == null) {
+      throw SourceException('${playlist.source.label} 没有可用的音源');
+    }
+    if (client is! PlaylistSourceClient) {
+      throw SourceException(
+        '${client.source.label} 暂不支持打开公开歌单',
+        code: kSourceErrorUnsupported,
+      );
+    }
+    return (client as PlaylistSourceClient).getPublicPlaylistTracks(
+      playlist,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  /// 顺着「主源 → alts → 现场搜索其他源」依次试：每个源内部按会员预判走「会员官方优先，失败/降级再补源」或「官方与补源并发」。
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
@@ -134,15 +247,16 @@ class MusicCatalog {
       tried.addAll(fast.triedSources);
       trace.addAll(fast.trace);
       if (fast.full != null) {
+        final tagged = _withLineInfo(fast.full!, track);
         _logResolveSuccess(
           log,
           stopwatch,
-          fast.full!,
+          tagged,
           track,
           preference,
           attemptId,
         );
-        return fast.full!;
+        return tagged;
       }
       partial ??= fast.partial;
     }
@@ -159,17 +273,26 @@ class MusicCatalog {
       onOfficialFallback: onOfficialFallback,
     );
     if (first.full != null) {
-      _logResolveSuccess(
-        log,
-        stopwatch,
-        first.full!,
-        track,
-        preference,
-        attemptId,
-      );
-      return first.full!;
+      final tagged = _withLineInfo(first.full!, track);
+      _logResolveSuccess(log, stopwatch, tagged, track, preference, attemptId);
+      return tagged;
     }
     partial = first.partial;
+
+    // 同源链与 alts 官方换源都失败后，进入跨平台补源阶段：
+    // 只用插件/LX 解析器作为线路提供者，保留原曲身份，失败再回到原官方兜底链路。
+    if (enableCrossPlatform) {
+      final cross = await _resolveCrossPlatform(
+        track,
+        preference,
+        trace: trace,
+        attemptId: attemptId,
+      );
+      if (cross != null) {
+        _logResolveSuccess(log, stopwatch, cross, track, preference, attemptId);
+        return cross;
+      }
+    }
 
     // 单源搜索/旧会话里的歌没有 alts，失败后现场去其他源按歌名+歌手找同一首。
     final discoveries = await _discoverAlternatives(
@@ -202,15 +325,16 @@ class MusicCatalog {
         onOfficialFallback: onOfficialFallback,
       );
       if (second.full != null) {
+        final tagged = _withLineInfo(second.full!, track);
         _logResolveSuccess(
           log,
           stopwatch,
-          second.full!,
+          tagged,
           track,
           preference,
           attemptId,
         );
-        return second.full!;
+        return tagged;
       }
       partial ??= second.partial;
     }
@@ -228,7 +352,7 @@ class MusicCatalog {
         },
         attemptId: attemptId,
       );
-      return partial;
+      return _withLineInfo(partial, track);
     }
     final message = errors.isEmpty ? '所有音源都放不了' : errors.toSet().join('；');
     log.error(
@@ -250,7 +374,7 @@ class MusicCatalog {
     throw SourceException(message, trace: List<String>.unmodifiable(trace));
   }
 
-  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源；
+  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源。
   Future<LyricFetch?> resolveLyric(Track track, {Track? via}) async {
     final attempts = <Track>[
       track,
@@ -511,6 +635,493 @@ class MusicCatalog {
     return completer.future;
   }
 
+  ResolvedPlay _withLineInfo(ResolvedPlay play, Track origin) {
+    final lineSource =
+        play.lineSource ?? play.url.lineSource ?? play.via.source;
+    final originSource = play.originSource ?? origin.source;
+    final lineLabel =
+        play.lineLabel ??
+        play.url.lineLabel ??
+        (lineSource == originSource
+            ? null
+            : platformAdapters.adapterFor(lineSource).lineLabel);
+    return ResolvedPlay(
+      url: play.url,
+      via: play.via,
+      resolverName: play.resolverName,
+      actualQuality: play.actualQuality,
+      trace: play.trace,
+      originSource: originSource,
+      lineSource: lineSource,
+      lineLabel: lineLabel,
+    );
+  }
+
+  Track _publicCandidateTrack(Track source) {
+    return Track(
+      id: source.id,
+      source: source.source,
+      title: source.title,
+      artist: source.artist,
+      ref: source.ref,
+      album: source.album,
+      cover: source.cover,
+      duration: source.duration,
+      quality: source.quality,
+      vip: source.vip,
+      data: const <String, dynamic>{},
+    );
+  }
+
+  List<CommunityResolver> _lineResolversFor(
+    MusicSource target, {
+    List<String>? skippedCooling,
+  }) {
+    final matchedIndices = <int>[];
+    for (var i = 0; i < resolvers.length; i++) {
+      final resolver = resolvers[i];
+      if (resolver is! CrossPlatformLineResolver) continue;
+      final accepts = resolver is OpenCommunityResolver
+          ? (resolver as OpenCommunityResolver).accepts(target)
+          : resolver.supports.contains(target);
+      if (!accepts) continue;
+      final cooling = switch (resolver) {
+        UpstreamCooldownAwareResolver aware => aware.isUpstreamCoolingDown,
+        _ => false,
+      };
+      if (cooling) {
+        skippedCooling?.add(resolver.name);
+        continue;
+      }
+      matchedIndices.add(i);
+    }
+    matchedIndices.sort(
+      (a, b) => _compareResolverOrder(resolvers[a], a, resolvers[b], b),
+    );
+    return <CommunityResolver>[for (final i in matchedIndices) resolvers[i]];
+  }
+
+  /// 同源链失败后的跨平台补源阶段。
+  Future<ResolvedPlay?> _resolveCrossPlatform(
+    Track origin,
+    AudioQualityPreference preference, {
+    required List<String> trace,
+    String? attemptId,
+  }) async {
+    if (crossPlatformTimeout <= Duration.zero ||
+        crossPlatformMaxPlatforms <= 0) {
+      return null;
+    }
+    _crossPlatformCancelled = false;
+    _activeCrossResolvers = const <CommunityResolver>[];
+    final log = KesongLog.instance;
+    final stopwatch = Stopwatch()..start();
+    final originSource = origin.source;
+    final skippedCooling = <String>[];
+    final candidateSources = <MusicSource, String>{};
+    final candidates = <MusicSource, Track>{};
+
+    List<CommunityResolver> providersFor(MusicSource target) =>
+        _lineResolversFor(target, skippedCooling: skippedCooling);
+
+    log.info(
+      'resolve',
+      'resolve.cross_platform.start',
+      message: '跨平台补源开始',
+      fields: <String, Object?>{
+        'origin': originSource.id,
+        'timeoutMs': crossPlatformTimeout.inMilliseconds,
+        'maxPlatforms': crossPlatformMaxPlatforms,
+        'lineProviders': <String>[
+          for (final resolver in resolvers)
+            if (resolver is CrossPlatformLineResolver) resolver.name,
+        ],
+      },
+      attemptId: attemptId,
+    );
+
+    // 1) 优先用原曲 alts（同名同歌手的跨源候选），零搜索请求。
+    for (final alt in origin.alts) {
+      if (candidates.length >= crossPlatformMaxPlatforms) break;
+      if (alt.source == originSource || candidates.containsKey(alt.source)) {
+        continue;
+      }
+      if (providersFor(alt.source).isEmpty) continue;
+      if (!crossPlatformMatcher.isHighConfidenceMatch(origin, alt)) {
+        log.info(
+          'resolve',
+          'resolve.cross_platform.candidate_rejected',
+          message: '跨平台候选匹配置信度不足，跳过',
+          fields: <String, Object?>{
+            'origin': originSource.id,
+            'target': alt.source.id,
+            'from': 'alts',
+          },
+          attemptId: attemptId,
+        );
+        continue;
+      }
+      candidates[alt.source] = _publicCandidateTrack(alt);
+      candidateSources[alt.source] = 'alts';
+    }
+
+    // 2) alts 没有可用候选时，按需搜索具备搜索能力的已启用平台。
+    if (candidates.isEmpty &&
+        !_crossPlatformCancelled &&
+        stopwatch.elapsed < crossPlatformTimeout) {
+      final searchTargets = <MusicSource>[];
+      for (final source in clients.keys) {
+        if (source == originSource || candidates.containsKey(source)) {
+          continue;
+        }
+        if (providersFor(source).isEmpty) continue;
+        searchTargets.add(source);
+        if (searchTargets.length >= crossPlatformMaxPlatforms) break;
+      }
+      if (searchTargets.isNotEmpty && !_crossPlatformCancelled) {
+        final searchBudget = crossPlatformTimeout - stopwatch.elapsed;
+        log.info(
+          'resolve',
+          'resolve.cross_platform.search',
+          message: 'alts 无可用候选，按需搜索目标平台',
+          fields: <String, Object?>{
+            'origin': originSource.id,
+            'targets': searchTargets.map((source) => source.id).toList(),
+          },
+          attemptId: attemptId,
+        );
+        final futures = <Future<MapEntry<MusicSource, Track?>?>>[];
+        for (final target in searchTargets) {
+          futures.add(() async {
+            if (searchBudget <= Duration.zero) return null;
+            final client = clients[target];
+            if (client == null) return null;
+            try {
+              final result = await client
+                  .search(origin.title, page: 1, pageSize: 10)
+                  .timeout(searchBudget);
+              for (final track in result.tracks) {
+                if (track.source != target) continue;
+                if (!crossPlatformMatcher.isHighConfidenceMatch(
+                  origin,
+                  track,
+                )) {
+                  continue;
+                }
+                return MapEntry<MusicSource, Track?>(
+                  target,
+                  _publicCandidateTrack(track),
+                );
+              }
+            } catch (_) {
+              // 搜索失败/超时不影响其他目标平台与原回退链路。
+            }
+            return null;
+          }());
+        }
+        final searched = await Future.wait(futures);
+        for (final entry in searched) {
+          if (entry == null || entry.value == null || _crossPlatformCancelled) {
+            continue;
+          }
+          if (candidates.length >= crossPlatformMaxPlatforms) break;
+          if (candidates.containsKey(entry.key)) continue;
+          if (providersFor(entry.key).isEmpty) continue;
+          candidates[entry.key] = entry.value!;
+          candidateSources[entry.key] = 'search';
+        }
+      }
+    }
+
+    if (skippedCooling.isNotEmpty) {
+      log.info(
+        'resolve',
+        'resolve.cross_platform.cooling_skip',
+        message: '跨平台补源跳过冷却中的线路：${skippedCooling.toSet().join('、')}',
+        fields: <String, Object?>{
+          'origin': originSource.id,
+          'skipped': skippedCooling.toSet().toList(growable: false),
+        },
+        attemptId: attemptId,
+      );
+    }
+
+    log.info(
+      'resolve',
+      'resolve.cross_platform.candidates',
+      message: candidates.isEmpty
+          ? '跨平台补源没有可用候选'
+          : '跨平台候选：${candidates.keys.map((s) => s.id).join('、')}',
+      fields: <String, Object?>{
+        'origin': originSource.id,
+        'count': candidates.length,
+        'targets': <Map<String, Object?>>[
+          for (final entry in candidates.entries)
+            <String, Object?>{
+              'source': entry.key.id,
+              'from': candidateSources[entry.key] ?? 'unknown',
+            },
+        ],
+      },
+      attemptId: attemptId,
+    );
+
+    // 3) 逐个目标平台尝试插件/LX 线路；每平台最多 1 个候选、最多 2 个平台。
+    for (final entry in candidates.entries) {
+      if (_crossPlatformCancelled) break;
+      final targetSource = entry.key;
+      final candidate = entry.value;
+      final remaining = crossPlatformTimeout - stopwatch.elapsed;
+      if (remaining <= const Duration(milliseconds: 80)) {
+        log.info(
+          'resolve',
+          'resolve.cross_platform.timeout',
+          message: '跨平台补源预算已用完',
+          fields: <String, Object?>{
+            'origin': originSource.id,
+            'target': targetSource.id,
+            'elapsedMs': stopwatch.elapsedMilliseconds,
+          },
+          attemptId: attemptId,
+        );
+        break;
+      }
+      final providers = providersFor(targetSource);
+      if (providers.isEmpty) continue;
+      final attemptStart = stopwatch.elapsedMilliseconds;
+      _activeCrossResolvers = providers;
+      final attempt = await _attemptTrack(
+        candidate,
+        preference,
+        preferOfficial: false,
+        attemptId: attemptId,
+        raceTimeoutOverride: remaining,
+        includeOfficial: false,
+        lineProvidersOnly: true,
+      );
+      _activeCrossResolvers = const <CommunityResolver>[];
+      final adapter = platformAdapters.adapterFor(targetSource);
+      if (attempt.full != null && !attempt.full!.url.partial) {
+        if (_crossPlatformCancelled) return null;
+        final full = attempt.full!;
+        final lineSource = full.effectiveLineSource;
+        final lineAdapter = platformAdapters.adapterFor(lineSource);
+        final lineLabel =
+            full.lineLabel ??
+            full.url.lineLabel ??
+            (lineSource == originSource ? null : lineAdapter.lineLabel);
+        trace.addAll(full.trace);
+        final resolved = ResolvedPlay(
+          url: full.url,
+          via: candidate,
+          resolverName: full.resolverName,
+          actualQuality: full.actualQuality,
+          trace: List<String>.unmodifiable(trace),
+          originSource: originSource,
+          lineSource: lineSource,
+          lineLabel: lineLabel,
+        );
+        log.info(
+          'resolve',
+          'resolve.cross_platform.success',
+          message: '跨平台线路成功：${originSource.label} → ${lineAdapter.displayName}',
+          fields: <String, Object?>{
+            'origin': originSource.id,
+            'target': targetSource.id,
+            'provider': full.resolverName ?? 'line',
+            'lineSource': lineSource.id,
+            'bitrate': full.url.bitrate,
+            'format': full.url.format,
+            'from': candidateSources[targetSource] ?? 'unknown',
+            'elapsedMs': stopwatch.elapsedMilliseconds,
+          },
+          attemptId: attemptId,
+        );
+        return resolved;
+      }
+      final reason =
+          attempt.error ?? (attempt.partial != null ? '只给到试听片段' : '未能取流');
+      trace.add('跨平台${adapter.displayName}：$reason');
+      log.info(
+        'resolve',
+        'resolve.cross_platform.fail',
+        message: '跨平台线路失败：${adapter.displayName} · $reason',
+        fields: <String, Object?>{
+          'origin': originSource.id,
+          'target': targetSource.id,
+          'providers': providers.map((resolver) => resolver.name).toList(),
+          'reason': reason,
+          'elapsedMs': stopwatch.elapsedMilliseconds - attemptStart,
+        },
+        attemptId: attemptId,
+      );
+    }
+
+    // 4) 插件内部自搜（模式 B）：声明自搜能力的插件接收原曲 DTO +
+    // 可选公开候选（不含 data），返回可用 viaSource/viaLabel 标明实际线路。
+    if (!_crossPlatformCancelled) {
+      final selfResolvers = <CommunityResolver>[];
+      final selfIndices = <int>[];
+      for (var i = 0; i < resolvers.length; i++) {
+        final resolver = resolvers[i];
+        if (resolver is! CrossPlatformSelfResolver) continue;
+        if (!(resolver as CrossPlatformSelfResolver).supportsSelfCrossSearch) {
+          continue;
+        }
+        final accepts = resolver is OpenCommunityResolver
+            ? (resolver as OpenCommunityResolver).accepts(originSource)
+            : resolver.supports.contains(originSource);
+        if (!accepts) continue;
+        final cooling = switch (resolver) {
+          UpstreamCooldownAwareResolver aware => aware.isUpstreamCoolingDown,
+          _ => false,
+        };
+        if (cooling) continue;
+        selfIndices.add(i);
+      }
+      selfIndices.sort(
+        (a, b) => _compareResolverOrder(resolvers[a], a, resolvers[b], b),
+      );
+      for (final index in selfIndices) {
+        selfResolvers.add(resolvers[index]);
+        if (selfResolvers.length >= 2) break;
+      }
+      final publicCandidates = <Track>[];
+      final seen = <String>{};
+      for (final item in <Track>[
+        ...candidates.values,
+        ...origin.alts.where(
+          (alt) =>
+              alt.source != originSource &&
+              crossPlatformMatcher.isHighConfidenceMatch(origin, alt),
+        ),
+      ]) {
+        if (publicCandidates.length >= 3) break;
+        final key = '${item.source.id}:${item.ref}';
+        if (!seen.add(key)) continue;
+        publicCandidates.add(_publicCandidateTrack(item));
+      }
+      for (final resolver in selfResolvers) {
+        if (_crossPlatformCancelled) break;
+        final remaining = crossPlatformTimeout - stopwatch.elapsed;
+        if (remaining <= const Duration(milliseconds: 80)) break;
+        final self = resolver as CrossPlatformSelfResolver;
+        final startMs = stopwatch.elapsedMilliseconds;
+        _activeCrossResolvers = <CommunityResolver>[resolver];
+        try {
+          final url = await self
+              .resolveWithCrossCandidates(origin, publicCandidates)
+              .timeout(remaining);
+          if (_crossPlatformCancelled) {
+            log.info(
+              'resolve',
+              'resolve.cross_platform.self_search',
+              message: '插件自搜在切歌/取消后返回，已忽略',
+              fields: <String, Object?>{
+                'origin': originSource.id,
+                'provider': resolver.name,
+                'status': 'cancelled',
+              },
+              attemptId: attemptId,
+            );
+            return null;
+          }
+          if (!url.partial) {
+            final lineSource = url.lineSource ?? originSource;
+            final lineLabel =
+                url.lineLabel ??
+                (lineSource == originSource
+                    ? null
+                    : platformAdapters.adapterFor(lineSource).lineLabel);
+            log.info(
+              'resolve',
+              'resolve.cross_platform.self_search',
+              message: '插件自搜成功：${resolver.name}',
+              fields: <String, Object?>{
+                'origin': originSource.id,
+                'provider': resolver.name,
+                'status': 'ok',
+                'lineSource': lineSource.id,
+                'elapsedMs': stopwatch.elapsedMilliseconds - startMs,
+              },
+              attemptId: attemptId,
+            );
+            return ResolvedPlay(
+              url: url,
+              via: origin,
+              resolverName: resolver.name,
+              trace: List<String>.unmodifiable(<String>[
+                ...trace,
+                '${resolver.name}解析：成功',
+              ]),
+              originSource: originSource,
+              lineSource: lineSource,
+              lineLabel: lineLabel,
+            );
+          }
+          log.info(
+            'resolve',
+            'resolve.cross_platform.self_search',
+            message: '插件自搜只给到试听片段，忽略',
+            fields: <String, Object?>{
+              'origin': originSource.id,
+              'provider': resolver.name,
+              'status': 'partial',
+            },
+            attemptId: attemptId,
+          );
+        } on TimeoutException {
+          if (resolver is CancellableResolver) {
+            try {
+              (resolver as CancellableResolver).cancelPending();
+            } catch (_) {}
+          }
+          log.info(
+            'resolve',
+            'resolve.cross_platform.self_search',
+            message: '插件自搜超时',
+            fields: <String, Object?>{
+              'origin': originSource.id,
+              'provider': resolver.name,
+              'status': 'timeout',
+              'elapsedMs': stopwatch.elapsedMilliseconds - startMs,
+            },
+            attemptId: attemptId,
+          );
+        } catch (error) {
+          log.info(
+            'resolve',
+            'resolve.cross_platform.self_search',
+            message: '插件自搜失败：${_message(error)}',
+            fields: <String, Object?>{
+              'origin': originSource.id,
+              'provider': resolver.name,
+              'status': 'failed',
+              'reason': _message(error),
+              'elapsedMs': stopwatch.elapsedMilliseconds - startMs,
+            },
+            attemptId: attemptId,
+          );
+        } finally {
+          _activeCrossResolvers = const <CommunityResolver>[];
+        }
+      }
+    }
+
+    log.info(
+      'resolve',
+      'resolve.cross_platform.end',
+      message: _crossPlatformCancelled ? '跨平台补源已取消' : '跨平台补源无可用线路',
+      fields: <String, Object?>{
+        'origin': originSource.id,
+        'cancelled': _crossPlatformCancelled,
+        'elapsedMs': stopwatch.elapsedMilliseconds,
+      },
+      attemptId: attemptId,
+    );
+    return null;
+  }
+
   Future<_ChainOutcome> _tryChain(
     List<Track> chain, {
     required Set<MusicSource> tried,
@@ -566,6 +1177,7 @@ class MusicCatalog {
     Duration? raceTimeoutOverride,
     bool includeOfficial = true,
     bool losslessCapableResolversOnly = false,
+    bool lineProvidersOnly = false,
     void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     final log = KesongLog.instance;
@@ -574,6 +1186,9 @@ class MusicCatalog {
     final matchedIndices = <int>[];
     for (var i = 0; i < resolvers.length; i++) {
       final resolver = resolvers[i];
+      if (lineProvidersOnly && resolver is! CrossPlatformLineResolver) {
+        continue;
+      }
       final accepts = resolver is OpenCommunityResolver
           ? (resolver as OpenCommunityResolver).accepts(target.source)
           : resolver.supports.contains(target.source);
@@ -913,6 +1528,12 @@ class MusicCatalog {
       for (var index = 0; index < matchedResolvers.length; index++)
         resolverSpec(index + 1, matchedResolvers[index]),
     ];
+    if (specs.isEmpty) {
+      return _TrackAttempt(
+        error: '${target.source.label}没有可用的线路提供者',
+        trace: const <String>[],
+      );
+    }
     final race = await _race(
       specs,
       preference,
@@ -1058,6 +1679,17 @@ class MusicCatalog {
         result = timeout != null
             ? await spec.run().timeout(timeout)
             : await spec.run();
+      } on TimeoutException {
+        spec.cancelState.cancelled = true;
+        spec.onCancel?.call();
+        final name = spec.timeoutLine.replaceAll('：超时', '');
+        result = _CandidateResult(
+          order: spec.order,
+          traceName: name,
+          resolverName: spec.resolverName,
+          error: '超时',
+          traceLines: <String>[spec.timeoutLine],
+        );
       } catch (error) {
         final message = _message(error);
         final name = spec.timeoutLine.replaceAll('：超时', '');
@@ -1333,6 +1965,9 @@ class MusicCatalog {
         'format': play.url.format,
         'partial': play.url.partial,
         'preference': preference.name,
+        'originSource': play.effectiveOriginSource.id,
+        'lineSource': play.effectiveLineSource.id,
+        if (play.lineLabel != null) 'lineLabel': play.lineLabel,
         'elapsedMs': stopwatch.elapsedMilliseconds,
         'trace': play.trace,
       },
@@ -1379,6 +2014,8 @@ class MusicCatalog {
               bitrate: bitrate,
               headers: chosenUrl.headers,
               partial: chosenUrl.partial,
+              lineSource: chosenUrl.lineSource,
+              lineLabel: chosenUrl.lineLabel,
             );
       return _TrackAttempt(
         full: ResolvedPlay(
@@ -1434,7 +2071,7 @@ class MusicCatalog {
     return _TrackAttempt(error: message, trace: trace);
   }
 
-  /// 候选排序档位（整数放大 10 倍以容纳「未知码率」的半档位置）：
+  /// 候选排序档位（整数放大 10 倍以容纳「未知码率」的半档位置）：实测能播但探测不到文件大小的候选（既非官方标称兜底）排在明确高品之后、明确 128K 之前，避免真正的好链接因为服务器不给 Content-Length 而被 128K 挤掉。
   static int _sortRankOf(_CandidateResult result) {
     final bitrate = _effectiveBitrate(result);
     final rank = qualityRankForBitrate(bitrate, format: result.url?.format);
@@ -1487,7 +2124,7 @@ class MusicCatalog {
     final sw = Stopwatch()..start();
 
     // 1) 先对当前曲目直接尝试支持无损的已启用补源（含洛雪宇宙等脚本），不重复打官方会员墙。
-    //    解决只开 QQ 源时后台补无损只搜跨源官方源导致空转、永不问宇宙要 FLAC 的问题。
+    // 解决只开 QQ 源时后台补无损只搜跨源官方源导致空转、永不问宇宙要 FLAC 的问题。
     final hasSameSourceResolvers = resolvers.any(
       (r) =>
           (r is OpenCommunityResolver

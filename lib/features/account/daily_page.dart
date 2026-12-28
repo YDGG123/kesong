@@ -9,6 +9,8 @@ import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_buttons.dart';
 import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_icon_button.dart';
+import '../../core/widgets/kesong_landscape_secondary.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_page_header.dart';
 import '../../core/widgets/kesong_pressable.dart';
@@ -50,7 +52,12 @@ class _DailyPageState extends ConsumerState<DailyPage> {
     unawaited(
       ref
           .read(playerControllerProvider.notifier)
-          .playTrack(tracks[index], queue: tracks, index: index),
+          .playTrack(
+            tracks[index],
+            queue: tracks,
+            index: index,
+            origin: 'daily',
+          ),
     );
     if (context.mounted) {
       await openKesongPlayer<void>(context, 'daily_page');
@@ -73,6 +80,19 @@ class _DailyPageState extends ConsumerState<DailyPage> {
         .where((track) => !dislike.isDisliked(track))
         .toList(growable: false);
     final hiddenCount = allTracks.length - tracks.length;
+
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscape(
+        context,
+        colors: colors,
+        theme: theme,
+        state: state,
+        controller: controller,
+        tracks: tracks,
+        allTracks: allTracks,
+        hiddenCount: hiddenCount,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -300,6 +320,273 @@ class _DailyPageState extends ConsumerState<DailyPage> {
               ),
             )
           : null,
+    );
+  }
+
+  Widget _buildLandscape(
+    BuildContext context, {
+    required KesongColors colors,
+    required ThemeData theme,
+    required CloudLibraryState state,
+    required CloudLibraryController controller,
+    required List<Track> tracks,
+    required List<Track> allTracks,
+    required int hiddenCount,
+  }) {
+    final currentTrackId = ref.watch(
+      playerControllerProvider.select((s) => s.track?.id),
+    );
+    final subtitle = state.dailyDate.isEmpty
+        ? '根据你的口味每天换一批'
+        : '${state.dailyDate} · ${tracks.length} 首';
+    final countText = tracks.isEmpty ? allTracks.length : tracks.length;
+
+    Widget right;
+    if (state.dailyLoading && allTracks.isEmpty) {
+      right = const _DailySkeleton();
+    } else if (state.dailyError != null && allTracks.isEmpty) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.cloud_off_rounded,
+          mascot: KesongMascotPose.sad,
+          title: '今天没拿到推荐',
+          message: state.dailyError,
+          actionLabel: '重试',
+          actionIcon: Icons.refresh_rounded,
+          onAction: () => controller.loadDaily(force: true),
+        ),
+      );
+    } else if (allTracks.isEmpty) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.wb_sunny_outlined,
+          mascot: KesongMascotPose.sun,
+          title: '今天的推荐还没来',
+          message: '刷新一下，或者先去听几首歌再回来。',
+          actionLabel: '刷新',
+          actionIcon: Icons.refresh_rounded,
+          onAction: () => controller.loadDaily(force: true),
+        ),
+      );
+    } else if (tracks.isEmpty) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.thumb_down_outlined,
+          mascot: KesongMascotPose.sad,
+          title: '今天的歌都被标了不喜欢',
+          message: '去「不喜欢的歌」里把想听的恢复推荐，它们会重新出现。',
+          actionLabel: '管理不喜欢的歌',
+          actionIcon: Icons.tune_rounded,
+          onAction: () => context.push('/dislikes'),
+        ),
+      );
+    } else {
+      right = RefreshIndicator(
+        onRefresh: () => controller.loadDaily(force: true),
+        child: GridView.builder(
+          key: const ValueKey<String>('daily-landscape-list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 4),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisExtent: 50,
+            crossAxisSpacing: 8,
+          ),
+          itemCount: tracks.length,
+          itemBuilder: (context, index) {
+            final track = tracks[index];
+            return AccountLandscapeTrackTile(
+              key: ValueKey<String>('daily-landscape-track-$index'),
+              track: track,
+              highlight: currentTrackId == track.id,
+              onTap: () => _play(context, tracks, index),
+            );
+          },
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: colors.bg,
+      body: KesongBackground(
+        child: SafeArea(
+          bottom: false,
+          left: false,
+          right: false,
+          child: KesongLandscapeSecondaryScaffold(
+            title: '每日推荐',
+            subtitle: subtitle,
+            actions: <Widget>[
+              KesongLandscapeIconAction(
+                icon: Icons.refresh_rounded,
+                tooltip: '换一批并刷新',
+                onTap: state.dailyLoading
+                    ? null
+                    : () => controller.loadDaily(force: true),
+              ),
+            ],
+            leftWidth: 222,
+            left: SingleChildScrollView(
+              child: Column(
+                children: <Widget>[
+                  KesongCard(
+                    padding: const EdgeInsets.all(KesongSpace.md),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: colors.isJelly
+                          ? <Color>[
+                              colors.warmStart,
+                              colors.sageStart,
+                              colors.coolStart,
+                            ]
+                          : <Color>[colors.warmStart, colors.warmEnd],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    '今天为你挑了',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.inkSoft,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$countText 首',
+                                    style: theme.textTheme.headlineMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.15,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const KesongMascot(
+                              pose: KesongMascotPose.sun,
+                              size: 56,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: KesongSpace.xs),
+                        Text(
+                          '每天零点后自动更新，离线时显示上次缓存',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.inkSoft,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: KesongSpace.sm),
+                        KesongPrimaryButton(
+                          key: const ValueKey<String>(
+                            'daily-landscape-play-all',
+                          ),
+                          label: '播放全部',
+                          icon: Icons.play_arrow_rounded,
+                          onTap: tracks.isEmpty
+                              ? null
+                              : () => _play(context, tracks, 0),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (state.dailyError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: KesongSpace.xs),
+                      child: KesongCard(
+                        padding: const EdgeInsets.all(KesongSpace.sm),
+                        child: Text(
+                          '刷新失败，先显示上次缓存：${state.dailyError}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.danger,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (hiddenCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: KesongSpace.xs),
+                      child: KesongCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KesongSpace.sm,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.thumb_down_outlined,
+                              size: 15,
+                              color: colors.muted,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '已隐藏 $hiddenCount 首不喜欢的歌',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.inkSoft,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                            KesongPressable(
+                              key: const ValueKey<String>(
+                                'daily-manage-dislikes',
+                              ),
+                              onTap: () => context.push('/dislikes'),
+                              haptic: false,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: KesongTouch.minTarget,
+                                  minHeight: KesongTouch.minTarget,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    '管理',
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: colors.accentInk,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (hiddenCount == 0 && state.dailyError == null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: KesongSpace.xs),
+                      child: KesongCard(
+                        padding: const EdgeInsets.all(KesongSpace.sm),
+                        child: Text(
+                          '点「不喜欢」会少推同类并自动补位；默认按当前账号每天零点后换一批。',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            child: right,
+          ),
+        ),
+      ),
     );
   }
 }

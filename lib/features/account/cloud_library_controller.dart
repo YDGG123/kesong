@@ -13,6 +13,8 @@ import 'active_account.dart';
 import 'plugin_account_cloud.dart';
 import 'data/account_http.dart';
 import 'models/account_models.dart';
+import '../player/player_controller.dart';
+import '../../core/diagnostics/kesong_log.dart';
 
 /// 账号歌单详情页的排序方式。
 enum CloudPlaylistSort {
@@ -26,7 +28,7 @@ enum CloudPlaylistSort {
   final String label;
 }
 
-/// 对云端歌单曲目排序。默认按收藏时间倒序（最新收藏在最上面），
+/// 对云端歌单曲目排序。默认按收藏时间倒序（最新收藏在最上面），缺少收藏时间的旧数据保持接口原顺序。
 List<Track> sortCloudPlaylistTracks(
   Iterable<Track> tracks,
   CloudPlaylistSort mode,
@@ -182,6 +184,10 @@ const Object _unset = Object();
 const String _listsCacheKey = 'kesong.cloud.lists.v1';
 const String kCloudLikedCacheKey = 'kesong.cloud.liked.v1';
 const String _dailyCacheKey = 'kesong.fm.daily.v1';
+const String _coverAttemptsCacheKey = 'kesong.cloud.coverAttempts.v1';
+
+/// 接口没给封面、拉曲目兜底也失败后，同一个「歌单 + 曲目数」多久内不再重试。
+const Duration _coverRetryCooldown = Duration(days: 7);
 
 /// 每个账号来源各自一份缓存；酷狗沿用旧键兼容已有缓存。
 String cloudListsCacheKeyFor(String sourceId) =>
@@ -196,6 +202,29 @@ String _dailyCacheKeyFor(String sourceId) => sourceId == kCloudAccountSourceId
     ? _dailyCacheKey
     : '$_dailyCacheKey.$sourceId';
 
+/// 歌单补封面尝试记录（按来源分账号存），用于避免冷启动反复拉无封面歌单的曲目。
+String cloudCoverAttemptsCacheKeyFor(String sourceId) =>
+    sourceId == kCloudAccountSourceId
+    ? _coverAttemptsCacheKey
+    : '$_coverAttemptsCacheKey.$sourceId';
+
+class _CoverAttempt {
+  const _CoverAttempt({required this.count, required this.at});
+
+  final int count;
+  final int at;
+
+  Map<String, Object?> toJson() => <String, Object?>{'count': count, 'at': at};
+
+  static _CoverAttempt? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final count = raw['count'];
+    final at = raw['at'];
+    if (count is! int || at is! int) return null;
+    return _CoverAttempt(count: count, at: at);
+  }
+}
+
 bool _sameSong(Track a, Track b) => sameTrack(a, b);
 
 final cloudLibraryControllerProvider =
@@ -203,16 +232,13 @@ final cloudLibraryControllerProvider =
       CloudLibraryController.new,
     );
 
-/// 本次冷启动（进程）内已为「来源:用户」拉取过一次歌单封面的标记；
-final _coverRefreshedSourcesProvider = Provider<Set<String>>(
-  (ref) => <String>{},
-);
-
 /// 账号云端歌单、我喜欢与每日推荐：带本地缓存兜底，登录态变化时自动重新加载。
 class CloudLibraryController extends Notifier<CloudLibraryState> {
   late KeyValueStore _store;
   String _loadedFor = '';
   String _dailyLoadedFor = '';
+  final Map<String, Map<String, _CoverAttempt>> _coverAttemptsByKey =
+      <String, Map<String, _CoverAttempt>>{};
 
   bool get _usePlugin => ref.read(pluginCloudLibraryActiveProvider);
 
@@ -281,6 +307,11 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     String userid,
     String key,
   ) async {
+    _coverAttemptsByKey['$sourceId:$userid'] = await _readCoverAttempts(
+      sourceId,
+      userid,
+    );
+    if (!ref.mounted || _loadedFor != key) return;
     await _restoreListsCache(sourceId, userid, key);
     if (!ref.mounted || _loadedFor != key) return;
     await _restoreLikedCache(sourceId, userid, key);
@@ -288,6 +319,53 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     await _restoreDailyCache(sourceId, key);
     if (!ref.mounted || _loadedFor != key) return;
     unawaited(refreshAll());
+  }
+
+  Future<Map<String, _CoverAttempt>> _readCoverAttempts(
+    String sourceId,
+    String userid,
+  ) async {
+    final out = <String, _CoverAttempt>{};
+    try {
+      final raw = await _store.getString(
+        cloudCoverAttemptsCacheKeyFor(sourceId),
+      );
+      if (raw == null || raw.isEmpty) return out;
+      final parsed = jsonDecode(raw);
+      if (parsed is! Map || '${parsed['userid']}' != userid) return out;
+      final rows = parsed['attempts'];
+      if (rows is! Map) return out;
+      for (final entry in rows.entries) {
+        final attempt = _CoverAttempt.fromJson(entry.value);
+        if (attempt != null) out['${entry.key}'] = attempt;
+      }
+    } catch (_) {
+      // 记录损坏时当作没有，最多多补一次封面。
+    }
+    return out;
+  }
+
+  Future<void> _persistCoverAttempts(
+    String sourceId,
+    String userid,
+    String coverKey,
+  ) async {
+    try {
+      final attempts =
+          _coverAttemptsByKey[coverKey] ?? const <String, _CoverAttempt>{};
+      await _store.setString(
+        cloudCoverAttemptsCacheKeyFor(sourceId),
+        jsonEncode(<String, Object?>{
+          'userid': userid,
+          'attempts': <String, Object?>{
+            for (final entry in attempts.entries)
+              entry.key: entry.value.toJson(),
+          },
+        }),
+      );
+    } catch (_) {
+      // 存不下不影响展示。
+    }
   }
 
   Future<void> _restoreListsCache(
@@ -420,16 +498,21 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         for (final row in rows) _inheritCachedCover(row, previous[row.listid]),
       ];
       final coverKey = '$sourceId:$userid';
-      final refreshed = ref.read(_coverRefreshedSourcesProvider);
-      final coldStart = !refreshed.contains(coverKey);
+      final attempts = _coverAttemptsByKey[coverKey] ??=
+          await _readCoverAttempts(sourceId, userid);
+      if (!_isCurrent(sourceId, userid)) return;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      // 封面优先用歌单接口自带的；接口没给封面时才兜底拉曲目，
+      // 且缓存里已有封面、歌单没变化或刚试过同一曲目数时不再重复拉。
       final coverTargets = <String>{
-        for (final row in merged)
-          if (row.count > 0 &&
-              (coldStart ||
-                  previous[row.listid] == null ||
-                  previous[row.listid]!.count != row.count ||
-                  (row.cover ?? '').trim().isEmpty))
-            row.listid,
+        for (final raw in rows)
+          if (_coverNeedsFetch(
+            raw,
+            previous[raw.listid],
+            attempts[raw.listid],
+            nowMs,
+          ))
+            raw.listid,
       };
       state = state.copyWith(
         playlists: List<CloudPlaylist>.unmodifiable(merged),
@@ -439,7 +522,6 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
       );
       await _persistLists(sourceId, userid, state.playlists);
       if (!_isCurrent(sourceId, userid)) return;
-      refreshed.add(coverKey);
       if (coverTargets.isNotEmpty) {
         await _resolvePlaylistCovers(
           sourceId,
@@ -456,6 +538,27 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         listsFromCache: state.playlists.isNotEmpty,
       );
     }
+  }
+
+  bool _coverNeedsFetch(
+    CloudPlaylist raw,
+    CloudPlaylist? cached,
+    _CoverAttempt? attempt,
+    int nowMs,
+  ) {
+    if (raw.count <= 0 || raw.isLike) return false;
+    // 接口自带封面直接用，不拉曲目。
+    if ((raw.cover ?? '').trim().isNotEmpty) return false;
+    final hasCachedCover = (cached?.cover ?? '').trim().isNotEmpty;
+    final unchanged = cached != null && cached.count == raw.count;
+    if (hasCachedCover && unchanged) return false;
+    // 同一曲目数刚试过（哪怕没拿到封面），冷却期内不反复请求。
+    if (attempt != null &&
+        attempt.count == raw.count &&
+        nowMs - attempt.at < _coverRetryCooldown.inMilliseconds) {
+      return false;
+    }
+    return true;
   }
 
   CloudPlaylist _inheritCachedCover(CloudPlaylist row, CloudPlaylist? cached) {
@@ -480,10 +583,19 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     Set<String>? onlyListIds,
   }) async {
     var changed = false;
+    var attemptsChanged = false;
+    final coverKey = '$sourceId:$userid';
+    final attempts = _coverAttemptsByKey.putIfAbsent(
+      coverKey,
+      () => <String, _CoverAttempt>{},
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     for (final list in rows) {
       if (!_isCurrent(sourceId, userid)) return;
       if (list.count <= 0 || list.isLike) continue;
       if (onlyListIds != null && !onlyListIds.contains(list.listid)) continue;
+      attempts[list.listid] = _CoverAttempt(count: list.count, at: nowMs);
+      attemptsChanged = true;
       try {
         final tracks =
             (await ref
@@ -503,8 +615,12 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
         // 单个歌单取不到歌时保留缓存里的封面，不阻塞其他歌单。
       }
     }
-    if (changed && _isCurrent(sourceId, userid)) {
+    if (!_isCurrent(sourceId, userid)) return;
+    if (changed) {
       await _persistLists(sourceId, userid, state.playlists);
+    }
+    if (attemptsChanged) {
+      await _persistCoverAttempts(sourceId, userid, coverKey);
     }
   }
 
@@ -643,6 +759,60 @@ class CloudLibraryController extends Notifier<CloudLibraryState> {
     } catch (error) {
       if (!_isCurrent(sourceId, userid)) return;
       state = state.copyWith(dailyLoading: false, dailyError: '$error');
+    }
+  }
+
+  /// 每日推荐「不感兴趣」后，把插件返回的替换新歌并入当天日推缓存并落盘。
+  Future<void> mergeDailyReplacements(List<Track> replacements) async {
+    if (replacements.isEmpty || !ref.mounted) return;
+    final sourceId = _activeSourceId;
+    final userid = _pluginUserIdFor(sourceId);
+    if (userid.isEmpty || state.dailyTracks.isEmpty) return;
+    if (state.dailyDate != _today()) return;
+    final next = List<Track>.of(state.dailyTracks);
+    final addedTracks = <Track>[];
+    for (final track in replacements) {
+      if (track.source.id != sourceId) continue;
+      if (next.any((item) => item.id == track.id || sameTrack(item, track))) {
+        continue;
+      }
+      next.add(track);
+      addedTracks.add(track);
+    }
+    if (addedTracks.isEmpty || !_isCurrent(sourceId, userid)) return;
+    final addedCount = addedTracks.length;
+    state = state.copyWith(dailyTracks: List<Track>.unmodifiable(next));
+    // 如果正在播放的就是每日推荐队列，补位新歌也接到正在播放队列末尾。
+    var queueAdded = 0;
+    final player = ref.read(playerControllerProvider);
+    if (player.queueOrigin == 'daily') {
+      final before = player.queue.length;
+      ref.read(playerControllerProvider.notifier).appendToQueue(addedTracks);
+      queueAdded = ref.read(playerControllerProvider).queue.length - before;
+    }
+    KesongLog.instance.log(
+      KesongLogLevel.info,
+      'playback',
+      'daily.merge',
+      message: '每日推荐补入新歌 $addedCount 首',
+      fields: <String, Object?>{
+        'sourceId': sourceId,
+        'incoming': replacements.length,
+        'added': addedCount,
+        'total': next.length,
+        'queueAdded': queueAdded,
+      },
+    );
+    try {
+      await _store.setString(
+        _dailyCacheKeyFor(sourceId),
+        jsonEncode(<String, Object?>{
+          'date': state.dailyDate,
+          'tracks': next.map((item) => item.toJson()).toList(),
+        }),
+      );
+    } catch (_) {
+      // 忽略。
     }
   }
 

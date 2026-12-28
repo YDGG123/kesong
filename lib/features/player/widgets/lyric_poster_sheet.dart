@@ -91,7 +91,7 @@ class _LyricPosterSheetState extends ConsumerState<_LyricPosterSheet> {
     return _lines[index].text;
   }
 
-  /// 手机横屏海报弹层：左侧海报按高度自适应，右侧风格与换行控件可滚动，
+  /// 手机横屏海报弹层：左侧海报按高度自适应，右侧风格与换行控件可滚动，底部保留保存/分享按钮；避免竖屏长列在矮高度下溢出。
   Widget _buildLandscapeLayout(
     ThemeData theme,
     KesongColors colors,

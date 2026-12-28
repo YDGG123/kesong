@@ -139,15 +139,16 @@ class _LxHarness {
               }
               return PluginActivation(
                 sources: <RegisteredSource>[
-                  RegisteredSource(
-                    id: lxSourceIdFor(id, 'tx'),
-                    capabilities: <String, RegisteredCapability>{
-                      'playback.audio@1': const RegisteredCapability(
-                        methods: <String>{'getAudioSource'},
-                        constants: <String, Object?>{'foreignSongs': true},
-                      ),
-                    },
-                  ),
+                  for (final platform in <String>['tx', 'wy'])
+                    RegisteredSource(
+                      id: lxSourceIdFor(id, platform),
+                      capabilities: <String, RegisteredCapability>{
+                        'playback.audio@1': const RegisteredCapability(
+                          methods: <String>{'getAudioSource'},
+                          constants: <String, Object?>{'foreignSongs': true},
+                        ),
+                      },
+                    ),
                 ],
               );
             },
@@ -400,8 +401,13 @@ void main() {
           displayName: 'QQ音乐',
           qualities: <String>['128k', '320k'],
         ),
+        LxPlatformSource(
+          platform: 'wy',
+          displayName: '网易云音乐',
+          qualities: <String>['128k'],
+        ),
       ],
-      allPlatformNames: const <String>['QQ音乐'],
+      allPlatformNames: const <String>['QQ音乐', '网易云音乐'],
     );
     final record = await harness.manager.importLxScript(
       code: _lxCode,
@@ -579,8 +585,13 @@ void main() {
               displayName: 'QQ音乐',
               qualities: <String>['128k', '320k'],
             ),
+            LxPlatformSource(
+              platform: 'wy',
+              displayName: '网易云音乐',
+              qualities: <String>['128k'],
+            ),
           ],
-          allPlatformNames: const <String>['QQ音乐'],
+          allPlatformNames: const <String>['QQ音乐', '网易云音乐'],
         );
 
     Future<void> pumpPlugins(WidgetTester tester, _LxHarness harness) async {

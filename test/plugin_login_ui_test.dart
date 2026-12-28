@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
+import 'package:kesong/core/widgets/kesong_qr_code.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_store.dart';
 import 'package:kesong/features/plugins/auth/plugin_auth_models.dart';
@@ -315,6 +316,24 @@ Map<String, Object?> _qrTicket({
   };
 }
 
+Finder _qrCode() =>
+    find.byKey(const ValueKey<String>('plugin-login-qr-rendered'));
+
+String _qrData(WidgetTester tester) =>
+    tester.widget<KesongQrCode>(_qrCode()).data;
+
+Future<void> _waitForQrData(WidgetTester tester, String expected) async {
+  for (var i = 0; i < 40; i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+    final finder = _qrCode();
+    if (finder.evaluate().isNotEmpty &&
+        tester.widget<KesongQrCode>(finder).data == expected) {
+      return;
+    }
+  }
+  expect(_qrData(tester), expected);
+}
+
 void main() {
   group('PluginLoginSheet：二维码登录', () {
     testWidgets('扫码轮询 pending → scanned → confirmed：登录成功并保存凭证', (tester) async {
@@ -363,10 +382,7 @@ void main() {
       await _pumpTick(tester);
 
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
+      await _waitFor(tester, _qrCode());
       expect(
         find.byKey(const ValueKey<String>('plugin-login-sheet')),
         findsOneWidget,
@@ -384,18 +400,32 @@ void main() {
         find.byKey(const ValueKey<String>('plugin-login-method-web')),
         findsOneWidget,
       );
-      expect(find.text('kugou://login/qr-1'), findsOneWidget);
+      expect(_qrData(tester), 'kugou://login/qr-1');
+      expect(find.text('kugou://login/qr-1'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('plugin-login-qr-copy')),
+        findsOneWidget,
+      );
       expect(find.text('请使用酷狗 App 扫码'), findsOneWidget);
 
-      // 第 1 次轮询：pending。
+      // 第 1 次轮询：pending，扫码方式说明仍然保留，不被状态文案顶掉。
       await _pumpTick(tester, const Duration(seconds: 3));
       await _pumpTick(tester);
       expect(find.text('等待扫码…'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey<String>('plugin-login-qr-instruction')),
+            )
+            .data,
+        '请使用酷狗 App 扫码',
+      );
 
       // 第 2 次轮询：scanned。
       await _pumpTick(tester, const Duration(seconds: 3));
       await _pumpTick(tester);
       expect(find.text('已扫码，请在手机上确认'), findsOneWidget);
+      expect(find.text('请使用酷狗 App 扫码'), findsOneWidget);
 
       // 第 3 次轮询：confirmed → 自动保存并关闭弹层。
       await _pumpTick(tester, const Duration(seconds: 3));
@@ -467,11 +497,8 @@ void main() {
       );
       await _pumpTick(tester);
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
-      expect(find.text('kugou://login/qr-wechat'), findsOneWidget);
+      await _waitFor(tester, _qrCode());
+      expect(_qrData(tester), 'kugou://login/qr-wechat');
       expect(
         h.calls.where((c) => c.method == 'createQrLogin').single.args,
         <Object?>['wechat'],
@@ -489,7 +516,7 @@ void main() {
       );
       await _pumpTick(tester);
       await _pumpTick(tester);
-      await _waitFor(tester, find.text('kugou://login/qr-qq'));
+      await _waitForQrData(tester, 'kugou://login/qr-qq');
       expect(
         h.calls.where((c) => c.method == 'cancelLogin').single.args,
         isEmpty,
@@ -542,10 +569,7 @@ void main() {
       );
       await _pumpTick(tester);
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
+      await _waitFor(tester, _qrCode());
 
       // 轮询间隔被夹到最小 1000ms。
       for (var i = 1; i <= 14; i++) {
@@ -557,10 +581,7 @@ void main() {
         }
       }
       expect(find.text('网络波动，正在重试（14/15）'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-        findsOneWidget,
-      );
+      expect(_qrCode(), findsOneWidget);
 
       await _pumpTick(tester, const Duration(seconds: 1));
       await _pumpTick(tester);
@@ -617,18 +638,15 @@ void main() {
       );
       await _pumpTick(tester);
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
+      await _waitFor(tester, _qrCode());
       expect(created, 1);
-      expect(find.text('kugou://login/qr-1'), findsOneWidget);
+      expect(_qrData(tester), 'kugou://login/qr-1');
 
       await _pumpTick(tester, const Duration(seconds: 5));
       await _pumpTick(tester);
-      await _waitFor(tester, find.text('kugou://login/qr-2'));
+      await _waitForQrData(tester, 'kugou://login/qr-2');
       expect(created, 2);
-      expect(find.text('kugou://login/qr-2'), findsOneWidget);
+      expect(_qrData(tester), 'kugou://login/qr-2');
 
       await tester.tap(
         find.byKey(const ValueKey<String>('plugin-login-cancel')),
@@ -684,17 +702,14 @@ void main() {
       );
       await _pumpTick(tester);
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
+      await _waitFor(tester, _qrCode());
       expect(created, 1);
 
       await _pumpTick(tester, const Duration(seconds: 1));
       await _pumpTick(tester);
-      await _waitFor(tester, find.text('kugou://login/qr-2'));
+      await _waitForQrData(tester, 'kugou://login/qr-2');
       expect(created, 2);
-      expect(find.text('kugou://login/qr-2'), findsOneWidget);
+      expect(_qrData(tester), 'kugou://login/qr-2');
 
       await _pumpTick(tester, const Duration(seconds: 1));
       await _pumpTick(tester);
@@ -1000,6 +1015,7 @@ void main() {
       );
       expect(webSession.requests.last.title, '安全验证');
       expect(webSession.requests.last.captchaMode, isTrue);
+      expect(webSession.requests.last.userAgent, contains('Mobile Safari'));
       expect(webSession.requests.last.finishButton, isNull);
       expect(webSession.requests.last.timeoutMs, 300000);
       expect(webSession.requests.last.finishCookie, isNull);
@@ -1010,7 +1026,7 @@ void main() {
         find.byKey(const ValueKey<String>('plugin-login-captcha-card')),
         findsOneWidget,
       );
-      expect(find.textContaining('需要先完成腾讯官方安全验证'), findsOneWidget);
+      expect(find.textContaining('需要先完成QQ 音乐账号的安全验证'), findsOneWidget);
       expect(find.text('获取验证码'), findsOneWidget);
       expect(find.text('30s 后重发'), findsNothing);
       expect(sendAttempts, 1);
@@ -1145,6 +1161,293 @@ void main() {
       );
     });
 
+    testWidgets('短信：最终登录要求安全验证时弹官方页，通过后自动重试登录', (tester) async {
+      var sendAttempts = 0;
+      var smsAttempts = 0;
+      final host = _FakeHost();
+      final webSession = _FakeWebSession((options) async {
+        return const PluginWebSessionResult(
+          url: 'https://music.163.com/security?scope=login&token=xyz',
+          cookies: <String, String>{},
+        );
+      });
+      late final _Harness h;
+      h = _Harness(
+        methods: _allMethods,
+        host: host,
+        webSession: webSession,
+        onInvoke: (call) async {
+          if (call.method == 'getLoginMethods') {
+            return <Object?>[
+              <String, Object?>{'id': 'sms', 'kind': 'sms', 'label': '短信登录'},
+            ];
+          }
+          if (call.method == 'sendSmsCode') {
+            sendAttempts++;
+            return <String, Object?>{'retryAfterMs': 30000};
+          }
+          if (call.method == 'smsLogin') {
+            smsAttempts++;
+            if (smsAttempts == 1) {
+              return <String, Object?>{
+                'captchaUrl':
+                    'https://music.163.com/security?scope=login&token=xyz',
+              };
+            }
+            return _session(userId: '30001', nickname: '风控用户');
+          }
+          return null;
+        },
+      );
+      addTearDown(h.dispose);
+      await h.installAndEnable();
+      await tester.pumpWidget(
+        _wrap(h.container, const _LoginLauncher(sourceName: '网易云音乐')),
+      );
+      await _pumpTick(tester);
+      await _openSheet(tester);
+      await _waitFor(
+        tester,
+        find.byKey(const ValueKey<String>('plugin-login-phone')),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('plugin-login-phone')),
+        '13800138000',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-send-code')),
+      );
+      await _pumpTick(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('plugin-login-code')),
+        '123456',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-sms-submit')),
+      );
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      await tester.pump(const Duration(milliseconds: 360));
+      await _pumpTick(tester);
+
+      expect(webSession.requests, hasLength(1));
+      expect(
+        webSession.requests.single.url,
+        'https://music.163.com/security?scope=login&token=xyz',
+      );
+      expect(webSession.requests.single.title, '安全验证');
+      expect(webSession.requests.single.captchaMode, isTrue);
+      expect(host.openedUrls, isEmpty);
+      expect(sendAttempts, 1, reason: '登录阶段的安全验证不应重发短信');
+      expect(smsAttempts, 2, reason: '安全验证通过后应自动重试一次登录');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('login-result')))
+            .data,
+        'result:30001:风控用户',
+      );
+    });
+
+    testWidgets('短信：风控 8821 时先提示，用户点按钮后才打开官方网页兜底', (tester) async {
+      final webSession = _FakeWebSession((options) async {
+        return const PluginWebSessionResult(
+          url: 'https://music.163.com/',
+          cookies: <String, String>{'MUSIC_U': 'mu-web'},
+        );
+      });
+      final host = _FakeHost();
+      late final _Harness h;
+      h = _Harness(
+        methods: _allMethods,
+        host: host,
+        webSession: webSession,
+        onInvoke: (call) async {
+          if (call.method == 'getLoginMethods') {
+            return <Object?>[
+              <String, Object?>{'id': 'sms', 'kind': 'sms', 'label': '手机号验证码'},
+            ];
+          }
+          if (call.method == 'sendSmsCode') {
+            return <String, Object?>{'retryAfterMs': 30000};
+          }
+          if (call.method == 'smsLogin') {
+            return <String, Object?>{
+              'webLoginRequired': true,
+              'message': '网易云要求行为验证，请在官方网页完成登录。',
+            };
+          }
+          if (call.method == 'webLogin') {
+            final result = await h.runtime.callHost(
+              'ui.openWebSession',
+              <Object?>[
+                <String, Object?>{
+                  'url': 'https://music.163.com/login',
+                  'title': '登录网易云音乐',
+                  'finish': <String, Object?>{'cookie': 'MUSIC_U'},
+                },
+              ],
+            ) as Map;
+            final cookies = result['cookies']! as Map;
+            return _session(
+              userId: '40001',
+              nickname: '网页兜底',
+              credentials: <String, Object?>{'MUSIC_U': cookies['MUSIC_U']},
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(h.dispose);
+      await h.installAndEnable();
+      await tester.pumpWidget(
+        _wrap(h.container, const _LoginLauncher(sourceName: '网易云音乐')),
+      );
+      await _pumpTick(tester);
+      await _openSheet(tester);
+      await _waitFor(
+        tester,
+        find.byKey(const ValueKey<String>('plugin-login-phone')),
+      );
+      expect(find.text('网页登录'), findsNothing, reason: '网页登录不能作为独立 tab 出现');
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('plugin-login-phone')),
+        '13800138000',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-send-code')),
+      );
+      await _pumpTick(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('plugin-login-code')),
+        '123456',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-sms-submit')),
+      );
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      expect(find.text('网易云要求行为验证，请在官方网页完成登录。'), findsOneWidget);
+      expect(webSession.requests, isEmpty, reason: '命中风控后只提示，不能自动打开网页登录');
+      expect(
+        find.byKey(const ValueKey<String>('plugin-login-web-fallback')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-web-fallback')),
+      );
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      expect(webSession.requests, hasLength(1));
+      expect(webSession.requests.single.url, 'https://music.163.com/login');
+      expect(webSession.requests.single.title, '登录网易云音乐');
+      expect(webSession.requests.single.finishCookie, 'MUSIC_U');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('login-result')))
+            .data,
+        'result:40001:网页兜底',
+      );
+    });
+
+    testWidgets('网易云手机号登录：不再展示原生短信表单，点击后打开移动版官方登录页', (tester) async {
+      final webSession = _FakeWebSession((options) async {
+        return const PluginWebSessionResult(
+          url: 'https://music.163.com/m/login',
+          cookies: <String, String>{'MUSIC_U': 'mu-mobile'},
+        );
+      });
+      final host = _FakeHost();
+      late final _Harness h;
+      h = _Harness(
+        methods: _allMethods,
+        host: host,
+        webSession: webSession,
+        onInvoke: (call) async {
+          if (call.method == 'getLoginMethods') {
+            return <Object?>[
+              <String, Object?>{'id': 'qr', 'kind': 'qr', 'label': '扫码登录'},
+              <String, Object?>{'id': 'web', 'kind': 'web', 'label': '手机号登录'},
+            ];
+          }
+          if (call.method == 'createQrLogin') return _qrTicket();
+          if (call.method == 'pollQrLogin') {
+            return <String, Object?>{'status': 'pending'};
+          }
+          if (call.method == 'webLogin') {
+            final result = await h.runtime.callHost(
+              'ui.openWebSession',
+              <Object?>[
+                <String, Object?>{
+                  'url': 'https://music.163.com/m/login',
+                  'title': '登录网易云音乐',
+                  'userAgent':
+                      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) '
+                      'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 '
+                      'Mobile/15E148 Safari/604.1',
+                  'finish': <String, Object?>{'cookie': 'MUSIC_U'},
+                },
+              ],
+            ) as Map;
+            final cookies = result['cookies']! as Map;
+            return _session(
+              userId: '40002',
+              nickname: '手机号网页用户',
+              credentials: <String, Object?>{'MUSIC_U': cookies['MUSIC_U']},
+            );
+          }
+          return null;
+        },
+      );
+      addTearDown(h.dispose);
+      await h.installAndEnable();
+      await tester.pumpWidget(
+        _wrap(h.container, const _LoginLauncher(sourceName: '网易云音乐')),
+      );
+      await _pumpTick(tester);
+      await _openSheet(tester);
+      await _waitFor(tester, _qrCode());
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-method-web')),
+      );
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+
+      expect(
+        find.byKey(const ValueKey<String>('plugin-login-web-start')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('plugin-login-phone')),
+        findsNothing,
+        reason: '直接短信验证码会被网易云风控，不再提供原生输入框',
+      );
+      expect(find.text('手机号登录'), findsOneWidget);
+      expect(webSession.requests, isEmpty, reason: '必须由用户点击后才打开官方登录页');
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-login-web-start')),
+      );
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      await _pumpTick(tester);
+      expect(webSession.requests, hasLength(1));
+      expect(webSession.requests.single.url, 'https://music.163.com/m/login');
+      expect(webSession.requests.single.title, '登录网易云音乐');
+      expect(webSession.requests.single.userAgent, contains('iPhone'));
+      expect(webSession.requests.single.userAgent, contains('Mobile'));
+      expect(webSession.requests.single.finishCookie, 'MUSIC_U');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey<String>('login-result')))
+            .data,
+        'result:40002:手机号网页用户',
+      );
+    });
+
     testWidgets('切换登录方式：停掉二维码轮询并触发一次取消钩子', (tester) async {
       late final _Harness h;
       h = _Harness(
@@ -1170,10 +1473,7 @@ void main() {
       );
       await _pumpTick(tester);
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
+      await _waitFor(tester, _qrCode());
       await tester.tap(
         find.byKey(const ValueKey<String>('plugin-login-method-sms')),
       );
@@ -1396,10 +1696,7 @@ void main() {
       );
       await _pumpTick(tester);
       await _openSheet(tester);
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
+      await _waitFor(tester, _qrCode());
       await tester.binding.handlePopRoute();
       await _waitForGone(
         tester,
@@ -1459,14 +1756,8 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey<String>('plugin-login-retry')),
       );
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-      );
-      expect(
-        find.byKey(const ValueKey<String>('plugin-login-qr-text')),
-        findsOneWidget,
-      );
+      await _waitFor(tester, _qrCode());
+      expect(_qrCode(), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey<String>('plugin-login-close')),
       );

@@ -11,9 +11,15 @@ class MusicSource {
   static const MusicSource kugou = MusicSource('kugou', '酷狗');
   static const MusicSource qq = MusicSource('qq', 'QQ 音乐');
   static const MusicSource kuwo = MusicSource('kuwo', '酷我');
+  static const MusicSource netease = MusicSource('netease', '网易云音乐');
 
   /// 仅兼容旧代码；新代码不要依赖它，显示名称与颜色一律查 SourceRegistry。
-  static const List<MusicSource> values = <MusicSource>[kugou, qq, kuwo];
+  static const List<MusicSource> values = <MusicSource>[
+    kugou,
+    qq,
+    kuwo,
+    netease,
+  ];
 
   /// 未知 id 不再回退酷狗：返回以该 id 为名的对象，由 UI 显示「来源未启用」。
   static MusicSource fromId(String? id) {
@@ -348,6 +354,8 @@ class PlayUrl {
     this.bitrate,
     this.headers = const <String, String>{},
     this.partial = false,
+    this.lineSource,
+    this.lineLabel,
   });
 
   final String url;
@@ -357,4 +365,10 @@ class PlayUrl {
 
   /// 会员曲/版权限制下，接口只给了十几秒试听片段（按大小÷时长反推码率 < 40kbps）。
   final bool partial;
+
+  /// 插件/LX 自报的实际线路平台（如插件自搜返回 `viaSource: kugou`）。
+  final MusicSource? lineSource;
+
+  /// 插件/LX 自报的线路展示文案（可选）。
+  final String? lineLabel;
 }

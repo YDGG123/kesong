@@ -11,7 +11,7 @@ import '../models/plugin_signature.dart';
 import 'plugin_package.dart';
 import 'plugin_storage_fs.dart';
 
-/// 已安装插件清单在 KV 里的键（M-A 新增）。
+/// 已安装插件清单在 KV 里的键。
 const String kPluginsRecordKey = 'kesong.plugins.v1';
 
 /// 待确认安装的插件（已解包校验、放在 `.staging/<uuid>/`，尚未搬到正式目录）。
@@ -174,7 +174,7 @@ class PluginRepository {
     final conflicts = rawId is String
         ? await sourceIdsOfOthers(records, exceptPluginId: rawId)
         : otherSourceIds;
-    // 保留来源 id 是否允许，交由 M-C 验签结果决定（官方签名才放行）。
+    // 保留来源 id 是否允许，交由验签结果决定（官方签名才放行）。
     final manifest = PluginManifest.parse(
       parsed.manifestJson,
       appVersion: appVersion,
@@ -283,7 +283,7 @@ class PluginRepository {
     );
   }
 
-  /// 对已解包/安装文件做签名校验（阶段校验与运行期校验共用同一套规则）：
+  /// 对已解包/安装文件做签名校验（阶段校验与运行期校验共用同一套规则）。
   Future<PluginSignerInfo?> verifyPackageSignature({
     required Uint8List? signatureBytes,
     required String contentDigest,

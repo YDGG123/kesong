@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import '../../player/data/community_resolvers.dart';
 import '../../player/data/kesong_http.dart';
+import '../../player/data/platform_adapters.dart';
 import '../../player/data/play_probe.dart';
 import '../../player/data/source_models.dart';
 import '../../player/models/quality_preference.dart';
+import '../../player/models/search_playlist.dart';
 import '../../player/models/track.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_manifest.dart';
@@ -16,6 +18,80 @@ const int kMaxSongDataBytes = 16 * 1024;
 
 /// 插件返回的歌曲 DTO 不合规时的原因记录器。
 typedef SongRejectLogger = void Function(String reason);
+
+/// 歌单 DTO 的 `data` 上限（UTF-8 字节）。
+const int kMaxPlaylistDataBytes = 16 * 1024;
+
+/// 插件 → 宿主的公开歌单 DTO 转成 [SearchPlaylist]；不合规返回 null。
+SearchPlaylist? parsePlaylistDto(
+  Object? raw, {
+  required String sourceId,
+  required MusicSource source,
+  SongRejectLogger? onReject,
+}) {
+  void reject(String reason) => onReject?.call(reason);
+  if (raw is! Map) {
+    reject('歌单不是对象');
+    return null;
+  }
+  final rawId = raw['id'];
+  final id = rawId is String
+      ? rawId.trim()
+      : (rawId is num && rawId.isFinite ? rawId.toInt().toString() : '');
+  if (id.isEmpty) {
+    reject('歌单缺少 id');
+    return null;
+  }
+  final nameRaw = raw['name'];
+  final name = nameRaw is String ? nameRaw.trim() : '';
+  if (name.isEmpty) {
+    reject('歌单「$id」缺少名称');
+    return null;
+  }
+  int readInt(Object? value) {
+    if (value is num && value.isFinite) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? 0;
+    return 0;
+  }
+
+  final coverRaw = raw['coverUrl'] ?? raw['cover'];
+  final cover = coverRaw is String && coverRaw.trim().isNotEmpty
+      ? coverRaw.trim()
+      : null;
+  final creatorRaw = raw['creator'];
+  final creator = creatorRaw is String ? creatorRaw.trim() : '';
+  final descriptionRaw = raw['description'];
+  final description = descriptionRaw is String ? descriptionRaw.trim() : '';
+  final data = <String, dynamic>{};
+  final dataRaw = raw['data'];
+  if (dataRaw is Map) {
+    try {
+      final encoded = jsonEncode(dataRaw);
+      if (utf8.encode(encoded).length > kMaxPlaylistDataBytes) {
+        reject('歌单「$id」的 data 超过 16 KB，已丢弃');
+        return null;
+      }
+      final decoded = jsonDecode(encoded);
+      if (decoded is Map) {
+        decoded.forEach((key, value) => data[key.toString()] = value);
+      }
+    } on JsonUnsupportedObjectError {
+      reject('歌单「$id」的 data 不能序列化，已丢弃');
+      return null;
+    }
+  }
+  return SearchPlaylist(
+    source: source,
+    id: id,
+    name: name,
+    cover: cover,
+    creator: creator,
+    trackCount: readInt(raw['trackCount']),
+    playCount: readInt(raw['playCount']),
+    description: description,
+    data: data,
+  );
+}
 
 /// 插件 → 宿主的 Song DTO 转成 [Track]；不合规返回 null 并通过 [onReject] 说明原因。
 Track? parseSongDto(
@@ -150,6 +226,9 @@ typedef ProbeFn = Future<PlayUrl> Function(
   required Map<String, String> headers,
 });
 
+/// 低于该码率（bps）的音频基本是语音播报、版权提示或损坏片段，不能当歌曲播放。
+const int kMinPlayableAudioBitrate = 16000;
+
 /// 解析插件返回的流信息；[probe] 为 true 且曲目有时长时用宿主探测反推实际码率/试听片段。
 Future<PlayUrl> playUrlFromAudioSourceDto(
   Object? raw, {
@@ -191,6 +270,16 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
       ? qualityRaw.trim()
       : null;
   var partial = raw['partial'] == true;
+  // 模式 B：插件自搜跨平台时可返回 viaSource/viaLabel 标明实际线路；
+  // 旧插件不返回这些字段，此时保持为空、按解析命中的 Track 来源记录。
+  final viaSourceRaw = raw['viaSource'] ?? raw['lineSource'];
+  final lineSource = viaSourceRaw is String
+      ? platformAdapters.resolveSource(viaSourceRaw)
+      : null;
+  final viaLabelRaw = raw['viaLabel'] ?? raw['lineLabel'];
+  final lineLabel = viaLabelRaw is String && viaLabelRaw.trim().isNotEmpty
+      ? viaLabelRaw.trim()
+      : null;
 
   final seconds = track.duration ?? 0;
   // shim 已对返回的 URL 实测过码率时不再重复探测，避免起播多发一倍 Range 请求。
@@ -214,6 +303,11 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
       // 保留候选交给竞速排序（未知码率排在明确高品之后、明确 128K 之前）。
     }
   }
+  if (bitrate != null && bitrate > 0 && bitrate < kMinPlayableAudioBitrate) {
+    throw SourceException(
+      '返回的是语音播报或异常低码率片段（${(bitrate / 1000).toStringAsFixed(0)}kbps），已丢弃',
+    );
+  }
   if (quality != null) onTrace?.call('实际音质：$quality');
   return PlayUrl(
     url: url,
@@ -221,6 +315,8 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
     bitrate: bitrate,
     headers: headers,
     partial: partial,
+    lineSource: lineSource,
+    lineLabel: lineLabel,
   );
 }
 
@@ -241,7 +337,10 @@ Future<PlayUrl> defaultProbe(
 
 /// 把一个已注册的插件来源包装成宿主客户端（平台源）。
 class PluginSourceClient
-    implements MusicSourceClient, QualityAwareSourceClient {
+    implements
+        MusicSourceClient,
+        QualityAwareSourceClient,
+        PlaylistSourceClient {
   PluginSourceClient({
     required this.pluginId,
     required this.pluginName,
@@ -309,7 +408,7 @@ class PluginSourceClient
       try {
         onWarn?.call(message);
       } catch (_) {}
-      throw SourceException(error.message);
+      throw SourceException(error.message, code: error.code);
     }
   }
 
@@ -334,6 +433,97 @@ class PluginSourceClient
     if (raw is! Map || raw['items'] is! List) {
       _trace.add('$displayName 返回的搜索结果格式不对');
       throw SourceException('$displayName 返回的搜索结果格式不对');
+    }
+    final tracks = <Track>[];
+    for (final item in raw['items'] as List) {
+      final track = parseSongDto(
+        item,
+        sourceId: declaration.id,
+        source: source,
+        onReject: onReject,
+      );
+      if (track != null) tracks.add(track);
+    }
+    final totalRaw = raw['total'];
+    final hasMoreRaw = raw['hasMore'];
+    return SearchResult(
+      tracks: tracks,
+      total: totalRaw is num ? totalRaw.toInt() : tracks.length,
+      hasMore: hasMoreRaw is bool ? hasMoreRaw : null,
+    );
+  }
+
+  @override
+  Future<PlaylistSearchResult> searchPlaylists(
+    String keyword, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final cap = _search;
+    if (cap == null || !cap.hasMethod('searchPlaylists')) {
+      throw SourceException(
+        '$displayName 暂不支持搜索歌单',
+        code: kSourceErrorUnsupported,
+      );
+    }
+    _trace.clear();
+    final raw = await _call(
+      'search@1',
+      'searchPlaylists',
+      <Object?>[keyword, page, pageSize],
+      timeout: const Duration(seconds: 20),
+      errorPrefix: '$displayName 歌单搜索失败',
+    );
+    if (raw is! Map || raw['items'] is! List) {
+      _trace.add('$displayName 返回的歌单搜索结果格式不对');
+      throw SourceException('$displayName 返回的歌单搜索结果格式不对');
+    }
+    final playlists = <SearchPlaylist>[];
+    for (final item in raw['items'] as List) {
+      final playlist = parsePlaylistDto(
+        item,
+        sourceId: declaration.id,
+        source: source,
+        onReject: onReject,
+      );
+      if (playlist != null) playlists.add(playlist);
+    }
+    final totalRaw = raw['total'];
+    final hasMoreRaw = raw['hasMore'];
+    return PlaylistSearchResult(
+      playlists: playlists,
+      total: totalRaw is num ? totalRaw.toInt() : playlists.length,
+      hasMore: hasMoreRaw is bool ? hasMoreRaw : null,
+    );
+  }
+
+  @override
+  Future<SearchResult> getPublicPlaylistTracks(
+    SearchPlaylist playlist, {
+    int page = 1,
+    int pageSize = 200,
+  }) async {
+    final cap = _search;
+    if (cap == null || !cap.hasMethod('getPlaylistTracks')) {
+      throw SourceException(
+        '$displayName 暂不支持打开公开歌单',
+        code: kSourceErrorUnsupported,
+      );
+    }
+    if (playlist.source != source) {
+      throw SourceException('$displayName 只能打开自己的歌单');
+    }
+    _trace.clear();
+    final raw = await _call(
+      'search@1',
+      'getPlaylistTracks',
+      <Object?>[playlist.toPluginDto(), page, pageSize],
+      timeout: const Duration(seconds: 25),
+      errorPrefix: '$displayName 歌单读取失败',
+    );
+    if (raw is! Map || raw['items'] is! List) {
+      _trace.add('$displayName 返回的歌单曲目格式不对');
+      throw SourceException('$displayName 返回的歌单曲目格式不对');
     }
     final tracks = <Track>[];
     for (final item in raw['items'] as List) {
@@ -418,7 +608,7 @@ class PluginSourceClient
     return LyricFetch(raw: text, isKrc: format == 'krc', format: format);
   }
 
-  /// `songs@1`：按 id 批量取歌曲（M-C 接入宿主入口，这里先暴露给测试与后续使用）。
+  /// `songs@1`：按 id 批量取歌曲。
   Future<List<Track>> getSongs(List<String> refs) async {
     final cap = _songs;
     if (cap == null || !cap.hasMethod('getSongs')) return const <Track>[];
@@ -456,7 +646,9 @@ class PluginCommunityResolver
         PrioritizedResolver,
         CancellableResolver,
         DynamicQualityResolver,
-        UpstreamCooldownAwareResolver {
+        UpstreamCooldownAwareResolver,
+        CrossPlatformLineResolver,
+        CrossPlatformSelfResolver {
   PluginCommunityResolver({
     required this.pluginId,
     required this.pluginName,
@@ -529,6 +721,12 @@ class PluginCommunityResolver
   bool get qualityIsDynamic =>
       _playback?.boolConstant('dynamicQuality') == true;
 
+  /// 模式 B：插件在 playback.audio@1 常量里声明 `selfCrossSearch: true`，表示它内部会自行跨平台搜索，可接收原曲 DTO + 可选公开候选。
+  @override
+  bool get supportsSelfCrossSearch =>
+      _playback?.boolConstant('selfCrossSearch') == true ||
+      _playback?.boolConstant('crossPlatformSelfSearch') == true;
+
   @override
   void cancelPending() {
     final rt = runtime;
@@ -591,6 +789,41 @@ class PluginCommunityResolver
     return playUrlFromAudioSourceDto(
       raw,
       track: track,
+      probe: probe ?? defaultProbe,
+    );
+  }
+
+  @override
+  Future<PlayUrl> resolveWithCrossCandidates(
+    Track origin,
+    List<Track> publicCandidates,
+  ) async {
+    final cap = _playback;
+    if (cap == null || !cap.hasMethod('getAudioSource')) {
+      throw SourceException('$name 暂不支持换源播放');
+    }
+    // 原曲 DTO 不带私有 data；模式 B 始终附带 candidates（可为空，最多 3 条公开候选），
+    // 插件据此识别自搜调用，旧插件会忽略这个字段，不受影响。
+    final dto = foreignSongDtoFromTrack(origin);
+    dto['candidates'] = <Map<String, Object?>>[
+      for (final candidate in publicCandidates.take(3))
+        foreignSongDtoFromTrack(candidate),
+    ];
+    final Object? raw;
+    try {
+      raw = await runtime.invoke(
+        sourceId: declaration.id,
+        capability: 'playback.audio@1',
+        method: 'getAudioSource',
+        args: <Object?>[dto, AudioQualityPreference.lossless.name],
+        timeout: _timeout,
+      );
+    } on PluginException catch (error) {
+      throw SourceException(error.message);
+    }
+    return playUrlFromAudioSourceDto(
+      raw,
+      track: origin,
       probe: probe ?? defaultProbe,
     );
   }

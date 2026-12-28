@@ -127,3 +127,142 @@ class AccountTrackTile extends ConsumerWidget {
     );
   }
 }
+
+/// 横屏二级页用的紧凑歌曲行：高 46pt、圆角浅底，右侧保留更多操作（44pt 热区）。
+class AccountLandscapeTrackTile extends ConsumerWidget {
+  const AccountLandscapeTrackTile({
+    super.key,
+    required this.track,
+    required this.onTap,
+    this.highlight = false,
+    this.trailing,
+    this.showMore = true,
+    this.subtitleOverride,
+    this.titleSuffix,
+    this.rowKey,
+  });
+
+  final Track track;
+  final VoidCallback onTap;
+  final bool highlight;
+  final Widget? trailing;
+  final bool showMore;
+  final String? subtitleOverride;
+  final Widget? titleSuffix;
+  final Key? rowKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final coverPath = ref.watch(
+      cacheControllerProvider.select((s) => s.entries[track.id]?.coverPath),
+    );
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final subtitle =
+        subtitleOverride ??
+        <String>[
+          track.artist,
+          if ((track.album ?? '').isNotEmpty) track.album!,
+        ].join(' · ');
+    return Padding(
+      key: rowKey,
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Semantics(
+        button: true,
+        label: '${track.title}，${track.artist}',
+        child: KesongPressable(
+          onTap: onTap,
+          haptic: false,
+          scale: 0.985,
+          child: Container(
+            height: 46,
+            padding: const EdgeInsets.only(left: 8),
+            decoration: BoxDecoration(
+              color: highlight ? colors.accentSoft : colors.surface,
+              borderRadius: BorderRadius.circular(KesongRadius.md),
+              border: Border.all(
+                color: highlight
+                    ? colors.accent.withValues(alpha: 0.28)
+                    : colors.lineSoft,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                KesongCoverArt(
+                  cover: track.cover,
+                  localPath: coverPath,
+                  size: 32,
+                  radius: KesongRadius.xs,
+                  iconSize: 15,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              track.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: highlight
+                                    ? colors.accentInk
+                                    : colors.ink,
+                              ),
+                            ),
+                          ),
+                          if (track.vip) ...<Widget>[
+                            const SizedBox(width: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentSoft,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                'VIP',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.accentInk,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                          ?titleSuffix,
+                        ],
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                          fontSize: 10,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null)
+                  trailing!
+                else if (showMore)
+                  TrackMoreButton(track: track),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

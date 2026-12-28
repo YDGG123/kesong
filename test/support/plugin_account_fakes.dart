@@ -72,6 +72,14 @@ class FakeCloudGateway implements PluginCloudGateway {
       <({bool liked, Track track})>[];
   final List<PluginFmFeedback> fmFeedbacks = <PluginFmFeedback>[];
 
+  /// 模拟实现了「每日推荐不感兴趣」场景反馈的来源（默认不支持）。
+  final Set<String> dailyFeedbackSources = <String>{};
+  final List<({String sourceId, Track track})> dailyFeedbackCalls =
+      <({String sourceId, Track track})>[];
+  List<Track> dailyFeedbackResult = const <Track>[];
+  bool failDailyFeedback = false;
+  Completer<void>? dailyFeedbackGate;
+
   int fetchPlaylistsCalls = 0;
   int fetchTracksCalls = 0;
   int fetchDailyCalls = 0;
@@ -133,6 +141,7 @@ class FakeCloudGateway implements PluginCloudGateway {
   final List<String> recommendationEntrySources = <String>[];
   List<Track> fmTracks = <Track>[kTrackA];
   List<Track> fmFeedbackTracks = <Track>[];
+  bool failFmFeedback = false;
   PluginFmOptionCatalog fmOptions = const PluginFmOptionCatalog.empty();
   bool failFmOptions = false;
   int failFmOptionsTimes = 0;
@@ -170,6 +179,10 @@ class FakeCloudGateway implements PluginCloudGateway {
     if (capability == 'mutations@1' &&
         (method == 'getDislikes' || method == 'editDislikes')) {
       return mutationsSupported && dislikeSupportedSources.contains(sourceId);
+    }
+    if (capability == 'recommendations@1' && method == 'reportDailyFeedback') {
+      return recommendationsSupported &&
+          dailyFeedbackSources.contains(sourceId);
     }
     return switch (capability) {
       'library@1' => librarySupported,
@@ -293,7 +306,19 @@ class FakeCloudGateway implements PluginCloudGateway {
     fmRequestedSources.add(sourceId);
     fmRequestedChannels.add(feedback.mode);
     fmFeedbacks.add(feedback);
+    if (failFmFeedback) {
+      throw const PluginCloudException('私人漫游反馈失败');
+    }
     return List<Track>.of(fmFeedbackTracks);
+  }
+
+  @override
+  Future<List<Track>> reportDailyFeedback(String sourceId, Track track) async {
+    dailyFeedbackCalls.add((sourceId: sourceId, track: track));
+    if (failDailyFeedback) throw const AccountHttpException('日推反馈失败');
+    final gate = dailyFeedbackGate;
+    if (gate != null) await gate.future;
+    return List<Track>.of(dailyFeedbackResult);
   }
 
   CloudPlaylist? _playlist(String id) {
@@ -550,6 +575,7 @@ List<Override> pluginAccountOverrides({
   bool? pluginRunning,
   PluginAccountsNotifier Function()? accountsNotifier,
   Override? activeAccountOverride,
+  Override? recommendationsActiveOverride,
 }) {
   final fakeGateway = gateway ?? FakeCloudGateway();
   final running = pluginRunning ?? loggedIn;
@@ -590,9 +616,10 @@ List<Override> pluginAccountOverrides({
         );
       }),
     pluginCloudLibraryActiveProvider.overrideWithValue(loggedIn && running),
-    pluginCloudRecommendationsActiveProvider.overrideWithValue(
-      loggedIn && running,
-    ),
+    recommendationsActiveOverride ??
+        pluginCloudRecommendationsActiveProvider.overrideWithValue(
+          loggedIn && running,
+        ),
     pluginCloudMutationsActiveProvider.overrideWithValue(
       loggedIn && running && fakeGateway.mutationsSupported,
     ),

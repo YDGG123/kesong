@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/lyric.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
@@ -19,6 +22,7 @@ import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/player_page.dart';
 import 'package:kesong/features/player/widgets/lyric_stage.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
+import 'package:kesong/features/player/widgets/player_source_sheet.dart';
 
 import 'support/fakes.dart';
 import 'support/plugin_account_fakes.dart';
@@ -66,6 +70,7 @@ class _PageHarness {
     bool autoplay = true,
     Track? track,
     List<Track>? queue,
+    String origin = 'normal',
     ThemeData? theme,
     double width = 390,
   }) async {
@@ -84,6 +89,7 @@ class _PageHarness {
         target,
         queue: queue ?? <Track>[target],
         index: 0,
+        origin: origin,
       );
     }
     await tester.pumpWidget(
@@ -142,6 +148,41 @@ void _cleanup(WidgetTester tester, _PageHarness h) {
 }
 
 void main() {
+  testWidgets('断点恢复后未点播时显示断点进度，不被空内核的 0 时间事件覆盖', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.store.setString(
+      'kesong.player.session.v1',
+      jsonEncode(<String, Object?>{
+        'track': kTrackA.toJson(),
+        'queue': <Object?>[kTrackA.toJson()],
+        'index': 0,
+        'position': 42.0,
+        'rate': 1.0,
+        'mode': 'order',
+      }),
+    );
+    await h.pump(tester, autoplay: false);
+
+    expect(h.state.track, kTrackA);
+    expect(h.state.status, PlaybackStatus.idle);
+    expect(find.text('0:42'), findsOneWidget);
+
+    h.engine.emit(
+      const EngineTimeEvent(position: 0, duration: 0, playing: false),
+    );
+    await tester.pump();
+    expect(find.text('0:42'), findsOneWidget);
+    expect(find.text('0:00'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('播放'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.loads.single.startAt, 42);
+    expect(h.engine.seeks, <double>[42]);
+  });
+
   testWidgets('播放页展示曲目信息、进度时间与精细控制', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
@@ -180,6 +221,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.text('0:07'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页顶部在「正在播放」旁显示队列来源标签', (tester) async {
+    for (final (origin, label) in const <(String, String)>[
+      ('fm', '私人FM'),
+      ('daily', '每日推荐'),
+      ('search', '搜索'),
+      ('recent', '最近播放'),
+      ('cache', '离线缓存'),
+      ('liked', '我喜欢'),
+      ('playlist', '歌单'),
+      ('normal', '播放列表'),
+    ]) {
+      final h = _PageHarness();
+      _cleanup(tester, h);
+      await h.pump(tester, origin: origin);
+      expect(find.text('正在播放'), findsOneWidget, reason: origin);
+      expect(find.text(label), findsOneWidget, reason: origin);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   test('歌词行按舞台整宽居中，左右留白对称', () {
@@ -1001,7 +1062,7 @@ void main() {
       );
     }
 
-    // 缓存药丸的文案随状态变化（自动缓存 / 缓存中 / 已离线 · 码率），按图标定位整枚药丸。
+    // 缓存药丸的文案随状态变化（自动缓存 / 缓存中 / 已缓存或已下载 · 码率），按图标定位整枚药丸。
     final cacheIcon =
         <IconData>[
           Icons.offline_pin_rounded,
@@ -1170,8 +1231,68 @@ void main() {
         .setQualityPreference(AudioQualityPreference.lossless);
     await h.pump(tester, track: track);
 
-    expect(find.text('酷狗 · 高品 · 煎饼搜解析 · 无损不可用'), findsOneWidget);
+    expect(find.text('酷狗 · 高品 · 煎饼搜'), findsOneWidget);
+    expect(find.textContaining('无损不可用'), findsNothing);
     expect(find.text('酷狗 · 无损 · 煎饼搜解析'), findsNothing);
+
+    // 点击音源副标题打开完整详情弹层，降级说明收进详情里。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('player-source-summary')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('播放音源'), findsOneWidget);
+    expect(find.text('原曲平台'), findsOneWidget);
+    expect(find.text('实际线路'), findsOneWidget);
+    expect(find.text('解析器'), findsOneWidget);
+    expect(find.text('煎饼搜'), findsOneWidget);
+    expect(find.text('音质偏好'), findsOneWidget);
+    expect(find.text('无损优先'), findsOneWidget);
+    expect(find.text('实际音质'), findsOneWidget);
+    expect(find.text('高品'), findsOneWidget);
+    expect(find.text('码率'), findsOneWidget);
+    expect(find.text('320 kbps'), findsOneWidget);
+    expect(find.text('音质说明'), findsOneWidget);
+    expect(find.text('偏好无损优先，实际高品（无损不可用）'), findsOneWidget);
+  });
+
+  test('解析器短名：去掉平台后缀与多余“解析”，离线缓存不占副标题', () {
+    expect(compactResolverName('拾光音源·QQ音乐解析'), '拾光音源');
+    expect(compactResolverName('拾光音源·酷狗音乐解析'), '拾光音源');
+    expect(compactResolverName('煎饼搜'), '煎饼搜');
+    expect(compactResolverName('自装解析'), '自装');
+    expect(compactResolverName('测试音乐解析'), '测试');
+    expect(compactResolverName('离线缓存'), '');
+    expect(compactResolverName(null), '');
+    expect(compactResolverName('  '), '');
+  });
+
+  testWidgets('播放页顶部音源信息保持精简：平台 · 音质 · 短解析器', (tester) async {
+    final h = _PageHarness(
+      configure: (client) =>
+          client.onResolve = (_) async => throw const SourceException('官方失败'),
+      resolvers: <CommunityResolver>[_NullBitrateResolver(name: '拾光音源·酷狗音乐解析')],
+    );
+    _cleanup(tester, h);
+    final track = Track(
+      id: 'kugou:hashA',
+      source: MusicSource.kugou,
+      title: '稻香',
+      artist: '周杰伦',
+      ref: 'hashA',
+      quality: 'flac',
+    );
+    await h.pump(tester, track: track);
+    expect(find.text('酷狗 · 拾光音源'), findsOneWidget);
+    expect(find.textContaining('解析'), findsNothing);
+    expect(find.textContaining('无损不可用'), findsNothing);
+    // 点开详情仍能看到完整解析器名。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('player-source-summary')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('拾光音源·酷狗音乐解析'), findsOneWidget);
   });
 
   testWidgets('补源既没码率也没声明档位时，不沿用搜索源的无损标称', (tester) async {
@@ -1191,7 +1312,7 @@ void main() {
     );
     await h.pump(tester, track: track);
 
-    expect(find.text('酷狗 · 自装解析'), findsOneWidget);
+    expect(find.text('酷狗 · 自装'), findsOneWidget);
     expect(find.text('酷狗 · 无损 · 自装解析'), findsNothing);
   });
 

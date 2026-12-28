@@ -6,6 +6,10 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/kesong_image_cache.dart';
+import '../../../core/widgets/kesong_image_headers.dart';
+import '../../../core/widgets/kesong_network_image.dart';
+
 /// 从封面提取出的两种氛围色（主色 + 辅助色）。
 @immutable
 class CoverPalette {
@@ -140,7 +144,11 @@ class CoverPaletteLoader {
 
   static void clearCache() => _cache.clear();
 
-  static Future<CoverPalette?> load({String? cover, String? localPath}) {
+  static Future<CoverPalette?> load({
+    String? cover,
+    String? localPath,
+    double devicePixelRatio = 1.0,
+  }) {
     final local = localPath?.trim() ?? '';
     final url = cover?.trim() ?? '';
     if (local.isEmpty && url.isEmpty) {
@@ -152,7 +160,11 @@ class CoverPaletteLoader {
     if (_cache.length >= _maxCacheEntries) {
       _cache.remove(_cache.keys.first);
     }
-    final future = _load(local: local, url: url);
+    final future = _load(
+      local: local,
+      url: url,
+      devicePixelRatio: devicePixelRatio,
+    );
     _cache[key] = future;
     return future;
   }
@@ -160,6 +172,7 @@ class CoverPaletteLoader {
   static Future<CoverPalette?> _load({
     required String local,
     required String url,
+    required double devicePixelRatio,
   }) async {
     try {
       ImageProvider? provider;
@@ -168,10 +181,22 @@ class CoverPaletteLoader {
         if (await file.exists()) provider = FileImage(file);
       }
       if (provider == null && url.isNotEmpty) {
-        provider = NetworkImage(url);
+        provider = KesongNetworkImageProvider(
+          url,
+          headers: kesongImageHeaders(url),
+        );
       }
       if (provider == null) return null;
-      final image = await _resolveImage(provider);
+      // 与播放页大封面使用同一个 256 逻辑像素桶，直接命中已解码缓存；
+      // 取主色只需要 24×24，不再为一张封面额外保留整张原图。
+      final image = await _resolveImage(
+        kesongSizedImageProvider(
+          provider,
+          width: kKesongLargeCoverDecodeSide,
+          height: kKesongLargeCoverDecodeSide,
+        ),
+        devicePixelRatio: devicePixelRatio,
+      );
       if (image == null) return null;
       return await _paletteOf(image);
     } on Object {
@@ -179,9 +204,18 @@ class CoverPaletteLoader {
     }
   }
 
-  static Future<ui.Image?> _resolveImage(ImageProvider provider) {
+  static Future<ui.Image?> _resolveImage(
+    ImageProvider provider, {
+    required double devicePixelRatio,
+  }) {
     final completer = Completer<ui.Image?>();
-    final stream = provider.resolve(const ImageConfiguration());
+    final stream = provider.resolve(
+      ImageConfiguration(
+        devicePixelRatio: devicePixelRatio.isFinite && devicePixelRatio > 0
+            ? devicePixelRatio
+            : 1.0,
+      ),
+    );
     var finished = false;
     late final ImageStreamListener listener;
 

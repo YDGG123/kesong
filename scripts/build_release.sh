@@ -18,8 +18,14 @@ if [ -n "${KESONG_UPDATE_MANIFEST_URL:-}" ]; then
   EXTRA+=("--dart-define=KESONG_UPDATE_MANIFEST_URL=${KESONG_UPDATE_MANIFEST_URL}")
 fi
 
+# 把 Dart 符号表单独落到 build/symbols/release，减少安装包内的 libapp.so；
+# 排查崩溃时用 `flutter symbolize -i <堆栈> -d build/symbols/release/app.android-arm64.symbols`。
+SYMBOLS="$ROOT/build/symbols/release"
+
 flutter build apk --release --split-per-abi \
-  --target-platform android-arm,android-arm64 ${EXTRA[@]+"${EXTRA[@]}"}
+  --target-platform android-arm,android-arm64 \
+  --split-debug-info="$SYMBOLS" ${EXTRA[@]+"${EXTRA[@]}"}
 
 OUT="$ROOT/build/app/outputs/flutter-apk"
 ls -lh "$OUT/app-arm64-v8a-release.apk" "$OUT/app-armeabi-v7a-release.apk"
+ls -lh "$SYMBOLS"/app.android-*.symbols 2>/dev/null || true

@@ -1,14 +1,22 @@
 import '../models/quality_preference.dart';
+import '../models/search_playlist.dart';
 import '../models/track.dart';
 
 /// 音源层统一异常：message 是直接能给用户看的中文原因。
 class SourceException implements Exception {
-  const SourceException(this.message, {this.trace = const <String>[]});
+  const SourceException(
+    this.message, {
+    this.trace = const <String>[],
+    this.code,
+  });
 
   final String message;
 
   /// 换源/社区解析的步骤记录，用于诊断面板。
   final List<String> trace;
+
+  /// 可选的机器可读错误码（如 `auth-required` / `unsupported`），来自插件语义错误。
+  final String? code;
 
   @override
   String toString() => message;
@@ -22,6 +30,39 @@ class SearchResult {
 
   /// 源显式告诉宿主是否还有下一页；为空时沿用 count/total 的旧判定。
   final bool? hasMore;
+}
+
+/// 错误码：来源不支持该可选能力（旧插件未实现歌单搜索等）。
+const String kSourceErrorUnsupported = 'unsupported';
+
+/// 错误码：该来源需要登录后才能完成这次调用。
+const String kSourceErrorAuthRequired = 'auth-required';
+
+class PlaylistSearchResult {
+  const PlaylistSearchResult({
+    required this.playlists,
+    required this.total,
+    this.hasMore,
+  });
+
+  final List<SearchPlaylist> playlists;
+  final int total;
+  final bool? hasMore;
+}
+
+/// 可选能力：支持搜索歌单和读取公开歌单曲目（`search@1` 兼容扩展）。
+abstract interface class PlaylistSourceClient {
+  Future<PlaylistSearchResult> searchPlaylists(
+    String keyword, {
+    int page = 1,
+    int pageSize = 20,
+  });
+
+  Future<SearchResult> getPublicPlaylistTracks(
+    SearchPlaylist playlist, {
+    int page = 1,
+    int pageSize = 200,
+  });
 }
 
 class LyricFetch {

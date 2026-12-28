@@ -24,6 +24,7 @@ import '../library/cache_controller.dart';
 import '../library/library_controller.dart';
 import '../player/data/aggregate_search.dart';
 import '../player/data/source_registry.dart';
+import '../player/models/search_playlist.dart';
 import '../player/models/source_descriptor.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
@@ -31,7 +32,9 @@ import '../player/widgets/cover_art.dart';
 import '../player/widgets/track_actions_sheet.dart';
 import '../plugins/capabilities/plugin_cloud_adapter.dart';
 import '../plugins/manager/plugin_manager.dart';
+import '../plugins/ui/plugin_login_sheet.dart';
 import 'search_controller.dart';
+import 'widgets/search_playlist_views.dart';
 import '../../core/diagnostics/kesong_navigation_log.dart';
 
 const List<String> _kQuickSearches = <String>['稻香', '青花瓷', '晴天'];
@@ -67,7 +70,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   final ScrollController _scroll = ScrollController();
   Timer? _debounce;
 
-  /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜；
+  /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜。
   bool _searchMode = false;
 
   @override
@@ -156,16 +159,66 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final state = ref.read(searchControllerProvider);
-    if (state.phase != SearchPhase.ready ||
-        !state.hasMore ||
-        state.loadingMore ||
-        state.loadMoreError != null) {
+    final isPlaylist = state.kind == SearchKind.playlists;
+    final ready = isPlaylist
+        ? state.playlistPhase == SearchPhase.ready
+        : state.phase == SearchPhase.ready;
+    final hasMore = isPlaylist ? state.playlistHasMore : state.hasMore;
+    final loadingMore = isPlaylist
+        ? state.playlistLoadingMore
+        : state.loadingMore;
+    final loadMoreError = isPlaylist
+        ? state.playlistLoadMoreError
+        : state.loadMoreError;
+    if (!ready ||
+        !hasMore ||
+        loadingMore ||
+        loadMoreError != null ||
+        state.query.isEmpty) {
       return;
     }
     final position = _scroll.position;
     if (position.pixels >= position.maxScrollExtent - 240) {
       unawaited(ref.read(searchControllerProvider.notifier).loadMore());
     }
+  }
+
+  Future<void> _selectKind(SearchKind kind) async {
+    if (ref.read(searchControllerProvider).kind == kind) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    await ref.read(searchControllerProvider.notifier).setKind(kind);
+  }
+
+  void _openPlaylist(SearchPlaylist playlist) {
+    KesongHaptics.tap();
+    unawaited(context.push('/public-playlist', extra: playlist));
+  }
+
+  Future<void> _loginSource(MusicSource source) async {
+    final registry = ref.read(sourceRegistryProvider);
+    SourceDescriptor? descriptor;
+    for (final item in registry) {
+      if (item.id == source.id) {
+        descriptor = item;
+        break;
+      }
+    }
+    final pluginId = descriptor?.pluginId;
+    final name = descriptor?.name ?? sourceDisplayName(registry, source.id);
+    if (pluginId == null) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('$name 暂不支持在可颂里登录')));
+      return;
+    }
+    final record = await showPluginLoginSheet(
+      context,
+      pluginId: pluginId,
+      sourceId: source.id,
+      sourceName: name,
+    );
+    if (!mounted || record == null) return;
+    await ref.read(searchControllerProvider.notifier).retryActive();
   }
 
   Future<void> _selectSource(MusicSource? source) async {
@@ -284,7 +337,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
+                      SearchKindSegment(
+                        kind: search.kind,
+                        songCount: search.phase == SearchPhase.ready
+                            ? search.total
+                            : 0,
+                        playlistCount: search.playlistPhase == SearchPhase.ready
+                            ? search.playlistTotal
+                            : 0,
+                        onChanged: (kind) => unawaited(_selectKind(kind)),
+                      ),
+                      const SizedBox(height: 14),
                     ],
                   )
                 : const SizedBox(width: double.infinity),
@@ -307,87 +371,115 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 child: child,
               ),
             ),
-            child: switch (search.phase) {
-              SearchPhase.idle =>
-                _searchMode
-                    ? _SearchIdle(
-                        key: const ValueKey<String>('search-idle'),
-                        history: search.history,
-                        onHistory: _useWord,
-                        onRemoveHistory: (word) => unawaited(
-                          ref
-                              .read(searchControllerProvider.notifier)
-                              .removeHistory(word),
-                        ),
-                        onClearHistory: () => unawaited(
-                          ref
-                              .read(searchControllerProvider.notifier)
-                              .clearHistory(),
-                        ),
-                        onQuickSearch: _useWord,
-                      )
-                    : _HomeDiscovery(
-                        key: const ValueKey<String>('home-discovery'),
-                        onStartSearch: () {
-                          if (!_searchMode) setState(() => _searchMode = true);
-                          _focusNode.requestFocus();
-                        },
+            child:
+                search.kind == SearchKind.playlists && search.query.isNotEmpty
+                ? SearchPlaylistBody(
+                    key: ValueKey<String>(
+                      'playlist-results-${search.query}-${search.source}',
+                    ),
+                    state: search,
+                    onRetry: () => unawaited(
+                      ref.read(searchControllerProvider.notifier).retry(),
+                    ),
+                    onLoadMore: () => unawaited(
+                      ref.read(searchControllerProvider.notifier).loadMore(),
+                    ),
+                    onReset: _resetSearch,
+                    onShowSongs: () => unawaited(_selectKind(SearchKind.songs)),
+                    onOpen: _openPlaylist,
+                    onLogin: (source) => unawaited(_loginSource(source)),
+                  )
+                : switch (search.phase) {
+                    SearchPhase.idle =>
+                      _searchMode
+                          ? _SearchIdle(
+                              key: const ValueKey<String>('search-idle'),
+                              history: search.history,
+                              onHistory: _useWord,
+                              onRemoveHistory: (word) => unawaited(
+                                ref
+                                    .read(searchControllerProvider.notifier)
+                                    .removeHistory(word),
+                              ),
+                              onClearHistory: () => unawaited(
+                                ref
+                                    .read(searchControllerProvider.notifier)
+                                    .clearHistory(),
+                              ),
+                              onQuickSearch: _useWord,
+                            )
+                          : _HomeDiscovery(
+                              key: const ValueKey<String>('home-discovery'),
+                              onStartSearch: () {
+                                if (!_searchMode) {
+                                  setState(() => _searchMode = true);
+                                }
+                                _focusNode.requestFocus();
+                              },
+                            ),
+                    SearchPhase.loading => _ResultsLoading(
+                      key: ValueKey<String>(
+                        'loading-${search.query}-${search.source}',
                       ),
-              SearchPhase.loading => _ResultsLoading(
-                key: ValueKey<String>(
-                  'loading-${search.query}-${search.source}',
-                ),
-                query: search.query,
-              ),
-              SearchPhase.error => _SearchError(
-                key: ValueKey<String>('error-${search.query}-${search.source}'),
-                query: search.query,
-                source: search.source,
-                message: search.error ?? '搜索没成功',
-                onRetry: () => unawaited(
-                  ref.read(searchControllerProvider.notifier).retry(),
-                ),
-              ),
-              SearchPhase.ready =>
-                search.tracks.isEmpty
-                    ? _SearchEmpty(
-                        key: ValueKey<String>(
-                          'empty-${search.query}-${search.source}',
-                        ),
-                        query: search.query,
-                        source: search.source,
-                        onReset: _resetSearch,
-                      )
-                    : _SearchResults(
-                        key: ValueKey<String>(
-                          'results-${search.query}-${search.source}',
-                        ),
-                        state: search,
-                        onPlay: (index) {
-                          KesongHaptics.tap();
-                          unawaited(
-                            ref
-                                .read(playerControllerProvider.notifier)
-                                .playTrack(
-                                  search.tracks[index],
-                                  queue: search.tracks,
-                                  index: index,
-                                ),
-                          );
-                          unawaited(
-                            openKesongPlayer<void>(context, 'search_results'),
-                          );
-                        },
-                        onRetry: () => unawaited(
-                          ref.read(searchControllerProvider.notifier).retry(),
-                        ),
-                        onLoadMore: () => unawaited(
-                          ref
-                              .read(searchControllerProvider.notifier)
-                              .loadMore(),
-                        ),
+                      query: search.query,
+                    ),
+                    SearchPhase.error => _SearchError(
+                      key: ValueKey<String>(
+                        'error-${search.query}-${search.source}',
                       ),
-            },
+                      query: search.query,
+                      source: search.source,
+                      message: search.error ?? '搜索没成功',
+                      onRetry: () => unawaited(
+                        ref.read(searchControllerProvider.notifier).retry(),
+                      ),
+                    ),
+                    SearchPhase.ready =>
+                      search.tracks.isEmpty
+                          ? _SearchEmpty(
+                              key: ValueKey<String>(
+                                'empty-${search.query}-${search.source}',
+                              ),
+                              query: search.query,
+                              source: search.source,
+                              onReset: _resetSearch,
+                            )
+                          : _SearchResults(
+                              key: ValueKey<String>(
+                                'results-${search.query}-${search.source}',
+                              ),
+                              state: search,
+                              onPlay: (index) {
+                                KesongHaptics.tap();
+                                unawaited(
+                                  ref
+                                      .read(playerControllerProvider.notifier)
+                                      .playTrack(
+                                        search.tracks[index],
+                                        queue: search.tracks,
+                                        index: index,
+                                        origin: 'search',
+                                      ),
+                                );
+                                unawaited(
+                                  openKesongPlayer<void>(
+                                    context,
+                                    'search_results',
+                                  ),
+                                );
+                              },
+                              onRetry: () => unawaited(
+                                ref
+                                    .read(searchControllerProvider.notifier)
+                                    .retry(),
+                              ),
+                              onLoadMore: () => unawaited(
+                                ref
+                                    .read(searchControllerProvider.notifier)
+                                    .loadMore(),
+                              ),
+                            ),
+                  },
           ),
         ],
       ),
@@ -457,129 +549,206 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               const SizedBox(height: 4),
               SizedBox(
                 height: 44,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
-                      for (
-                        var i = 0;
-                        i < sourceChoices.length;
-                        i++
-                      ) ...<Widget>[
-                        if (i > 0) const SizedBox(width: KesongSpace.xs),
-                        KesongPillChip(
-                          label: sourceChoices[i].label,
-                          selected: search.source == sourceChoices[i].source,
-                          icon: sourceChoices[i].icon,
-                          dense: true,
-                          onTap: () =>
-                              unawaited(_selectSource(sourceChoices[i].source)),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: <Widget>[
+                            for (
+                              var i = 0;
+                              i < sourceChoices.length;
+                              i++
+                            ) ...<Widget>[
+                              if (i > 0) const SizedBox(width: KesongSpace.xs),
+                              KesongPillChip(
+                                label: sourceChoices[i].label,
+                                selected:
+                                    search.source == sourceChoices[i].source,
+                                icon: sourceChoices[i].icon,
+                                dense: true,
+                                onTap: () => unawaited(
+                                  _selectSource(sourceChoices[i].source),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SearchKindSegment(
+                      kind: search.kind,
+                      compact: true,
+                      songCount: search.phase == SearchPhase.ready
+                          ? search.total
+                          : 0,
+                      playlistCount: search.playlistPhase == SearchPhase.ready
+                          ? search.playlistTotal
+                          : 0,
+                      onChanged: (kind) => unawaited(_selectKind(kind)),
+                    ),
+                  ],
                 ),
               ),
             ],
             const SizedBox(height: 4),
             Expanded(
-              child: switch (search.phase) {
-                SearchPhase.idle =>
-                  _searchMode
-                      ? ListView(
-                          key: const ValueKey<String>('landscape-search-idle'),
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: EdgeInsets.only(bottom: bottomInset),
-                          children: <Widget>[
-                            _SearchIdle(
-                              history: search.history,
-                              onHistory: _useWord,
-                              onRemoveHistory: (word) => unawaited(
-                                ref
-                                    .read(searchControllerProvider.notifier)
-                                    .removeHistory(word),
-                              ),
-                              onClearHistory: () => unawaited(
-                                ref
-                                    .read(searchControllerProvider.notifier)
-                                    .clearHistory(),
-                              ),
-                              onQuickSearch: _useWord,
-                            ),
-                          ],
-                        )
-                      : ListView(
-                          key: const ValueKey<String>(
-                            'home-discovery-landscape',
-                          ),
-                          controller: _scroll,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.only(bottom: bottomInset),
-                          children: <Widget>[
-                            _HomeDiscovery(
-                              key: const ValueKey<String>(
-                                'home-discovery-landscape-body',
-                              ),
-                              landscape: true,
-                              onStartSearch: () {
-                                setState(() => _searchMode = true);
-                                _focusNode.requestFocus();
-                              },
-                            ),
-                          ],
-                        ),
-                SearchPhase.loading => _ResultsLoading(query: search.query),
-                SearchPhase.error => ListView(
-                  key: ValueKey<String>(
-                    'land-error-${search.query}-${search.source}',
-                  ),
-                  padding: EdgeInsets.only(bottom: bottomInset),
-                  children: <Widget>[
-                    _SearchError(
-                      query: search.query,
-                      source: search.source,
-                      message: search.error ?? '搜索没成功',
+              child:
+                  search.kind == SearchKind.playlists && search.query.isNotEmpty
+                  ? SearchPlaylistBody(
+                      landscape: true,
+                      bottomInset: bottomInset,
+                      scrollController: _scroll,
+                      state: search,
                       onRetry: () => unawaited(
                         ref.read(searchControllerProvider.notifier).retry(),
                       ),
-                    ),
-                  ],
-                ),
-                SearchPhase.ready =>
-                  search.tracks.isEmpty
-                      ? _SearchEmpty(
-                          query: search.query,
-                          source: search.source,
-                          onReset: _resetSearch,
-                        )
-                      : _SearchResults(
-                          state: search,
-                          onPlay: (index) {
-                            KesongHaptics.tap();
-                            unawaited(
-                              ref
-                                  .read(playerControllerProvider.notifier)
-                                  .playTrack(
-                                    search.tracks[index],
-                                    queue: search.tracks,
-                                    index: index,
+                      onLoadMore: () => unawaited(
+                        ref.read(searchControllerProvider.notifier).loadMore(),
+                      ),
+                      onReset: _resetSearch,
+                      onShowSongs: () =>
+                          unawaited(_selectKind(SearchKind.songs)),
+                      onOpen: _openPlaylist,
+                      onLogin: (source) => unawaited(_loginSource(source)),
+                    )
+                  : switch (search.phase) {
+                      SearchPhase.idle =>
+                        _searchMode
+                            ? ListView(
+                                key: const ValueKey<String>(
+                                  'landscape-search-idle',
+                                ),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                padding: EdgeInsets.only(bottom: bottomInset),
+                                children: <Widget>[
+                                  _SearchIdle(
+                                    history: search.history,
+                                    onHistory: _useWord,
+                                    onRemoveHistory: (word) => unawaited(
+                                      ref
+                                          .read(
+                                            searchControllerProvider.notifier,
+                                          )
+                                          .removeHistory(word),
+                                    ),
+                                    onClearHistory: () => unawaited(
+                                      ref
+                                          .read(
+                                            searchControllerProvider.notifier,
+                                          )
+                                          .clearHistory(),
+                                    ),
+                                    onQuickSearch: _useWord,
                                   ),
-                            );
-                            unawaited(
-                              openKesongPlayer<void>(context, 'search_results'),
-                            );
-                          },
-                          onRetry: () => unawaited(
-                            ref.read(searchControllerProvider.notifier).retry(),
-                          ),
-                          onLoadMore: () => unawaited(
-                            ref
-                                .read(searchControllerProvider.notifier)
-                                .loadMore(),
-                          ),
+                                ],
+                              )
+                            : ListView(
+                                key: const ValueKey<String>(
+                                  'home-discovery-landscape',
+                                ),
+                                controller: _scroll,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: EdgeInsets.only(bottom: bottomInset),
+                                children: <Widget>[
+                                  _HomeDiscovery(
+                                    key: const ValueKey<String>(
+                                      'home-discovery-landscape-body',
+                                    ),
+                                    landscape: true,
+                                    onStartSearch: () {
+                                      setState(() => _searchMode = true);
+                                      _focusNode.requestFocus();
+                                    },
+                                  ),
+                                ],
+                              ),
+                      SearchPhase.loading => _ResultsLoading(
+                        query: search.query,
+                      ),
+                      SearchPhase.error => ListView(
+                        key: ValueKey<String>(
+                          'land-error-${search.query}-${search.source}',
                         ),
-              },
+                        padding: EdgeInsets.only(bottom: bottomInset),
+                        children: <Widget>[
+                          _SearchError(
+                            query: search.query,
+                            source: search.source,
+                            message: search.error ?? '搜索没成功',
+                            onRetry: () => unawaited(
+                              ref
+                                  .read(searchControllerProvider.notifier)
+                                  .retry(),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SearchPhase.ready =>
+                        search.tracks.isEmpty
+                            ? ListView(
+                                key: const ValueKey<String>('land-empty-songs'),
+                                padding: EdgeInsets.only(bottom: bottomInset),
+                                children: <Widget>[
+                                  _SearchEmpty(
+                                    query: search.query,
+                                    source: search.source,
+                                    onReset: _resetSearch,
+                                  ),
+                                ],
+                              )
+                            : ListView(
+                                key: ValueKey<String>(
+                                  'land-results-${search.query}-${search.source}',
+                                ),
+                                controller: _scroll,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: EdgeInsets.only(bottom: bottomInset),
+                                children: <Widget>[
+                                  _SearchResults(
+                                    state: search,
+                                    onPlay: (index) {
+                                      KesongHaptics.tap();
+                                      unawaited(
+                                        ref
+                                            .read(
+                                              playerControllerProvider.notifier,
+                                            )
+                                            .playTrack(
+                                              search.tracks[index],
+                                              queue: search.tracks,
+                                              index: index,
+                                              origin: 'search',
+                                            ),
+                                      );
+                                      unawaited(
+                                        openKesongPlayer<void>(
+                                          context,
+                                          'search_results',
+                                        ),
+                                      );
+                                    },
+                                    onRetry: () => unawaited(
+                                      ref
+                                          .read(
+                                            searchControllerProvider.notifier,
+                                          )
+                                          .retry(),
+                                    ),
+                                    onLoadMore: () => unawaited(
+                                      ref
+                                          .read(
+                                            searchControllerProvider.notifier,
+                                          )
+                                          .loadMore(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                    },
             ),
           ],
         ),
@@ -733,7 +902,12 @@ class _HomeDiscovery extends ConsumerWidget {
     unawaited(
       ref
           .read(playerControllerProvider.notifier)
-          .playTrack(recents[index], queue: recents, index: index),
+          .playTrack(
+            recents[index],
+            queue: recents,
+            index: index,
+            origin: 'recent',
+          ),
     );
     await openKesongPlayer<void>(context, 'search_recents');
   }
@@ -753,6 +927,8 @@ class _HomeDiscovery extends ConsumerWidget {
     );
     final activeAccount = ref.watch(activeAccountProvider);
     final activeSourceId = activeAccount.sourceId;
+    final selectedSourceId =
+        ref.watch(activeAccountSourceSelectionProvider)?.trim() ?? '';
     final startupSettled =
         ref.watch(pluginManagerProvider.select((s) => s.bootstrapped)) &&
         ref.watch(activeAccountSourceRestoredProvider);
@@ -763,9 +939,17 @@ class _HomeDiscovery extends ConsumerWidget {
     final discoveryCache = ref.watch(discoveryEntriesCacheProvider);
     final List<PluginRecommendationEntry> pluginEntries;
     if (!startupSettled) {
-      // 首帧插件还没恢复完，先按上次快照渲染，避免「猜你喜欢」先变「私人 FM」闪底。
-      pluginEntries =
-          discoveryCache.latest?.entries ?? const <PluginRecommendationEntry>[];
+      // 首帧插件还没恢复完：按上次选中的来源取本地快照，而不是盲取 lastSourceId，
+      // 避免显示别家缓存（绿色「猜你喜欢」）或默认「私人 FM」后再跳成当前来源。
+      if (selectedSourceId.isNotEmpty) {
+        pluginEntries = discoveryCache.containsSource(selectedSourceId)
+            ? discoveryCache.entriesFor(selectedSourceId)
+            : const <PluginRecommendationEntry>[];
+      } else {
+        pluginEntries =
+            discoveryCache.latest?.entries ??
+            const <PluginRecommendationEntry>[];
+      }
     } else if (!activeAccount.pluginReady) {
       pluginEntries = const <PluginRecommendationEntry>[];
     } else if (recommendationEntries != null &&

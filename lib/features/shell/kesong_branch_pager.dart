@@ -8,7 +8,7 @@ import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
 
-/// 底部双 Tab 分支容器：在「发现」与「我的」之间支持整页跟手左右滑动，
+/// 底部双 Tab 分支容器：在「发现」与「我的」之间支持整页跟手左右滑动，两页常驻（Offstage + TickerMode 保活，切走再回来搜索词、滚动位置都在）。
 class KesongBranchPager extends ConsumerStatefulWidget {
   const KesongBranchPager({
     super.key,
@@ -50,7 +50,7 @@ class _KesongBranchPagerState extends ConsumerState<KesongBranchPager>
   /// 视觉进度：0 = 发现，1 = 我的；越界时是橡皮筋回弹区间。
   late double _progress;
 
-  /// 已经挂载过的分支：首次滑到/切到某页时才挂载它的 Navigator，
+  /// 已经挂载过的分支：首次滑到/切到某页时才挂载它的 Navigator，避免冷启动就把「我的」页的数据请求提前触发；挂载后常驻保活。
   final Set<int> _mountedBranches = <int>{};
 
   double _from = 0;

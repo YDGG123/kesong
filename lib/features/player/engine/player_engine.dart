@@ -107,6 +107,7 @@ class LoadRequest {
     this.duration = 0,
     this.headers = const <String, String>{},
     this.rate = 1.0,
+    this.startAt = 0,
   });
 
   final String url;
@@ -118,6 +119,9 @@ class LoadRequest {
   final Map<String, String> headers;
   final double rate;
 
+  /// 加载后的起始播放位置（秒）；断点续播时由原生在加载媒体项时直接带上，避免 seek 早于就绪被丢弃。
+  final double startAt;
+
   Map<String, Object?> toMap() => <String, Object?>{
     'url': url,
     'title': title,
@@ -127,6 +131,7 @@ class LoadRequest {
     'duration': duration,
     'headers': headers,
     'rate': rate,
+    'startAt': startAt,
   };
 }
 

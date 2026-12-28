@@ -39,6 +39,7 @@ import 'package:kesong/features/update/update_manifest.dart';
 import 'package:kesong/features/update/update_meta.dart';
 import 'package:kesong/features/update/update_network.dart';
 
+import 'image_test_helpers.dart';
 import 'support/fakes.dart';
 import 'support/plugin_account_fakes.dart';
 
@@ -345,6 +346,11 @@ void main() {
 
     await tester.tap(find.text('猜你喜欢'));
     await tester.pumpAndSettle();
+    // 进入频道页先不自动开播，点「开始收听」才向 QQ 电台取流。
+    expect(gateway.fmRequestedSources, isEmpty);
+    expect(find.text('开始收听'), findsOneWidget);
+    await tester.tap(find.text('开始收听'));
+    await tester.pumpAndSettle();
     expect(gateway.fmRequestedSources, contains('qq'));
     expect(gateway.fmRequestedChannels, contains('guess'));
     expect(find.text('猜你喜欢'), findsWidgets);
@@ -428,6 +434,113 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('冷启动先按上次选中账号渲染私人漫游，不被过渡 QQ 缓存顶成猜你喜欢', (tester) async {
+    const guess = PluginRecommendationEntry(
+      id: 'guess',
+      name: '猜你喜欢',
+      hint: '选听歌模式和音乐风格，越听越懂你',
+      icon: 'heart',
+      personal: true,
+    );
+    const roam = PluginRecommendationEntry(
+      id: 'private',
+      name: '私人漫游',
+      hint: '按口味连续推荐',
+      icon: 'radio',
+      personal: true,
+    );
+    final gateway = FakeCloudGateway()
+      ..supportedSources.addAll(<String>['qq', 'netease'])
+      ..recommendationEntries = <PluginRecommendationEntry>[roam];
+    final cache = DiscoveryEntriesCache(
+      initialLastSourceId: 'qq',
+      bySource: <String, List<PluginRecommendationEntry>>{
+        'qq': <PluginRecommendationEntry>[guess],
+        'netease': <PluginRecommendationEntry>[roam],
+      },
+    );
+    final app = _AppHarness();
+    const qqReady = ActiveAccount(
+      state: AccountState(
+        session: AccountSession(
+          token: 'plugin:qq',
+          userid: 'u-qq',
+          nickname: 'QQ 用户',
+        ),
+        ready: true,
+        accountLabel: 'QQ 音乐',
+      ),
+      pluginId: 'official-qq',
+      sourceId: 'qq',
+      sourceName: 'QQ 音乐',
+      shortName: 'QQ',
+      supportsDailyVip: false,
+    );
+    const neteaseReady = ActiveAccount(
+      state: AccountState(
+        session: AccountSession(
+          token: 'plugin:netease',
+          userid: 'u-net',
+          nickname: '网易云用户',
+        ),
+        ready: true,
+        accountLabel: '网易云音乐',
+      ),
+      pluginId: 'official-netease',
+      sourceId: 'netease',
+      sourceName: '网易云音乐',
+      shortName: '网易云',
+      supportsDailyVip: false,
+    );
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(app.store),
+          cacheNativeProvider.overrideWithValue(FakeCacheNative()),
+          playerEngineProvider.overrideWithValue(app.engine),
+          musicCatalogProvider.overrideWithValue(app.catalog),
+          sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
+          discoveryEntriesCacheProvider.overrideWithValue(cache),
+          initialAccountSourceProvider.overrideWithValue('netease'),
+          ...pluginAccountOverrides(
+            loggedIn: true,
+            gateway: gateway,
+            activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+              final restored = ref.watch(activeAccountSourceRestoredProvider);
+              final selected =
+                  ref.watch(activeAccountSourceSelectionProvider)?.trim() ?? '';
+              // 模拟冷启动过渡：插件尚未恢复完时先落到先启动的 QQ。
+              return restored && selected == 'netease' ? neteaseReady : qqReady;
+            }),
+          ),
+        ],
+        child: const KesongApp(),
+      ),
+    );
+
+    expect(find.text('私人漫游'), findsOneWidget);
+    expect(find.text('猜你喜欢'), findsNothing);
+    expect(find.text('私人 FM'), findsNothing);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('私人漫游'), findsOneWidget, reason: '第 $i 帧不应闪成别家卡片');
+      expect(find.text('猜你喜欢'), findsNothing);
+      expect(find.text('私人 FM'), findsNothing);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('私人漫游'), findsOneWidget);
+    expect(find.text('猜你喜欢'), findsNothing);
+    expect(gateway.recommendationEntrySources, isNot(contains('qq')));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('QQ 音乐点猜你喜欢按 guess 频道开播，切回酷狗恢复私人 FM 卡片', (tester) async {
     final gateway = FakeCloudGateway()
       ..supportedSources.addAll(<String>['qq', 'kugou'])
@@ -476,6 +589,11 @@ void main() {
     );
 
     await tester.tap(find.text('猜你喜欢'));
+    await tester.pumpAndSettle();
+    // 进入频道页只展示玩法，不自动开播；点「开始收听」才首次取流。
+    expect(gateway.fmRequestedSources, isEmpty);
+    expect(find.text('开始收听'), findsOneWidget);
+    await tester.tap(find.text('开始收听'));
     await tester.pumpAndSettle();
     expect(gateway.fmRequestedChannels, contains('guess'));
     expect(gateway.fmRequestedSources, contains('qq'));
@@ -883,6 +1001,7 @@ void main() {
 
     expect(find.byType(PlayerPage), findsOneWidget);
     expect(find.text('正在播放'), findsOneWidget);
+    expect(find.text('搜索'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
     expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
     expect(find.text('酷狗 · 高品'), findsOneWidget);
@@ -1119,7 +1238,7 @@ void main() {
         .widgetList<Image>(
           find.descendant(of: jellyScene, matching: find.byType(Image)),
         )
-        .map((image) => (image.image as AssetImage).assetName)
+        .map((image) => assetNameOf(image.image)!)
         .toList();
     expect(
       jellyImages.every((name) => name.startsWith('assets/mascot/jelly/')),
@@ -1379,9 +1498,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('关于'), findsOneWidget);
-    // 版本收进「关于」分组标题右侧，不再单独占功能行；品牌信息收进页脚。
+    // 版本紧跟「关于」分组标题左侧排布，不再单独占功能行；品牌信息收进页脚。
     expect(find.text('版本'), findsNothing);
-    expect(find.textContaining(RegExp(r'^v\d+\.\d+\.\d+')), findsOneWidget);
+    final versionFinder = find.textContaining(RegExp(r'^v\d+\.\d+\.\d+'));
+    expect(versionFinder, findsOneWidget);
+    final aboutRect = tester.getRect(find.text('关于'));
+    final versionRect = tester.getRect(versionFinder);
+    expect(versionRect.left, greaterThan(aboutRect.right));
+    expect(versionRect.left - aboutRect.right, lessThan(24));
+    expect(versionRect.center.dx, lessThan(390 / 2));
     expect(find.text('官网'), findsOneWidget);
     expect(find.text('开源主页'), findsOneWidget);
     expect(find.text('可颂音乐'), findsNothing);

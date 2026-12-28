@@ -11,7 +11,9 @@ import '../../core/diagnostics/kesong_log.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_buttons.dart';
 import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
 import '../../core/widgets/kesong_pressable.dart';
 import '../../core/widgets/kesong_search_field.dart';
@@ -179,6 +181,12 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
   @override
   Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
+    if (kesongIsCompactLandscape(context)) {
+      return ListenableBuilder(
+        listenable: KesongLog.instance,
+        builder: (context, _) => _buildLandscape(context, colors),
+      );
+    }
     return Scaffold(
       backgroundColor: colors.bg,
       body: KesongBackground(
@@ -328,6 +336,299 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
             ),
         ],
       ],
+    );
+  }
+
+  Widget _buildLandscape(BuildContext context, KesongColors colors) {
+    final theme = Theme.of(context);
+    final logger = KesongLog.instance;
+    final allMemory = logger.entries;
+    final categories = _categoryOrder(allMemory);
+    final filtered = filterKesongLogs(
+      allMemory,
+      categories: _category == null ? null : <String>{_category!},
+      levels: _levelsForFloor(),
+      query: _query,
+    );
+    final visible = filtered.reversed
+        .take(_visibleEntryLimit)
+        .toList(growable: false);
+    final hasFilter =
+        _category != null || _levelFloor != null || _query.trim().isNotEmpty;
+    final total = logger.memoryCount;
+    final storageText = logger.isPersistent
+        ? '本地滚动保存，最多 ${_formatMegabytes(logger.maxTotalBytes)}'
+        : '仅保存在内存，重启后清空';
+
+    final left = ListView(
+      key: const ValueKey<String>('diagnostics-landscape-filters'),
+      padding: const EdgeInsets.only(bottom: 4),
+      children: <Widget>[
+        KesongCard(
+          padding: const EdgeInsets.all(KesongSpace.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colors.accentSoft,
+                      borderRadius: BorderRadius.circular(KesongRadius.sm),
+                    ),
+                    child: Icon(
+                      Icons.receipt_long_rounded,
+                      color: colors.accentInk,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: KesongSpace.xs),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '本机诊断记录',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '共 $total 条 · $storageText',
+                          key: const ValueKey<String>(
+                            'diagnostics-summary-count',
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (total > 0)
+                    KesongPressable(
+                      key: const ValueKey<String>('diagnostics-clear'),
+                      onTap: _clearing ? null : _confirmClear,
+                      haptic: false,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: KesongTouch.minTarget,
+                          minHeight: KesongTouch.minTarget,
+                        ),
+                        child: Center(
+                          child: Text(
+                            _clearing ? '清空中' : '清空',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.danger,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: KesongSpace.xs),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: KesongPrimaryButton(
+                      key: const ValueKey<String>('diagnostics-export'),
+                      label: '导出日志',
+                      icon: Icons.ios_share_rounded,
+                      onTap: _openExport,
+                    ),
+                  ),
+                  const SizedBox(width: KesongSpace.xs),
+                  KesongPressable(
+                    key: const ValueKey<String>('diagnostics-copy'),
+                    onTap: filtered.isEmpty
+                        ? null
+                        : () => _copyFiltered(
+                            filterKesongLogs(
+                              logger.entries,
+                              categories: _category == null
+                                  ? null
+                                  : <String>{_category!},
+                              levels: _levelsForFloor(),
+                              query: _query,
+                            ),
+                          ),
+                    scale: 0.96,
+                    child: Opacity(
+                      opacity: filtered.isEmpty ? 0.45 : 1,
+                      child: Container(
+                        height: KesongTouch.comfortable,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(
+                            KesongRadius.pill,
+                          ),
+                          border: Border.all(color: colors.lineSoft),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.copy_rounded,
+                              size: 15,
+                              color: colors.inkSoft,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '复制',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.inkSoft,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        KesongSearchField(
+          key: const ValueKey<String>('diagnostics-search'),
+          controller: _searchController,
+          hintText: '搜索歌名、事件或错误',
+          onChanged: (value) => setState(() => _query = value),
+          onClear: () {
+            _searchController.clear();
+            setState(() => _query = '');
+          },
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        Text(
+          '分类',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.muted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: KesongSpace.xxs),
+        Wrap(
+          spacing: KesongSpace.xs,
+          runSpacing: KesongSpace.xxs,
+          children: <Widget>[
+            KesongPillChip(
+              key: const ValueKey<String>('diagnostics-category-all'),
+              label: '全部分类',
+              selected: _category == null,
+              dense: true,
+              onTap: () => setState(() => _category = null),
+            ),
+            for (final category in categories)
+              KesongPillChip(
+                key: ValueKey<String>('diagnostics-category-$category'),
+                label: kesongLogCategoryLabel(category),
+                selected: _category == category,
+                dense: true,
+                onTap: () => setState(() => _category = category),
+              ),
+          ],
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        Text(
+          '级别',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.muted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: KesongSpace.xxs),
+        Wrap(
+          spacing: KesongSpace.xs,
+          runSpacing: KesongSpace.xxs,
+          children: <Widget>[
+            for (final option in _levelOptions)
+              KesongPillChip(
+                key: ValueKey<String>(
+                  'diagnostics-level-${option.floor?.name ?? 'all'}',
+                ),
+                label: option.label,
+                selected: _levelFloor == option.floor,
+                dense: true,
+                onTap: () => setState(() => _levelFloor = option.floor),
+              ),
+          ],
+        ),
+        if (allMemory.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KesongSpace.sm),
+          Text(
+            hasFilter
+                ? '当前筛选 ${filtered.length} 条 · 内存里共 ${allMemory.length} 条'
+                : '内存里共 ${allMemory.length} 条，按时间倒序展示',
+            key: const ValueKey<String>('diagnostics-filter-count'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.muted,
+              fontSize: 10.5,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    Widget right;
+    if (visible.isEmpty) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: hasFilter
+              ? Icons.search_off_rounded
+              : Icons.receipt_long_rounded,
+          title: hasFilter ? '没有匹配的日志' : '还没有诊断日志',
+          message: hasFilter
+              ? '换个关键词，或者把分类和级别切回全部。'
+              : '播放歌曲、换源和插件运行时会自动记录在这里，遇到问题再回来导出对应时间段。',
+          actionLabel: hasFilter ? '清空筛选' : null,
+          onAction: hasFilter ? _resetFilters : null,
+        ),
+      );
+    } else {
+      right = ListView.builder(
+        key: const ValueKey<String>('diagnostics-landscape-list'),
+        padding: const EdgeInsets.only(bottom: 4),
+        itemCount: visible.length + (filtered.length > visible.length ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index >= visible.length) {
+            return Padding(
+              padding: const EdgeInsets.only(top: KesongSpace.xs),
+              child: Text(
+                '仅预览最近 $_visibleEntryLimit 条；导出会包含所选时间段内的全部日志。',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.muted,
+                  fontSize: 10.5,
+                ),
+              ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: KesongSpace.xs),
+            child: _LogEntryCard(entry: visible[index]),
+          );
+        },
+      );
+    }
+
+    return KesongLandscapeSecondaryPage(
+      title: '诊断与日志',
+      subtitle: '遇到不好描述的问题，导出来就能看',
+      leftWidth: 252,
+      left: left,
+      child: right,
     );
   }
 

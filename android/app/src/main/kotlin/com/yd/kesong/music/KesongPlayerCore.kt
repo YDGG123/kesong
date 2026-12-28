@@ -55,9 +55,13 @@ class KesongPlayerCore(
             if (disposed) return
             val current = controller
             val sink = eventSink
-            if (current != null && sink != null) {
+            val total = if (current != null) durationSeconds(current) else 0.0
+            // 媒体项为空或尚未就绪（如断点恢复后还没点播）时不要推送 position=0，
+            // 否则会覆盖 Dart 侧恢复出的断点进度。
+            if (current != null && sink != null &&
+                current.currentMediaItem != null && total > 0
+            ) {
                 val pos = current.currentPosition.coerceAtLeast(0L) / 1000.0
-                val total = durationSeconds(current)
                 val playing = current.isPlaying
                 val remaining = if (total > 0) total - pos else 0.0
                 if (total > 0 && remaining > prefetchLeadSeconds) {
@@ -342,6 +346,8 @@ class KesongPlayerCore(
         val cover = call.argument<String>("cover") ?: ""
         val rawRate = (call.argument<Any>("rate") as? Number)?.toDouble() ?: 1.0
         val rate = if (rawRate.isFinite()) rawRate.coerceIn(0.5, 2.0) else 1.0
+        val rawStartAt = (call.argument<Any>("startAt") as? Number)?.toDouble() ?: 0.0
+        val startAtMs = if (rawStartAt.isFinite() && rawStartAt > 0) (rawStartAt * 1000).toLong() else 0L
 
         KesongPlaybackShared.headers = headersOf(call)
 
@@ -358,7 +364,7 @@ class KesongPlayerCore(
             .build()
 
         prefetchHintSent = false
-        c.setMediaItem(mediaItem)
+        c.setMediaItem(mediaItem, startAtMs)
         c.prepare()
         c.setPlaybackParameters(PlaybackParameters(rate.toFloat()))
         result.success(null)

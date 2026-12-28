@@ -35,6 +35,14 @@ const _kGuessEntry = PluginRecommendationEntry(
   personal: true,
 );
 
+const _kNeteaseFmEntry = PluginRecommendationEntry(
+  id: 'private',
+  name: '私人漫游',
+  hint: '按口味连续推荐',
+  icon: 'radio',
+  personal: true,
+);
+
 const _pluginId = 'official-kugou';
 const _keyId = 'test-official-kugou';
 
@@ -384,6 +392,9 @@ void main() {
 
     final daily = await g.getDailySongs('kugou');
     expect(daily.single.title, '稻香');
+    // 曲目来源名取插件清单里的中文来源名，不在播放页露原始 id。
+    expect(daily.single.source.label, '酷狗音乐');
+    expect(MusicSource.fromId('netease').label, '网易云音乐');
 
     final channels = await g.getFmChannels('kugou');
     expect(channels.single.id, 'normal');
@@ -766,6 +777,54 @@ void main() {
       expect(entry.icon, '');
       expect(entry.personal, isFalse);
       expect(sanitized.containsSource('bad'), isFalse);
+    });
+
+    test('冷启动选中来源未恢复完时不请求过渡来源、不覆盖缓存 lastSourceId', () async {
+      final store = MemoryKeyValueStore();
+      final cache = DiscoveryEntriesCache(
+        initialLastSourceId: 'qq',
+        bySource: <String, List<PluginRecommendationEntry>>{
+          'qq': <PluginRecommendationEntry>[_kGuessEntry],
+          'netease': <PluginRecommendationEntry>[_kNeteaseFmEntry],
+        },
+      );
+      final gateway = FakeCloudGateway()
+        ..supportedSources.addAll(<String>['qq', 'netease'])
+        ..recommendationEntries = <PluginRecommendationEntry>[_kNeteaseFmEntry];
+      final container = ProviderContainer(
+        overrides: [
+          keyValueStoreProvider.overrideWithValue(store),
+          discoveryEntriesCacheProvider.overrideWithValue(cache),
+          pluginCloudGatewayProvider.overrideWithValue(gateway),
+          initialAccountSourceProvider.overrideWithValue('netease'),
+          // 模拟启动过渡：插件尚未启动完，activeAccount 先落到先启动的 QQ。
+          activeAccountProvider.overrideWith(
+            (ref) => const ActiveAccount(
+              state: AccountState(
+                session: AccountSession(token: 'plugin:qq', userid: 'u1'),
+                ready: true,
+                accountLabel: 'QQ 音乐',
+              ),
+              pluginId: 'official-qq',
+              sourceId: 'qq',
+              sourceName: 'QQ 音乐',
+              shortName: 'QQ',
+              supportsDailyVip: false,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(container.read(activeAccountSourceSelectionProvider), 'netease');
+      expect(container.read(activeAccountSourceRestoredProvider), isFalse);
+      final snap = await container.read(recommendationEntriesProvider.future);
+      expect(snap.sourceId, 'netease');
+      expect(snap.entries.single.name, '私人漫游');
+      expect(gateway.recommendationEntrySources, isEmpty);
+      expect(cache.lastSourceId, 'qq');
+      expect(cache.entriesFor('qq'), hasLength(1));
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(activeAccountSourceRestoredProvider), isTrue);
     });
 
     test('冷启动插件未就绪时先返回上次缓存，插件就绪后刷新并写回缓存', () async {

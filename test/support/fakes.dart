@@ -9,6 +9,7 @@ import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/source_descriptor.dart';
+import 'package:kesong/features/player/models/search_playlist.dart';
 import 'package:kesong/features/player/models/track.dart';
 
 final Track kTrackA = Track(
@@ -271,11 +272,13 @@ class FakeKugouClient extends FakeSourceClient {
 MemoryKeyValueStore newTestStore() => MemoryKeyValueStore();
 
 /// 通用音源替身：QQ / 酷我或分页测试用。
-class FakeSourceClient implements MusicSourceClient {
+class FakeSourceClient implements MusicSourceClient, PlaylistSourceClient {
   FakeSourceClient(
     this.source, {
     this.onSearch,
     this.onSearchPaged,
+    this.onSearchPlaylists,
+    this.onPublicPlaylistTracks,
     this.onResolve,
     this.onLyric,
   });
@@ -285,6 +288,14 @@ class FakeSourceClient implements MusicSourceClient {
 
   SearchHandler? onSearch;
   PagedSearchHandler? onSearchPaged;
+  Future<PlaylistSearchResult> Function(String keyword, int page, int pageSize)?
+  onSearchPlaylists;
+  Future<SearchResult> Function(
+    SearchPlaylist playlist,
+    int page,
+    int pageSize,
+  )?
+  onPublicPlaylistTracks;
   ResolveHandler? onResolve;
   LyricHandler? onLyric;
   List<String> trace = <String>[];
@@ -303,6 +314,32 @@ class FakeSourceClient implements MusicSourceClient {
     final handler = onSearch;
     if (handler != null) return handler(keyword);
     return SearchResult(tracks: <Track>[], total: 0);
+  }
+
+  @override
+  Future<PlaylistSearchResult> searchPlaylists(
+    String keyword, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final handler = onSearchPlaylists;
+    if (handler != null) return handler(keyword, page, pageSize);
+    return const PlaylistSearchResult(
+      playlists: <SearchPlaylist>[],
+      total: 0,
+      hasMore: false,
+    );
+  }
+
+  @override
+  Future<SearchResult> getPublicPlaylistTracks(
+    SearchPlaylist playlist, {
+    int page = 1,
+    int pageSize = 200,
+  }) async {
+    final handler = onPublicPlaylistTracks;
+    if (handler != null) return handler(playlist, page, pageSize);
+    return const SearchResult(tracks: <Track>[], total: 0, hasMore: false);
   }
 
   @override
@@ -332,6 +369,7 @@ MusicCatalog buildTestCatalog({
   required MusicSourceClient kugou,
   MusicSourceClient? qq,
   MusicSourceClient? kuwo,
+  MusicSourceClient? netease,
   List<CommunityResolver> resolvers = const <CommunityResolver>[],
 }) {
   return MusicCatalog(
@@ -339,6 +377,7 @@ MusicCatalog buildTestCatalog({
       MusicSource.kugou: kugou,
       MusicSource.qq: qq ?? FakeSourceClient(MusicSource.qq),
       MusicSource.kuwo: kuwo ?? FakeSourceClient(MusicSource.kuwo),
+      MusicSource.netease: ?netease,
     },
     resolvers: resolvers,
   );

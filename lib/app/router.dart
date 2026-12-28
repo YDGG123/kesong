@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'theme/tokens.dart';
 
 import '../features/account/cloud_playlist_page.dart';
+import '../features/account/public_playlist_page.dart';
 import '../features/account/daily_page.dart';
 import '../features/account/fm_page.dart';
 import '../features/account/models/account_models.dart';
@@ -18,6 +19,7 @@ import '../features/player/player_page.dart';
 import '../features/plugins/ui/plugin_detail_page.dart';
 import '../features/plugins/ui/plugins_page.dart';
 import '../features/search/search_page.dart';
+import '../features/player/models/search_playlist.dart';
 import '../features/settings/diagnostics_page.dart';
 import '../features/settings/disliked_page.dart';
 import '../features/settings/settings_page.dart';
@@ -139,6 +141,17 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
         },
       ),
       GoRoute(
+        path: '/public-playlist',
+        name: 'public-playlist',
+        builder: (context, state) {
+          final extra = state.extra;
+          if (extra is SearchPlaylist) {
+            return PublicPlaylistPage(playlist: extra);
+          }
+          return const _RouteErrorPage(message: '歌单信息丢了，请返回搜索重试');
+        },
+      ),
+      GoRoute(
         path: '/recents',
         name: 'recents',
         builder: (context, state) => const RecentsPage(),
@@ -195,7 +208,7 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
   );
 }
 
-/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute），
+/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute），供 AppShell 在弹层出现时暂时隐藏迷你播放条，避免盖住弹层操作。
 class _ShellPopupObserver extends NavigatorObserver {
   _ShellPopupObserver(this.popupCount);
 

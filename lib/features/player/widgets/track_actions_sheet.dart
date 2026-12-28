@@ -160,6 +160,7 @@ class _TrackActionsSheet extends ConsumerWidget {
     void downloadOffline() {
       if (downloaded || caching) return;
       final hadCache = cached;
+      final cachedQuality = entry?.qualityLabel ?? '当前';
       final controller = ref.read(playerControllerProvider.notifier);
       Navigator.of(context).pop();
       final messenger = ScaffoldMessenger.maybeOf(hostContext);
@@ -169,7 +170,7 @@ class _TrackActionsSheet extends ConsumerWidget {
           SnackBar(
             content: Text(
               hadCache
-                  ? '已下载《${track.title}》，清缓存也会保留'
+                  ? '已按缓存的$cachedQuality音质下载《${track.title}》，清缓存也会保留'
                   : '已开始下载《${track.title}》，完成后可在「下载与缓存」查看',
             ),
           ),

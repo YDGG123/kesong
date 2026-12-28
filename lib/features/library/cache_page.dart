@@ -8,7 +8,9 @@ import '../../app/theme/tokens.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_mascot.dart';
+import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_pressable.dart';
 import '../../core/widgets/kesong_skeleton.dart';
 import '../../core/widgets/kesong_state_view.dart';
@@ -63,7 +65,12 @@ class _CachePageState extends ConsumerState<CachePage> {
     final queue = <Track>[for (final entry in entries) entry.track];
     await ref
         .read(playerControllerProvider.notifier)
-        .playTrack(entries[index].track, queue: queue, index: index);
+        .playTrack(
+          entries[index].track,
+          queue: queue,
+          index: index,
+          origin: 'cache',
+        );
   }
 
   void _toast(String message) {
@@ -355,6 +362,23 @@ class _CachePageState extends ConsumerState<CachePage> {
       (item) => cache.entries[item.key]?.downloaded != true,
     );
 
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscape(
+        context,
+        ref,
+        colors: colors,
+        theme: theme,
+        cache: cache,
+        limitBytes: limit,
+        visible: visible,
+        selectedVisible: selectedVisible,
+        allSelected: allSelected,
+        active: active,
+        failed: failed,
+        hasAutoWork: hasAutoWork,
+      );
+    }
+
     return Scaffold(
       backgroundColor: colors.bg,
       body: KesongBackground(
@@ -628,6 +652,276 @@ class _CachePageState extends ConsumerState<CachePage> {
               ),
             )
           : null,
+    );
+  }
+
+  Widget _buildLandscape(
+    BuildContext context,
+    WidgetRef ref, {
+    required KesongColors colors,
+    required ThemeData theme,
+    required CacheState cache,
+    required int limitBytes,
+    required List<CacheEntry> visible,
+    required int selectedVisible,
+    required bool allSelected,
+    required List<MapEntry<String, CacheProgress>> active,
+    required List<MapEntry<String, CacheProgress>> failed,
+    required bool hasAutoWork,
+  }) {
+    final subtitle = cache.ready
+        ? '已下载 ${cache.downloadedCount} 首 · 自动缓存 ${cache.autoCacheCount} 首'
+        : '正在核对本地缓存…';
+
+    final left = ListView(
+      key: const ValueKey<String>('cache-landscape-summary'),
+      padding: const EdgeInsets.only(bottom: 4),
+      children: <Widget>[
+        _StorageHero(cache: cache, limitBytes: limitBytes),
+        const SizedBox(height: KesongSpace.xs),
+        _CacheLimitRow(
+          limitBytes: limitBytes,
+          onTap: () => _showCacheLimitSheet(cache),
+        ),
+        if (cache.error != null) ...<Widget>[
+          const SizedBox(height: KesongSpace.xs),
+          _NoticeBar(message: cache.error!, icon: Icons.warning_amber_rounded),
+        ],
+        if (active.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KesongSpace.sm),
+          Text(
+            '正在下载与缓存',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: KesongSpace.xxs),
+          for (final item in active)
+            _ProgressRow(
+              id: item.key,
+              progress: item.value,
+              title: cache.entries[item.key]?.track.title,
+            ),
+        ],
+        if (failed.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KesongSpace.sm),
+          Text(
+            '没能完成',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: KesongSpace.xxs),
+          for (final item in failed)
+            _FailedRow(
+              title:
+                  cache.entries[item.key]?.track.title ??
+                  _titleFromId(item.key),
+              progress: item.value,
+              onDismiss: () => ref
+                  .read(cacheControllerProvider.notifier)
+                  .dismissProgress(item.key),
+            ),
+        ],
+      ],
+    );
+
+    Widget right;
+    if (!cache.ready) {
+      right = const _CacheSkeleton();
+    } else if (!cache.available) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.sd_storage_rounded,
+          mascot: KesongMascotPose.sleep,
+          title: '这台设备还没接入下载与缓存',
+          message: cache.error ?? '缓存内核没准备好，重新检查或重启 App 再试。',
+          actionLabel: '重新检查',
+          actionIcon: Icons.refresh_rounded,
+          onAction: () {
+            ref.invalidate(cacheControllerProvider);
+          },
+        ),
+      );
+    } else {
+      final hint = switch (_filter) {
+        _CacheFilter.all => '点歌即可离线播放',
+        _CacheFilter.downloaded => '清缓存也不会删，可随时导出',
+        _CacheFilter.cached => '边听边自动缓存，超上限会淘汰',
+      };
+      final emptyState = switch (_filter) {
+        _CacheFilter.downloaded => (
+          Icons.download_outlined,
+          '还没有下载歌曲',
+          '在歌曲更多菜单点「下载」，或导出时也会自动保留一份；清缓存也不会删。',
+        ),
+        _CacheFilter.cached => (
+          Icons.offline_pin_outlined,
+          '没有自动缓存',
+          '播放歌曲时会在后台自动缓存到这里；已下载的歌曲不参与自动清理。',
+        ),
+        _CacheFilter.all => (
+          Icons.cloud_download_outlined,
+          '还没有歌曲',
+          '播放任意一首歌时会在后台自动缓存；想长期保留可以在歌曲更多菜单点「下载」。',
+        ),
+      };
+      right = Column(
+        children: <Widget>[
+          _FilterTabs(
+            selected: _filter,
+            allCount: cache.count,
+            downloadedCount: cache.downloadedCount,
+            cachedCount: cache.autoCacheCount,
+            onSelect: _setFilter,
+          ),
+          const SizedBox(height: KesongSpace.xxs),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              if (_filter == _CacheFilter.downloaded &&
+                  cache.downloadedCount > 0 &&
+                  !_selecting)
+                TextButton(
+                  key: const Key('cache-delete-all-downloads'),
+                  onPressed: () => _deleteAllDownloads(cache),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.danger,
+                    minimumSize: const Size(
+                      KesongTouch.minTarget,
+                      KesongTouch.minTarget,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('全部删除'),
+                ),
+              TextButton(
+                key: const Key('cache-select-toggle'),
+                onPressed: !_selecting && visible.isEmpty
+                    ? null
+                    : _toggleSelecting,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    KesongTouch.minTarget,
+                    KesongTouch.minTarget,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: Text(_selecting ? '完成' : '多选'),
+              ),
+            ],
+          ),
+          Expanded(
+            child: visible.isEmpty
+                ? KesongLandscapeStatePane(
+                    child: KesongStateView(
+                      compact: true,
+                      icon: emptyState.$1,
+                      title: emptyState.$2,
+                      message: emptyState.$3,
+                    ),
+                  )
+                : ListView.builder(
+                    key: const ValueKey<String>('cache-landscape-list'),
+                    padding: const EdgeInsets.only(bottom: 4),
+                    itemCount: visible.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == visible.length) {
+                        return Padding(
+                          padding: const EdgeInsets.only(top: KesongSpace.xs),
+                          child: Text(
+                            '超出自动缓存上限时只淘汰最久没听的非收藏自动缓存；已下载歌曲单独保留，不占上限。',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                              fontSize: 10.5,
+                              height: 1.45,
+                            ),
+                          ),
+                        );
+                      }
+                      final entry = visible[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: _CachedRow(
+                          entry: entry,
+                          selecting: _selecting,
+                          selected: _selected.contains(entry.id),
+                          onTap: () => _onEntryTap(entry, visible),
+                          onLongPress: _selecting
+                              ? null
+                              : () => _enterSelection(entry.id),
+                          onMenu: _selecting
+                              ? null
+                              : () => _showEntryMenu(entry),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          if (_selecting)
+            Padding(
+              padding: const EdgeInsets.only(top: KesongSpace.xs),
+              child: _SelectionBar(
+                selectedCount: selectedVisible,
+                allSelected: allSelected,
+                onToggleAll: visible.isEmpty
+                    ? null
+                    : () => _toggleSelectAll(visible),
+                onExport: selectedVisible == 0
+                    ? null
+                    : () => _exportEntries(<CacheEntry>[
+                        for (final entry in visible)
+                          if (_selected.contains(entry.id)) entry,
+                      ], exitSelection: true),
+                onDelete: selectedVisible == 0
+                    ? null
+                    : () => _deleteSelected(cache),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return KesongLandscapeSecondaryPage(
+      title: '下载与缓存',
+      subtitle: subtitle,
+      actions: <Widget>[
+        if (cache.ready &&
+            cache.available &&
+            !_selecting &&
+            (cache.autoCacheCount > 0 || hasAutoWork))
+          KesongLandscapeActionPill(
+            key: const Key('cache-clear-button'),
+            label: '清空缓存',
+            icon: Icons.cleaning_services_rounded,
+            tone: KesongLandscapeActionTone.danger,
+            onTap: () => _confirmClearAuto(cache),
+          ),
+      ],
+      leftWidth: 246,
+      left: left,
+      child: right,
     );
   }
 

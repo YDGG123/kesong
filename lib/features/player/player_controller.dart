@@ -125,7 +125,7 @@ class PlayerState {
   final AudioQualityPreference? playbackPreference;
   final SleepTimerState? sleep;
 
-  /// 当前队列来源：'normal' 普通列表，'fm' 私人 FM（由 FM 控制器续队列）。
+  /// 当前队列来源：'normal' 普通列表、'fm' 私人 FM（由 FM 控制器续队列）、'daily' 每日推荐、'search' 搜索、'recent' 最近播放、'cache' 离线缓存、'liked' 我喜欢、'playlist' 歌单。
   final String queueOrigin;
 
   bool get hasTrack => track != null;
@@ -371,6 +371,9 @@ class PlayerController extends Notifier<PlayerState> {
   double _pendingStartAt = 0;
   String _activeAttemptId = '';
   _NextTrackPrefetch? _prefetch;
+
+  /// 正在后台尝试升级缓存音质的曲目，避免同一首并发重复取流。
+  final Set<String> _cacheUpgradeInFlight = <String>{};
 
   /// 本轮播放里已经失败并自动跳过的曲目 id；成功开播或用户手动选曲时清空。
   final Set<String> _failedTrackIds = <String>{};
@@ -799,7 +802,7 @@ class PlayerController extends Notifier<PlayerState> {
     unawaited(_saveSession());
   }
 
-  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除；
+  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除。
   Future<bool> dismissTrack(Track track) async {
     if (state.queue.isEmpty) return false;
     bool matches(Track item) => sameTrack(item, track);
@@ -980,7 +983,7 @@ class PlayerController extends Notifier<PlayerState> {
     return removed;
   }
 
-  /// 下载并保留某首歌：已有自动缓存直接转为已下载，不重复下载；
+  /// 下载并保留某首歌：已有自动缓存直接转为已下载，不重复下载。
   Future<void> downloadTrackOffline(Track track) async {
     await _cache.ensureReady();
     final existing = _cache.entryFor(track.id);
@@ -993,7 +996,7 @@ class PlayerController extends Notifier<PlayerState> {
     await _cache.cachePlaybackResult(
       track: track,
       url: resolved.url,
-      via: resolved.via,
+      via: _viaForCache(resolved),
       resolverName: resolved.resolverName,
       preference: preference,
       downloaded: true,
@@ -1003,7 +1006,7 @@ class PlayerController extends Notifier<PlayerState> {
   /// 兼容旧调用：离线缓存现已升级为下载保留。
   Future<void> cacheTrackOffline(Track track) => downloadTrackOffline(track);
 
-  /// 导出前准备：优先按用户音质偏好取流；已有达标缓存直接复用并转为下载保留；
+  /// 导出前准备：优先按用户音质偏好取流；已有达标缓存直接复用并转为下载保留。
   Future<ExportPreparation> prepareExportEntry(
     Track track, {
     AudioQualityPreference? preference,
@@ -1024,7 +1027,7 @@ class PlayerController extends Notifier<PlayerState> {
       final entry = await _cache.cachePlaybackResult(
         track: track,
         url: resolved.url,
-        via: resolved.via,
+        via: _viaForCache(resolved),
         resolverName: resolved.resolverName,
         preference: pref,
         downloaded: true,
@@ -1062,10 +1065,97 @@ class PlayerController extends Notifier<PlayerState> {
         lifecycle == AppLifecycleState.detached;
   }
 
+  /// 本地缓存已经先起播成功后，后台再尝试在线升级；升级成功只更新缓存供下次播放，不阻塞本次出声；同档或失败则在 TTL 内记下跳过，避免每次冷启动重复取流。
+  void _startBackgroundCacheUpgrade({
+    required Track track,
+    required AudioQualityPreference preference,
+  }) {
+    if (!_cacheUpgradeInFlight.add(track.id)) return;
+    final attemptId = newKesongAttemptId('up');
+    KesongLog.instance.info(
+      'playback',
+      'playback.cache.upgrade.background',
+      message: '已离线缓存起播，后台尝试升级音质',
+      fields: <String, Object?>{'preference': preference.name},
+      attemptId: attemptId,
+    );
+    unawaited(() async {
+      try {
+        final resolved = await _resolveTrack(
+          track,
+          preference,
+          attemptId: attemptId,
+        );
+        if (!ref.mounted) return;
+        final existing = _cache.entryFor(track.id);
+        if (existing == null || existing.file.isEmpty) return;
+        final existingBitrate = _cachedBitrateOf(existing);
+        final existingRank = qualityRankForBitrate(
+          existingBitrate,
+          format: existing.file.toLowerCase().endsWith('.flac') ? 'flac' : null,
+        );
+        final resolvedRank = qualityRankForBitrate(
+          resolved.url.bitrate,
+          format: resolved.url.format,
+        );
+        if (existingRank > 0 &&
+            resolvedRank > 0 &&
+            resolvedRank <= existingRank) {
+          await _cache.markUpgradeSkipped(track.id, preference);
+          KesongLog.instance.info(
+            'playback',
+            'playback.cache.upgrade.skipped',
+            message: '在线升级未拿到更高音质，继续使用现有缓存',
+            fields: <String, Object?>{
+              'existingRank': existingRank,
+              'resolvedRank': resolvedRank,
+              'bitrate': resolved.url.bitrate,
+              'resolver': resolved.resolverName,
+            },
+            attemptId: attemptId,
+          );
+          return;
+        }
+        final entry = await _cache.cachePlaybackResult(
+          track: track,
+          url: resolved.url,
+          via: _viaForCache(resolved),
+          resolverName: resolved.resolverName,
+          preference: preference,
+        );
+        KesongLog.instance.info(
+          'playback',
+          'playback.cache.upgrade.ok',
+          message: '后台升级缓存完成',
+          fields: <String, Object?>{
+            'bitrate': entry.bitrate,
+            'quality': entry.qualityLabel,
+            'resolver': resolved.resolverName,
+          },
+          attemptId: attemptId,
+        );
+      } catch (error) {
+        if (!ref.mounted) return;
+        await _cache.markUpgradeSkipped(track.id, preference);
+        KesongLog.instance.warn(
+          'playback',
+          'playback.cache.upgrade.failed',
+          message: '后台缓存升级失败，继续使用现有缓存',
+          fields: <String, Object?>{'error': '$error'},
+          attemptId: attemptId,
+        );
+      } finally {
+        _cacheUpgradeInFlight.remove(track.id);
+      }
+    }());
+  }
+
   bool _cacheLikelyPlaysDirect(Track track, AudioQualityPreference preference) {
     final cached = _cache.entryFor(track.id);
     if (cached == null || cached.file.isEmpty) return false;
-    if (preference == AudioQualityPreference.standard) return true;
+    if (cached.downloaded || preference == AudioQualityPreference.standard) {
+      return true;
+    }
     final cachedBitrate = _cachedBitrateOf(cached);
     final cachedRank = qualityRankForBitrate(
       cachedBitrate,
@@ -1361,6 +1451,8 @@ class PlayerController extends Notifier<PlayerState> {
     String? retryOf,
   }) async {
     final token = ++_loadToken;
+    // 切歌/重新加载时取消上一首还在跑的跨平台补源请求，避免旧线路占住插件运行时。
+    ref.read(musicCatalogProvider).cancelPendingCrossPlatform();
     final attemptId = newKesongAttemptId();
     _activeAttemptId = attemptId;
     final log = KesongLog.instance;
@@ -1420,16 +1512,17 @@ class PlayerController extends Notifier<PlayerState> {
         cachedBitrate,
         format: cached.file.toLowerCase().endsWith('.flac') ? 'flac' : null,
       );
-      // 用户要更高音质而缓存只是低档时，先试在线升级；在线失败再回放缓存。
-      // 「上次升级没换到更好文件」只在 TTL 有效期内跳过，过期后自动恢复尝试在线升级。
+      // 已主动下载保留的歌曲直接本地播放，不再联网升级；
+      // 只有未下载的自动缓存且低于偏好时，才在本地起播成功后再后台试升级。
       final shouldUpgrade =
+          !cached.downloaded &&
           preference != AudioQualityPreference.standard &&
           cachedRank < preference.expectedRank &&
           !cached.isUpgradeSkippedRecently(preference);
       log.info(
         'playback',
         shouldUpgrade ? 'playback.cache.upgrade' : 'playback.cache.try',
-        message: shouldUpgrade ? '缓存音质低于偏好，尝试在线升级' : '命中离线缓存，直接播放',
+        message: shouldUpgrade ? '缓存音质低于偏好，先离线起播并后台升级' : '命中离线缓存，直接播放',
         fields: <String, Object?>{
           'cachedBitrate': cachedBitrate,
           'cachedQuality': cached.qualityLabel,
@@ -1438,32 +1531,34 @@ class PlayerController extends Notifier<PlayerState> {
         },
         attemptId: attemptId,
       );
-      if (!shouldUpgrade) {
-        final playedLocal = await _tryPlayCached(
-          track: track,
-          entry: cached,
-          token: token,
-          startAt: startAt,
-          autoPlay: autoPlay,
+      final playedLocal = await _tryPlayCached(
+        track: track,
+        entry: cached,
+        token: token,
+        startAt: startAt,
+        autoPlay: autoPlay,
+        attemptId: attemptId,
+      );
+      if (playedLocal) {
+        log.info(
+          'playback',
+          'playback.ready',
+          message: '${track.title} · 离线缓存播放',
+          fields: <String, Object?>{
+            'via': cached.viaSource,
+            'resolver': '离线缓存',
+            'bitrate': cachedBitrate,
+            'quality': cached.qualityLabel,
+            'backgroundUpgrade': shouldUpgrade,
+          },
           attemptId: attemptId,
         );
-        if (playedLocal) {
-          log.info(
-            'playback',
-            'playback.ready',
-            message: '${track.title} · 离线缓存播放',
-            fields: <String, Object?>{
-              'via': cached.viaSource,
-              'resolver': '离线缓存',
-              'bitrate': cachedBitrate,
-              'quality': cached.qualityLabel,
-            },
-            attemptId: attemptId,
-          );
-          return;
+        if (shouldUpgrade && token == _loadToken) {
+          _startBackgroundCacheUpgrade(track: track, preference: preference);
         }
-        if (token != _loadToken) return;
+        return;
       }
+      if (token != _loadToken) return;
     }
 
     // 取流与歌词并行，谁先回来谁先用，互不阻塞。
@@ -1602,16 +1697,57 @@ class PlayerController extends Notifier<PlayerState> {
     }
     if (token != _loadToken) return;
     final playUrl = resolved.url;
-    final activeSource = resolved.via.source;
-    String? resolverName = resolved.resolverName;
+    final latestCached = _cache.entryFor(track.id);
+    if (latestCached != null && latestCached.file.isNotEmpty) {
+      final latestBitrate = _cachedBitrateOf(latestCached);
+      final latestRank = qualityRankForBitrate(
+        latestBitrate,
+        format: latestCached.file.toLowerCase().endsWith('.flac')
+            ? 'flac'
+            : null,
+      );
+      final resolvedRank = qualityRankForBitrate(
+        playUrl.bitrate,
+        format: playUrl.format,
+      );
+      if (latestRank > 0 && resolvedRank > 0 && resolvedRank <= latestRank) {
+        await _cache.markUpgradeSkipped(track.id, preference);
+        if (await _tryPlayCached(
+          track: track,
+          entry: latestCached,
+          token: token,
+          startAt: startAt,
+          autoPlay: autoPlay,
+          attemptId: attemptId,
+        )) {
+          log.info(
+            'playback',
+            'playback.cache.same_quality',
+            message: '在线结果不高于本地缓存，直接复用缓存文件',
+            fields: <String, Object?>{
+              'cachedBitrate': latestBitrate,
+              'onlineBitrate': playUrl.bitrate,
+              'resolver': resolved.resolverName,
+            },
+            attemptId: attemptId,
+          );
+          return;
+        }
+      }
+    }
+    final activeSource = resolved.effectiveLineSource;
+    final resolverName = resolved.resolverName;
     log.info(
       'playback',
       'playback.resolve.ok',
       message:
-          '${track.title} · ${resolved.via.source.label}${resolverName == null ? '官方' : ' · $resolverName'}',
+          '${track.title} · ${activeSource.label}${resolverName == null ? '官方' : ' · $resolverName'}',
       fields: <String, Object?>{
         'via': activeSource.id,
         'viaRef': resolved.via.ref,
+        'originSource': track.source.id,
+        'lineSource': activeSource.id,
+        if (resolved.lineLabel != null) 'lineLabel': resolved.lineLabel,
         'resolver': resolverName ?? 'official',
         'bitrate': playUrl.bitrate,
         'format': playUrl.format,
@@ -1645,6 +1781,7 @@ class PlayerController extends Notifier<PlayerState> {
           duration: state.duration,
           headers: playUrl.headers,
           rate: state.speed,
+          startAt: startAt,
         ),
       );
       if (token != _loadToken) return;
@@ -1701,7 +1838,7 @@ class PlayerController extends Notifier<PlayerState> {
         _cache.cachePlayback(
           track: track,
           url: resolved.url,
-          via: resolved.via,
+          via: _viaForCache(resolved),
           resolverName: resolverName,
           preference: preference,
         ),
@@ -1751,6 +1888,25 @@ class PlayerController extends Notifier<PlayerState> {
   int? _cachedBitrateOf(CacheEntry entry) =>
       entry.bitrate ?? (entry.kbps != null ? entry.kbps! * 1000 : null);
 
+  /// 缓存元数据记录实际线路平台：跨平台/插件自搜时 via 的原曲来源与真实线路不同，这里构造一个只带公开字段的线路 Track（缓存 key 仍按原曲 track.id 不重复存）。
+  Track _viaForCache(ResolvedPlay resolved) {
+    final via = resolved.via;
+    final lineSource = resolved.effectiveLineSource;
+    if (lineSource == via.source) return via;
+    return Track(
+      id: '${lineSource.id}:${via.ref}',
+      source: lineSource,
+      title: via.title,
+      artist: via.artist,
+      ref: via.ref,
+      album: via.album,
+      cover: via.cover,
+      duration: via.duration,
+      quality: via.quality,
+      vip: via.vip,
+    );
+  }
+
   Future<bool> _tryPlayCached({
     required Track track,
     required CacheEntry entry,
@@ -1769,6 +1925,7 @@ class PlayerController extends Notifier<PlayerState> {
           cover: entry.coverPath ?? track.cover ?? '',
           duration: state.duration,
           rate: state.speed,
+          startAt: startAt,
         ),
       );
       if (token != _loadToken) return true;
@@ -1928,7 +2085,7 @@ class PlayerController extends Notifier<PlayerState> {
     return null;
   }
 
-  /// 上游已明确给出业务结论（会员墙、版权/无数据、脚本明确无可用地址等）：
+  /// 上游已明确给出业务结论（会员墙、版权/无数据、脚本明确无可用地址等）：网络链路本身是通的，350ms 后原地整链重打大概率重复同一结论，不如直接换歌。
   bool _isDefinitiveUpstreamReject(String message, List<String> trace) {
     const markers = <String>[
       '会员',
@@ -1948,7 +2105,7 @@ class PlayerController extends Notifier<PlayerState> {
     return trace.take(8).any(hit);
   }
 
-  /// 取流/播放失败：队列里还有下一首时先原地重试一次，仍失败才自动跳过；
+  /// 取流/播放失败：队列里还有下一首时先原地重试一次，仍失败才自动跳过。
   Future<void> _handlePlaybackFailure(
     String message, {
     int? token,
@@ -2108,6 +2265,9 @@ class PlayerController extends Notifier<PlayerState> {
       case EngineStateEvent():
         _handleStateEvent(event);
       case EngineTimeEvent():
+        // 断点恢复后尚未点播时，原生会话已连上但还没有媒体项，会周期性推出
+        // position=0；不能让它覆盖 _restoreSession 写入的断点位置。
+        if (state.status == PlaybackStatus.idle) break;
         _clock.syncPosition(event.position, duration: event.duration);
         if (event.duration > 0 &&
             (state.duration <= 0 ||
@@ -2226,19 +2386,24 @@ class PlayerController extends Notifier<PlayerState> {
       unawaited(_saveSession());
       return;
     }
+    final isFm = state.queueOrigin == 'fm';
     // 单曲循环，以及只有一首歌时的列表循环/随机播放，都是从头重播本曲。
-    if (state.mode == PlayMode.repeatOne ||
-        (state.queue.length == 1 && state.mode != PlayMode.order)) {
+    // 电台队列不循环旧歌：放完最后一首就停在结尾，由 FM 控制器补下一首。
+    if (!isFm &&
+        (state.mode == PlayMode.repeatOne ||
+            (state.queue.length == 1 && state.mode != PlayMode.order))) {
       await _restartCurrent();
       return;
     }
     if (state.queue.isEmpty) return;
-    final hasNext = switch (state.mode) {
-      PlayMode.order => state.index + 1 < state.queue.length,
-      PlayMode.repeatAll => true,
-      PlayMode.repeatOne => true,
-      PlayMode.shuffle => true,
-    };
+    final hasNext = isFm
+        ? state.index + 1 < state.queue.length
+        : switch (state.mode) {
+            PlayMode.order => state.index + 1 < state.queue.length,
+            PlayMode.repeatAll => true,
+            PlayMode.repeatOne => true,
+            PlayMode.shuffle => true,
+          };
     if (!hasNext) {
       state = state.copyWith(status: PlaybackStatus.paused);
       unawaited(seek(state.duration));
@@ -2248,7 +2413,7 @@ class PlayerController extends Notifier<PlayerState> {
     await next();
   }
 
-  /// 原生播完当前曲后从头重播（循环场景）。seek 与 play 失败都要收口成错误态，
+  /// 原生播完当前曲后从头重播（循环场景）。seek 与 play 失败都要收口成错误态，否则异步异常会逃逸成未处理错误、界面还停在「播放中」。
   Future<void> _restartCurrent() async {
     try {
       _clock.seekTo(0);

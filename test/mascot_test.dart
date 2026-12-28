@@ -10,11 +10,13 @@ import 'package:kesong/core/widgets/kesong_mascot.dart';
 import 'package:kesong/core/widgets/kesong_state_view.dart';
 import 'package:kesong/features/search/search_page.dart';
 
+import 'image_test_helpers.dart';
+
 String? _imageAssetName(WidgetTester tester) {
   final images = tester.widgetList<Image>(find.byType(Image));
   for (final image in images) {
-    final provider = image.image;
-    if (provider is AssetImage) return provider.assetName;
+    final name = assetNameOf(image.image);
+    if (name != null) return name;
   }
   return null;
 }
@@ -51,7 +53,7 @@ void main() {
     for (final style in <String>['cream', 'jelly']) {
       for (final pose in KesongMascotPose.values) {
         final data = await rootBundle.load(
-          'assets/mascot/$style/${pose.name}.png',
+          'assets/mascot/$style/${pose.name}.webp',
         );
         expect(
           data.lengthInBytes,
@@ -61,8 +63,8 @@ void main() {
       }
     }
     for (final icon in <String>[
-      'assets/branding/app_icon.png',
-      'assets/branding/app_icon_jelly.png',
+      'assets/branding/app_icon.webp',
+      'assets/branding/app_icon_jelly.webp',
     ]) {
       final data = await rootBundle.load(icon);
       expect(data.lengthInBytes, greaterThan(1024));
@@ -72,7 +74,7 @@ void main() {
   testWidgets('酥酥按当前皮肤取素材，奶油与琉璃各不相同', (tester) async {
     for (final pose in KesongMascotPose.values) {
       await tester.pumpWidget(_wrap(KesongMascot(pose: pose, size: 80)));
-      expect(_imageAssetName(tester), 'assets/mascot/cream/${pose.name}.png');
+      expect(_imageAssetName(tester), 'assets/mascot/cream/${pose.name}.webp');
       expect(find.bySemanticsLabel('酥酥 · ${pose.label}'), findsOneWidget);
     }
 
@@ -84,18 +86,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(_imageAssetName(tester), 'assets/mascot/jelly/radio.png');
+    expect(_imageAssetName(tester), 'assets/mascot/jelly/radio.webp');
   });
 
   testWidgets('应用内 Logo 跟随主题风格切换两枚新图标', (tester) async {
     await tester.pumpWidget(_wrap(const KesongLogoMark(size: 44)));
-    expect(_imageAssetName(tester), 'assets/branding/app_icon.png');
+    expect(_imageAssetName(tester), 'assets/branding/app_icon.webp');
 
     await tester.pumpWidget(
       _wrap(const KesongLogoMark(size: 44), style: KesongThemeStyle.jelly),
     );
     await tester.pumpAndSettle();
-    expect(_imageAssetName(tester), 'assets/branding/app_icon_jelly.png');
+    expect(_imageAssetName(tester), 'assets/branding/app_icon_jelly.webp');
   });
 
   testWidgets('状态页传 mascot 时用酥酥替代图标，不传时保持原插画', (tester) async {

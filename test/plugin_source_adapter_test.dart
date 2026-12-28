@@ -61,14 +61,15 @@ RegisteredSource _registration(
   bool withPlayback = true,
   bool withLyrics = true,
   Map<String, Object?> playbackConstants = const <String, Object?>{},
+  Set<String> searchMethods = const <String>{'searchSongs'},
 }) {
   return RegisteredSource(
     id: id,
     capabilities: {
       if (withSearch)
-        'search@1': const RegisteredCapability(
-          methods: {'searchSongs'},
-          constants: {},
+        'search@1': RegisteredCapability(
+          methods: {...searchMethods},
+          constants: const <String, Object?>{},
         ),
       if (withPlayback)
         'playback.audio@1': RegisteredCapability(
@@ -230,14 +231,14 @@ void main() {
         'url': ' https://example.com/a.m4a ',
         'format': 'M4A',
         'headers': {'Referer': 'https://example.com', 'X-Null': null},
-        'bitrate': 128,
+        'bitrate': 128000,
         'quality': '试听',
         'partial': true,
       }, track: track);
       expect(url.url, 'https://example.com/a.m4a');
       expect(url.format, 'm4a');
       expect(url.headers, {'Referer': 'https://example.com'});
-      expect(url.bitrate, 128);
+      expect(url.bitrate, 128000);
       expect(url.partial, isTrue);
       expect(url.headers['X-Null'], isNull);
 
@@ -269,13 +270,13 @@ void main() {
               expect(format, 'm4a');
               return const PlayUrl(
                 url: 'https://example.com/x',
-                bitrate: 64,
+                bitrate: 64000,
                 partial: true,
               );
             },
       );
       expect(probedUrl, 'https://example.com/a.m4a');
-      expect(url.bitrate, 64);
+      expect(url.bitrate, 64000);
       expect(url.partial, isTrue);
 
       final trace = <String>[];
@@ -308,6 +309,54 @@ void main() {
         playUrlFromAudioSourceDto({'url': 'not a url'}, track: track),
         throwsA(isA<SourceException>()),
       );
+    });
+
+    test('低于 16kbps 的语音播报/异常片段直接拒绝，正常试听片段仍保留', () async {
+      final track = _track();
+      await expectLater(
+        playUrlFromAudioSourceDto({
+          'url': 'https://example.com/voice.mp3',
+          'bitrate': 3000,
+          'bitrateVerified': true,
+          'partial': true,
+        }, track: track),
+        throwsA(
+          isA<SourceException>().having(
+            (error) => error.message,
+            'message',
+            contains('语音播报'),
+          ),
+        ),
+      );
+      await expectLater(
+        playUrlFromAudioSourceDto(
+          {'url': 'https://example.com/probed-voice.mp3'},
+          track: track,
+          probe:
+              (u, {required seconds, required format, required headers}) async {
+                return const PlayUrl(
+                  url: 'https://example.com/probed-voice.mp3',
+                  bitrate: 4000,
+                  partial: true,
+                );
+              },
+        ),
+        throwsA(isA<SourceException>()),
+      );
+      final trial = await playUrlFromAudioSourceDto({
+        'url': 'https://example.com/trial.mp3',
+        'bitrate': 32000,
+        'bitrateVerified': true,
+        'partial': true,
+      }, track: track);
+      expect(trial.partial, isTrue);
+      expect(trial.bitrate, 32000);
+      final standard = await playUrlFromAudioSourceDto({
+        'url': 'https://example.com/standard.mp3',
+        'bitrate': 128000,
+        'bitrateVerified': true,
+      }, track: track);
+      expect(standard.partial, isFalse);
     });
   });
 

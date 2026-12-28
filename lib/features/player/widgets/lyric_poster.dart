@@ -28,40 +28,48 @@ class LyricPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final line = lyric.trim().isEmpty ? kPosterFallbackLyric : lyric.trim();
-    return MediaQuery.withNoTextScaling(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth.isFinite
-              ? constraints.maxWidth
-              : 300.0;
-          final height = width * 4 / 3;
-          final s = width / 360;
-          return SizedBox(
-            width: width,
-            height: height,
-            child: switch (style) {
-              PosterStyle.cream => _CreamPoster(
-                track: track,
-                lyric: line,
-                localCoverPath: localCoverPath,
-                s: s,
-              ),
-              PosterStyle.midnight => _MidnightPoster(
-                track: track,
-                lyric: line,
-                localCoverPath: localCoverPath,
-                s: s,
-              ),
-              PosterStyle.coverTint => _CoverTintPoster(
-                track: track,
-                lyric: line,
-                palette: palette,
-                localCoverPath: localCoverPath,
-                s: s,
-              ),
-            },
-          );
-        },
+    final media = MediaQuery.of(context);
+    final screenDpr = media.devicePixelRatio;
+    // 海报可能按 3.6 倍导出 1080×1440 PNG；1x 屏幕上也要保证封面按至少
+    // 2x 解码（512px），避免导出图里的封面发虚。
+    final posterDpr = screenDpr.isFinite && screenDpr >= 2 ? screenDpr : 2.0;
+    return MediaQuery(
+      data: media.copyWith(devicePixelRatio: posterDpr),
+      child: MediaQuery.withNoTextScaling(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : 300.0;
+            final height = width * 4 / 3;
+            final s = width / 360;
+            return SizedBox(
+              width: width,
+              height: height,
+              child: switch (style) {
+                PosterStyle.cream => _CreamPoster(
+                  track: track,
+                  lyric: line,
+                  localCoverPath: localCoverPath,
+                  s: s,
+                ),
+                PosterStyle.midnight => _MidnightPoster(
+                  track: track,
+                  lyric: line,
+                  localCoverPath: localCoverPath,
+                  s: s,
+                ),
+                PosterStyle.coverTint => _CoverTintPoster(
+                  track: track,
+                  lyric: line,
+                  palette: palette,
+                  localCoverPath: localCoverPath,
+                  s: s,
+                ),
+              },
+            );
+          },
+        ),
       ),
     );
   }

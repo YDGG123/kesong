@@ -11,6 +11,7 @@ import '../../account/active_account.dart';
 import '../../account/cloud_library_controller.dart';
 import '../../account/models/account_models.dart';
 import '../../player/models/track.dart';
+import '../../player/widgets/player_sheets.dart';
 
 /// 新建账号歌单输入框，返回去掉首尾空格的名称。
 Future<String?> showPlaylistNameDialog(
@@ -71,11 +72,8 @@ Future<String?> showPlaylistNameDialog(
 
 /// 把一首歌加入酷狗账号歌单；未登录先引导登录，也可当场新建账号歌单。
 Future<void> showAddToPlaylistSheet(BuildContext context, Track track) async {
-  final result = await showModalBottomSheet<_PickResult>(
+  final result = await showKesongSheet<_PickResult>(
     context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
     builder: (_) =>
         _AddToCloudPlaylistSheet(track: track, hostContext: context),
   );

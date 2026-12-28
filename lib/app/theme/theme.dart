@@ -144,9 +144,12 @@ ThemeData buildKesongTheme(
       backgroundColor: colors.surfaceSolid,
       surfaceTintColor: Colors.transparent,
     ),
+    // 确认类弹窗统一成居中的圆角卡片：横屏下也保持 380–420pt 宽，不贴满屏幕。
     dialogTheme: DialogThemeData(
       backgroundColor: colors.surfaceSolid,
       surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      constraints: const BoxConstraints(maxWidth: 420),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: colors.surfaceSolid,

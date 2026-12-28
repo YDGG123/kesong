@@ -8,6 +8,7 @@ import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/features/player/data/poster_share.dart';
 import 'package:kesong/features/player/models/lyric.dart';
 import 'package:kesong/features/player/models/poster_style.dart';
+import 'package:kesong/features/player/widgets/cover_art.dart';
 import 'package:kesong/features/player/widgets/cover_palette.dart';
 import 'package:kesong/features/player/widgets/lyric_poster.dart';
 import 'package:kesong/features/player/widgets/lyric_poster_sheet.dart';
@@ -265,6 +266,37 @@ void main() {
           expect(size.height, 400);
         }
       }
+    });
+
+    testWidgets('1x 屏幕也按至少 2x 解码海报封面，保证 1080 导出清晰', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: kesongLightTheme,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(300, 400),
+              devicePixelRatio: 1,
+            ),
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: LyricPoster(
+                    style: PosterStyle.cream,
+                    track: kTrackA,
+                    lyric: '随着稻香河流继续奔跑',
+                    palette: _palette,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final coverContext = tester.element(find.byType(KesongCoverArt));
+      expect(MediaQuery.devicePixelRatioOf(coverContext), 2);
     });
 
     testWidgets('空歌词使用兜底句，仍保持完整画布', (tester) async {

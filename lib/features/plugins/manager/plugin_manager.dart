@@ -120,7 +120,7 @@ final pluginRepositoryProvider = Provider<PluginRepository>((ref) {
   );
 });
 
-/// 运行时工厂：生产用 Plan B 原生 QuickJS；测试覆盖为 FakePluginRuntime。
+/// 运行时工厂：生产用原生 QuickJS；测试覆盖为 FakePluginRuntime。
 final pluginRuntimeFactoryProvider = Provider<PluginRuntime Function()>((ref) {
   return QuickJsPluginRuntime.new;
 });
@@ -160,7 +160,7 @@ class PluginEntryState {
   String get name => manifest?.name ?? record.id;
 }
 
-/// 洛雪脚本自身的 plugin.log 通常按「音质 × 后端」逐条刷屏，且最终失败摘要已经由
+/// 洛雪脚本自身的 plugin.log 通常按「音质 × 后端」逐条刷屏，且最终失败摘要已经由 `plugin.invoke` 写入全局日志；只把它保留在插件自己的 logs.json，不再灌进全局诊断日志。
 bool shouldMirrorPluginLogToKesongLog({
   required bool isLxScript,
   required String level,
@@ -192,7 +192,7 @@ final pluginManagerProvider =
       PluginManagerNotifier.new,
     );
 
-/// 插件生命周期管理器：启动/停用/重载/安装/卸载，并把运行中的源写入宿主的
+/// 插件生命周期管理器：启动/停用/重载/安装/卸载，并把运行中的源写入宿主的 `pluginSourceDescriptorsProvider`、`pluginSourceClientsProvider`、 `pluginCommunityResolversProvider`。
 class PluginManagerNotifier extends Notifier<PluginManagerState> {
   final Map<String, PluginEntryState> _entries = <String, PluginEntryState>{};
   final Map<String, _RunningPlugin> _running = <String, _RunningPlugin>{};
@@ -356,12 +356,14 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       if (mutated) {
         await repo.saveRecords(nextRecords);
       }
-      _emit(bootstrapped: true);
       for (final id in toStart) {
         final entry = _entries[id];
         if (entry == null || entry.manifest == null) continue;
         await _start(entry.record, entry.manifest!);
       }
+      // 等启用插件全部启动完后再标记就绪：发现页/推荐入口把 bootstrapped 当作
+      // 启动恢复完成，提前置 true 会在插件还没运行时先闪回默认「私人 FM」卡片。
+      _emit(bootstrapped: true);
     } catch (_) {
       _emit(bootstrapped: true);
     }

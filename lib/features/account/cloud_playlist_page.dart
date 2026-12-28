@@ -5,7 +5,10 @@ import '../../app/theme/tokens.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_buttons.dart';
 import '../../core/widgets/kesong_card.dart';
+import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
+import '../../core/widgets/kesong_playlist_cover.dart';
+import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
 import '../../core/widgets/kesong_pressable.dart';
@@ -78,7 +81,12 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
     if (index < 0 || index >= tracks.length) return;
     await ref
         .read(playerControllerProvider.notifier)
-        .playTrack(tracks[index], queue: tracks, index: index);
+        .playTrack(
+          tracks[index],
+          queue: tracks,
+          index: index,
+          origin: widget.playlist.isLike ? 'liked' : 'playlist',
+        );
   }
 
   Future<void> _openSortSheet() async {
@@ -98,6 +106,14 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
     );
     final playlist = widget.playlist;
     final tracks = _visibleTracks;
+    if (kesongIsCompactLandscape(context)) {
+      return _buildLandscape(
+        context,
+        colors: colors,
+        playlist: playlist,
+        tracks: tracks,
+      );
+    }
     return Scaffold(
       backgroundColor: colors.bg,
       body: KesongBackground(
@@ -211,6 +227,147 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
               ),
             )
           : null,
+    );
+  }
+
+  Widget _buildLandscape(
+    BuildContext context, {
+    required KesongColors colors,
+    required CloudPlaylist playlist,
+    required List<Track> tracks,
+  }) {
+    final theme = Theme.of(context);
+    final currentTrackId = ref.watch(
+      playerControllerProvider.select((s) => s.track?.id),
+    );
+    final countText = _tracks.isEmpty ? playlist.count : _tracks.length;
+    final subtitle = playlist.isLike
+        ? '我喜欢的歌 · $countText 首'
+        : '${playlist.isOwn ? '我的歌单' : '收藏歌单'} · $countText 首';
+
+    Widget right;
+    if (_loading && _tracks.isEmpty) {
+      right = const _PlaylistSkeleton();
+    } else if (_error != null && _tracks.isEmpty) {
+      right = KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.cloud_off_rounded,
+          mascot: KesongMascotPose.sad,
+          title: '歌单没读到',
+          message: _error,
+          actionLabel: '重试',
+          actionIcon: Icons.refresh_rounded,
+          onAction: _load,
+        ),
+      );
+    } else if (tracks.isEmpty) {
+      right = const KesongLandscapeStatePane(
+        child: KesongStateView(
+          compact: true,
+          icon: Icons.queue_music_rounded,
+          mascot: KesongMascotPose.sleep,
+          title: '这张歌单还是空的',
+          message: '在酷狗 App 里收藏几首歌，再回来刷新就能看到。',
+        ),
+      );
+    } else {
+      right = RefreshIndicator(
+        onRefresh: _load,
+        child: ListView.builder(
+          key: const ValueKey<String>('playlist-landscape-list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 4),
+          itemCount: tracks.length,
+          itemBuilder: (context, index) {
+            final track = tracks[index];
+            return AccountLandscapeTrackTile(
+              key: ValueKey<String>('playlist-landscape-track-$index'),
+              track: track,
+              highlight: currentTrackId == track.id,
+              onTap: () => _play(index),
+            );
+          },
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: colors.bg,
+      body: KesongBackground(
+        child: SafeArea(
+          bottom: false,
+          left: false,
+          right: false,
+          child: KesongLandscapeSecondaryScaffold(
+            title: playlist.name,
+            subtitle: subtitle,
+            actions: <Widget>[
+              KesongLandscapeActionPill(
+                key: const ValueKey<String>('playlist-landscape-sort'),
+                label: '排序：${_sort.label}',
+                icon: Icons.swap_vert_rounded,
+                onTap: _openSortSheet,
+              ),
+              KesongLandscapeIconAction(
+                icon: Icons.refresh_rounded,
+                tooltip: '刷新歌单',
+                onTap: _loading ? null : _load,
+              ),
+            ],
+            leftWidth: 210,
+            left: SingleChildScrollView(
+              child: KesongCard(
+                padding: const EdgeInsets.all(KesongSpace.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(KesongRadius.md),
+                        child: KesongPlaylistCover(
+                          name: playlist.name,
+                          cover: playlist.cover,
+                          isLike: playlist.isLike,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: KesongSpace.xs),
+                    Text(
+                      playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: KesongSpace.xs),
+                    KesongPrimaryButton(
+                      key: const ValueKey<String>(
+                        'playlist-landscape-play-all',
+                      ),
+                      label: '播放全部',
+                      icon: Icons.play_arrow_rounded,
+                      onTap: tracks.isEmpty ? null : () => _play(0),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            child: right,
+          ),
+        ),
+      ),
     );
   }
 }

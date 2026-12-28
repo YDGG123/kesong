@@ -623,6 +623,37 @@ void main() {
       expect(runtime.environment!.code, contains('// tampered'));
     });
 
+    test('bootstrap：等启用插件启动完成才标记 bootstrapped，避免发现页闪回默认卡片', () async {
+      final h1 = _Harness();
+      await h1.install();
+      await h1.manager.enablePlugin(_pluginId);
+      h1.dispose();
+
+      final gate = Completer<void>();
+      final runtime = FakePluginRuntime(
+        activation: _helloActivation(),
+        onActivate: (_) => gate.future,
+      );
+      final h2 = _Harness(
+        runtimes: [runtime],
+        sharedKv: h1.kv,
+        sharedFs: h1.fs,
+      );
+      addTearDown(h2.dispose);
+      final booting = h2.manager.bootstrap();
+      // 让 bootstrap 走到异步启动插件的阶段，此时还未启动完不能算就绪。
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(h2.state.bootstrapped, isFalse);
+      expect(h2.state.entry(_pluginId)!.status, isNot(PluginStatus.running));
+
+      gate.complete();
+      await booting;
+      expect(h2.state.bootstrapped, isTrue);
+      expect(h2.state.entry(_pluginId)!.status, PluginStatus.running);
+    });
+
     test('bootstrap：starting 崩溃恢复、摘要失配自动禁用、损坏目录标错误、启用项自动启动', () async {
       // 第一次容器：安装三个插件状态？用同一份 kv/fs 直接操作
       final h1 = _Harness();

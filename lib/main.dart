@@ -10,6 +10,8 @@ import 'core/app_info.dart';
 import 'core/diagnostics/kesong_log.dart';
 import 'core/diagnostics/kesong_log_runtime.dart';
 import 'core/storage/key_value_store.dart';
+import 'core/widgets/kesong_image_cache.dart';
+import 'features/account/active_account.dart';
 import 'features/account/kugou_session_migration.dart';
 import 'features/account/plugin_account_cloud.dart';
 import 'features/plugins/auth/plugin_account_manager.dart';
@@ -19,6 +21,7 @@ import 'features/update/update_config.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  configureKesongImageCache();
   installKesongLogErrorHandlers();
   final logger = KesongLog.instance;
   logger.info(
@@ -27,6 +30,7 @@ Future<void> main() async {
     message: '可颂音乐启动',
     fields: <String, Object?>{
       'version': kAppVersion,
+      'build': kAppBuild,
       'channel': kIsDevUpdateChannel ? 'dev' : 'release',
       'platform': Platform.operatingSystem,
       'osVersion': Platform.operatingSystemVersion,
@@ -35,6 +39,7 @@ Future<void> main() async {
   final store = NativeKeyValueStore();
   final settingsLoad = AppSettings.load(store);
   final discoveryCacheLoad = DiscoveryEntriesCache.load(store);
+  final activeSourceLoad = store.getString(kActiveAccountSourceKey);
   final initialSettingsFuture = settingsLoad.timeout(
     const Duration(milliseconds: 800),
     onTimeout: AppSettings.new,
@@ -43,14 +48,19 @@ Future<void> main() async {
     const Duration(milliseconds: 400),
     onTimeout: DiscoveryEntriesCache.new,
   );
+  final initialActiveSourceFuture = activeSourceLoad
+      .timeout(const Duration(milliseconds: 400), onTimeout: () => null)
+      .catchError((_) => null);
   final initialSettings = await initialSettingsFuture;
   final initialDiscoveryCache = await initialDiscoveryCacheFuture;
+  final initialActiveSource = await initialActiveSourceFuture;
   final container = ProviderContainer(
     overrides: [
       keyValueStoreProvider.overrideWithValue(store),
       initialAppSettingsProvider.overrideWithValue(initialSettings),
       initialAppSettingsLoadProvider.overrideWithValue(settingsLoad),
       discoveryEntriesCacheProvider.overrideWithValue(initialDiscoveryCache),
+      initialAccountSourceProvider.overrideWithValue(initialActiveSource),
       pluginToastSinkProvider.overrideWithValue((pluginName, text) {
         final messenger = kesongScaffoldMessengerKey.currentState;
         messenger

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// 原生插件宿主通道（`com.yd.kesong.music/plugin_host`）：
+/// 原生插件宿主通道（`com.yd.kesong.music/plugin_host`）。
 class KesongPluginHost {
   KesongPluginHost({MethodChannel? channel})
     : _channel =

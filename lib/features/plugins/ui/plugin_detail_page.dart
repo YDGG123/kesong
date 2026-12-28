@@ -11,7 +11,12 @@ import '../../../core/haptics.dart';
 import '../../../core/widgets/kesong_background.dart';
 import '../../../core/widgets/kesong_buttons.dart';
 import '../../../core/widgets/kesong_card.dart';
+import '../../../core/widgets/kesong_image_cache.dart';
+import '../../../core/widgets/kesong_image_headers.dart';
+import '../../../core/widgets/kesong_network_image.dart';
+import '../../../core/widgets/kesong_landscape_secondary.dart';
 import '../../../core/widgets/kesong_page_header.dart';
+import '../../../core/widgets/kesong_responsive.dart';
 import '../../../core/widgets/kesong_pill_chip.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../../core/widgets/kesong_skeleton.dart';
@@ -397,6 +402,99 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final state = ref.watch(pluginManagerProvider);
     final entry = state.entry(widget.pluginId);
 
+    if (kesongIsCompactLandscape(context)) {
+      final title = entry?.name ?? '插件';
+      final subtitle = entry == null
+          ? null
+          : '${entry.id} · v${entry.manifest?.version ?? entry.record.version}';
+      Widget? left;
+      Widget right;
+      if (entry == null && !state.bootstrapped) {
+        right = const _DetailLoading();
+      } else if (entry == null) {
+        right = KesongLandscapeStatePane(
+          child: KesongStateView(
+            compact: true,
+            icon: Icons.extension_off_rounded,
+            title: '插件不存在',
+            message: '它可能已被卸载，或者链接已经失效。',
+            actionLabel: '返回插件列表',
+            actionIcon: Icons.arrow_back_rounded,
+            onAction: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/plugins');
+              }
+            },
+          ),
+        );
+      } else {
+        final needsReapprove =
+            entry.digestMismatch || (entry.error?.contains('需重新确认') ?? false);
+        left = ListView(
+          key: const ValueKey<String>('plugin-detail-landscape-left'),
+          padding: const EdgeInsets.only(bottom: 4),
+          children: <Widget>[
+            _OverviewCard(entry: entry, busy: _busy, onOpenLink: _openLink),
+            if (entry.error != null ||
+                entry.status == PluginStatus.error) ...<Widget>[
+              const SizedBox(height: KesongSpace.sm),
+              _ErrorBanner(
+                message:
+                    entry.error ?? (needsReapprove ? '文件已变化，需重新确认' : '插件运行出错'),
+                busy: _busy,
+                actionLabel: needsReapprove ? '重新确认' : '重新加载',
+                onAction: needsReapprove
+                    ? () => _reapprove(entry)
+                    : () => _run(
+                        () => ref
+                            .read(pluginManagerProvider.notifier)
+                            .reloadPlugin(entry.id),
+                      ),
+              ),
+            ],
+            if (_actionError != null &&
+                _actionError != entry.error) ...<Widget>[
+              const SizedBox(height: KesongSpace.sm),
+              KesongCard(
+                padding: const EdgeInsets.all(KesongSpace.sm),
+                color: colors.danger.withValues(alpha: 0.08),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 20,
+                      color: colors.danger,
+                    ),
+                    const SizedBox(width: KesongSpace.xs),
+                    Expanded(
+                      child: Text(
+                        _actionError!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+        right = _buildContent(context, entry, landscape: true);
+      }
+      return KesongLandscapeSecondaryPage(
+        title: title,
+        subtitle: subtitle,
+        leftWidth: 286,
+        left: left,
+        child: right,
+      );
+    }
+
     Widget body;
     if (entry == null && !state.bootstrapped) {
       body = const _DetailLoading();
@@ -448,7 +546,11 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     );
   }
 
-  Widget _buildContent(BuildContext context, PluginEntryState entry) {
+  Widget _buildContent(
+    BuildContext context,
+    PluginEntryState entry, {
+    bool landscape = false,
+  }) {
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final manifest = entry.manifest;
@@ -471,12 +573,17 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
         entry.digestMismatch || (entry.error?.contains('需重新确认') ?? false);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        KesongGutter.page,
-        KesongSpace.md,
-        KesongGutter.page,
-        KesongSpace.xxl,
-      ),
+      key: landscape
+          ? const ValueKey<String>('plugin-detail-landscape-list')
+          : null,
+      padding: landscape
+          ? const EdgeInsets.only(bottom: 4)
+          : const EdgeInsets.fromLTRB(
+              KesongGutter.page,
+              KesongSpace.md,
+              KesongGutter.page,
+              KesongSpace.xxl,
+            ),
       children: <Widget>[
         if (entry.error != null || entry.status == PluginStatus.error)
           Padding(
@@ -523,8 +630,10 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
               ),
             ),
           ),
-        _OverviewCard(entry: entry, busy: _busy, onOpenLink: _openLink),
-        const SizedBox(height: KesongSpace.lg),
+        if (!landscape) ...<Widget>[
+          _OverviewCard(entry: entry, busy: _busy, onOpenLink: _openLink),
+          const SizedBox(height: KesongSpace.lg),
+        ],
         if (manifest != null) ...<Widget>[
           PluginInfoCard(
             title: '平台与能力',
@@ -1100,8 +1209,15 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   width: 40,
                   height: 40,
                   child: record.avatarUrl != null
-                      ? Image.network(
-                          record.avatarUrl!,
+                      ? Image(
+                          image: kesongSizedImageProvider(
+                            KesongNetworkImageProvider(
+                              record.avatarUrl!,
+                              headers: kesongImageHeaders(record.avatarUrl!),
+                            ),
+                            width: 40,
+                            height: 40,
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => Icon(
                             Icons.person_rounded,

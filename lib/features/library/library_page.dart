@@ -8,6 +8,9 @@ import '../../core/haptics.dart';
 import '../../core/widgets/kesong_card.dart';
 import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_icon_button.dart';
+import '../../core/widgets/kesong_image_cache.dart';
+import '../../core/widgets/kesong_image_headers.dart';
+import '../../core/widgets/kesong_network_image.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_playlist_cover.dart';
 import '../../core/widgets/kesong_pressable.dart';
@@ -21,6 +24,8 @@ import '../player/dislike_controller.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
+import '../player/widgets/player_sheets.dart';
+import '../plugins/auth/plugin_account_manager.dart';
 import '../plugins/manager/plugin_update_notice.dart';
 import '../plugins/manager/plugin_sources.dart';
 import '../update/update_controller.dart';
@@ -939,7 +944,7 @@ String _landDislikeSubtitle(
   return count == 0 ? '仅本机生效' : '仅本机 $count 首';
 }
 
-/// 「我的」页「不喜欢的歌」曲库入口（竖屏）：与「我喜欢」相邻，但视觉上
+/// 「我的」页「不喜欢的歌」曲库入口（竖屏）：与「我喜欢」相邻，但视觉上退后半级——玻璃底卡 + 主题浅色图标徽章，不做第二张渐变 Hero。
 class _DislikeEntryCard extends StatelessWidget {
   const _DislikeEntryCard({
     required this.count,
@@ -1230,7 +1235,12 @@ class _LikedHeroCard extends ConsumerWidget {
                 }
                 await ref
                     .read(playerControllerProvider.notifier)
-                    .playTrack(tracks.first, queue: tracks, index: 0);
+                    .playTrack(
+                      tracks.first,
+                      queue: tracks,
+                      index: 0,
+                      origin: 'liked',
+                    );
                 if (!context.mounted) return;
                 ScaffoldMessenger.maybeOf(context)
                   ?..hideCurrentSnackBar()
@@ -1919,9 +1929,12 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
         ?.showSnackBar(const SnackBar(content: Text('登录成功，正在同步会员状态与歌单')));
   }
 
-  Future<void> _switchSource(String sourceId) async {
+  Future<bool> _switchSource(
+    String sourceId, {
+    bool openLoginIfNeeded = false,
+  }) async {
     final active = ref.read(activeAccountProvider);
-    if (sourceId == active.sourceId) return;
+    if (sourceId == active.sourceId) return false;
     AccountSourceOption? target;
     for (final source in active.sources) {
       if (source.sourceId == sourceId) {
@@ -1955,8 +1968,48 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted) return false;
     await selectActiveAccountSource(ref, sourceId);
+    if (openLoginIfNeeded && mounted && target != null && !target.loggedIn) {
+      await _login();
+    }
+    return true;
+  }
+
+  AccountSourceOption _currentSourceOption(ActiveAccount active) {
+    for (final source in active.sources) {
+      if (source.sourceId == active.sourceId) return source;
+    }
+    return AccountSourceOption(
+      sourceId: active.sourceId,
+      pluginId: active.pluginId ?? '',
+      name: active.sourceName,
+      shortName: active.shortName,
+      loggedIn: active.state.isLoggedIn,
+      running: active.pluginReady,
+    );
+  }
+
+  Future<void> _openPlatformSheet() async {
+    if (!mounted) return;
+    final picked = await showKesongSheet<String>(
+      context: context,
+      builder: (sheetContext) => _AccountPlatformSheet(
+        onManagePlugins: () =>
+            Navigator.of(sheetContext).pop(_kAccountSheetManagePlugins),
+      ),
+    );
+    if (!mounted || picked == null) return;
+    if (picked == _kAccountSheetManagePlugins) {
+      context.push('/plugins');
+      return;
+    }
+    final active = ref.read(activeAccountProvider);
+    if (picked == active.sourceId) {
+      if (!active.state.isLoggedIn && active.pluginReady) await _login();
+      return;
+    }
+    await _switchSource(picked, openLoginIfNeeded: true);
   }
 
   Future<void> _claimVip() async {
@@ -2033,39 +2086,12 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (active.hasMultipleSources) ...<Widget>[
-            Row(
-              children: <Widget>[
-                Icon(
-                  Icons.swap_horiz_rounded,
-                  size: 16,
-                  color: colors.accentInk,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  '切换账号',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.inkSoft,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '同时只用一个账号',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ],
+          if (active.sources.isNotEmpty) ...<Widget>[
+            _CurrentAccountButton(
+              source: _currentSourceOption(active),
+              name: active.sourceName,
+              onTap: _openPlatformSheet,
             ),
-            const SizedBox(height: 8),
-            _AccountSourceSwitcher(
-              sources: active.sources,
-              selectedId: active.sourceId,
-              onSelect: (sourceId) => _switchSource(sourceId),
-            ),
-            const SizedBox(height: KesongSpace.sm),
-            Divider(height: 1, color: colors.lineSoft),
             const SizedBox(height: KesongSpace.sm),
           ],
           if (!widget.landscapeCompact)
@@ -2303,6 +2329,27 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
               ],
             ),
           ],
+          if (active.sources.isNotEmpty) ...<Widget>[
+            const SizedBox(height: KesongSpace.sm),
+            Divider(height: 1, color: colors.lineSoft),
+            const SizedBox(height: KesongSpace.xs),
+            Row(
+              children: <Widget>[
+                Icon(Icons.check_circle_rounded, size: 14, color: colors.sage),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    '已登录 ${active.sources.where((s) => s.loggedIn).length} 个平台',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -2313,11 +2360,11 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
 String? _accountSourceIconAsset(String sourceId) {
   switch (sourceId) {
     case 'kugou':
-      return 'assets/branding/accounts/kugou.png';
+      return 'assets/branding/accounts/kugou.webp';
     case 'qq':
-      return 'assets/branding/accounts/qq.png';
+      return 'assets/branding/accounts/qq.webp';
     case 'netease':
-      return 'assets/branding/accounts/netease.png';
+      return 'assets/branding/accounts/netease.webp';
     default:
       return null;
   }
@@ -2328,11 +2375,13 @@ class _AccountSourceBadge extends StatelessWidget {
     required this.source,
     required this.selected,
     required this.isJelly,
+    this.size = 22,
   });
 
   final AccountSourceOption source;
   final bool selected;
   final bool isJelly;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -2342,8 +2391,8 @@ class _AccountSourceBadge extends StatelessWidget {
         ? source.shortName.trim()
         : source.accountLabel;
     final fallback = Container(
-      width: 22,
-      height: 22,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: selected && isJelly
@@ -2356,7 +2405,7 @@ class _AccountSourceBadge extends StatelessWidget {
         style: theme.textTheme.labelSmall?.copyWith(
           color: selected && isJelly ? colors.onAccent : colors.accentInk,
           fontWeight: FontWeight.w700,
-          fontSize: 11,
+          fontSize: size * 0.5,
         ),
       ),
     );
@@ -2365,8 +2414,11 @@ class _AccountSourceBadge extends StatelessWidget {
     return ClipOval(
       child: Image.asset(
         iconAsset,
-        width: 22,
-        height: 22,
+        width: size,
+        height: size,
+        cacheWidth: size.ceil(),
+        cacheHeight: size.ceil(),
+        useLogicalCacheSize: true,
         fit: BoxFit.cover,
         filterQuality: FilterQuality.medium,
         errorBuilder: (context, error, stackTrace) => fallback,
@@ -2375,172 +2427,401 @@ class _AccountSourceBadge extends StatelessWidget {
   }
 }
 
-class _AccountSourceSwitcher extends ConsumerWidget {
-  const _AccountSourceSwitcher({
-    required this.sources,
-    required this.selectedId,
-    required this.onSelect,
-  });
+const String _kAccountSheetManagePlugins = '__manage_account_plugins__';
 
-  final List<AccountSourceOption> sources;
-  final String selectedId;
-  final ValueChanged<String> onSelect;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = KesongColors.of(context);
-    final reduceMotion = ref.watch(
-      appSettingsProvider.select((settings) => settings.reduceMotion),
-    );
-    final isJelly = colors.isJelly;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colors.surfaceAt(isJelly ? 0.42 : 0.72),
-        borderRadius: BorderRadius.circular(KesongRadius.lg),
-        border: Border.all(color: colors.lineSoft),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const gap = 4.0;
-          final gaps = gap * (sources.length - 1);
-          final equalWidth = (constraints.maxWidth - gaps) / sources.length;
-          Widget segment(int index, {double? width}) {
-            final source = sources[index];
-            final child = _AccountSourceSegment(
-              key: ValueKey<String>('account-source-${source.sourceId}'),
-              source: source,
-              selected: source.sourceId == selectedId,
-              reduceMotion: reduceMotion,
-              onTap: () => onSelect(source.sourceId),
-            );
-            if (width != null) {
-              return SizedBox(width: width, child: child);
-            }
-            return Expanded(child: child);
-          }
-
-          // 2 个来源等分整行；3 个及以上在窄屏下横向滑动，避免名称被挤没。
-          if (equalWidth >= 104) {
-            return Row(
-              children: <Widget>[
-                for (var i = 0; i < sources.length; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(width: gap),
-                  segment(i),
-                ],
-              ],
-            );
-          }
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: <Widget>[
-                for (var i = 0; i < sources.length; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(width: gap),
-                  segment(i, width: 104),
-                ],
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _AccountSourceSegment extends StatelessWidget {
-  const _AccountSourceSegment({
-    super.key,
+/// 账号卡顶部的「当前账号」胶囊：只展示当前音源，点开账号与平台列表。
+class _CurrentAccountButton extends StatelessWidget {
+  const _CurrentAccountButton({
     required this.source,
-    required this.selected,
-    required this.reduceMotion,
+    required this.name,
     required this.onTap,
   });
 
   final AccountSourceOption source;
-  final bool selected;
-  final bool reduceMotion;
+  final String name;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
-    final isJelly = colors.isJelly;
-    final label = source.accountLabel;
-    final foreground = selected
-        ? (isJelly ? colors.onAccent : colors.accentInk)
-        : colors.inkSoft;
-    final loggedInTone = selected
-        ? foreground
-        : Color.lerp(colors.sage, colors.ink, 0.55)!;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label账号${source.loggedIn ? '，已登录' : '，未登录'}',
-      excludeSemantics: true,
-      child: KesongPressable(
-        onTap: onTap,
-        semanticLabel: '$label账号${source.loggedIn ? '，已登录' : '，未登录'}',
-        child: AnimatedContainer(
-          duration: reduceMotion ? Duration.zero : KesongMotion.normal,
-          curve: KesongMotion.emphasized,
-          constraints: const BoxConstraints(minHeight: 44),
-          decoration: BoxDecoration(
-            color: selected && !isJelly ? colors.surface : null,
-            gradient: selected && isJelly
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[colors.accent, colors.accent2],
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(KesongRadius.md),
-            border: Border.all(
-              color: selected
-                  ? (isJelly
-                        ? colors.accentDeep.withValues(alpha: 0.35)
-                        : colors.accentInk.withValues(alpha: 0.38))
-                  : Colors.transparent,
-              width: 1.2,
-            ),
-            boxShadow: selected
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: colors.shadowSoft,
-                      blurRadius: isJelly ? 10 : 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
+    return KesongPressable(
+      key: const ValueKey<String>('account-current-source-button'),
+      onTap: onTap,
+      scale: 0.98,
+      semanticLabel: '当前账号 $name，切换账号',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: colors.accentSoft.withValues(
+            alpha: colors.isJelly ? 0.72 : 0.9,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              _AccountSourceBadge(
-                source: source,
-                selected: selected,
-                isJelly: isJelly,
+          borderRadius: BorderRadius.circular(KesongRadius.lg),
+          border: Border.all(color: colors.accent.withValues(alpha: 0.28)),
+        ),
+        child: Row(
+          children: <Widget>[
+            _AccountSourceBadge(
+              source: source,
+              selected: false,
+              isJelly: colors.isJelly,
+              size: 28,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    '当前账号',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.muted,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.accentInk,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '切换',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.accentInk,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 18,
+              color: colors.accentInk,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 账号与平台列表面板：横屏右侧抽屉、竖屏底部弹层共用。
+class _AccountPlatformSheet extends ConsumerWidget {
+  const _AccountPlatformSheet({required this.onManagePlugins});
+
+  final VoidCallback onManagePlugins;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final active = ref.watch(activeAccountProvider);
+    final records = ref.watch(pluginAccountManagerProvider).accounts;
+    final landscape = kesongIsCompactLandscape(context);
+    final loggedInCount = active.sources.where((s) => s.loggedIn).length;
+
+    Widget row(AccountSourceOption source) {
+      final selected = source.sourceId == active.sourceId;
+      final nickname = records[source.sourceId]?.nickname?.trim() ?? '';
+      final status = selected
+          ? (source.loggedIn
+                ? '${nickname.isNotEmpty ? nickname : active.state.displayName} · 已登录'
+                : '未登录 · 点击登录')
+          : (source.loggedIn
+                ? (nickname.isNotEmpty ? '$nickname · 已登录' : '已登录')
+                : '未登录 · 点击登录');
+      final actionColor = selected || source.loggedIn
+          ? colors.accentInk
+          : colors.muted;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: KesongPressable(
+          key: ValueKey<String>('account-source-${source.sourceId}'),
+          onTap: () => Navigator.of(context).pop(source.sourceId),
+          scale: 0.98,
+          semanticLabel:
+              '${source.accountLabel}账号，${source.loggedIn ? '已登录' : '未登录'}${selected ? '，当前账号' : ''}',
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? colors.accentSoft : Colors.transparent,
+              borderRadius: BorderRadius.circular(KesongRadius.lg),
+              border: Border.all(
+                color: selected
+                    ? colors.accent.withValues(alpha: 0.32)
+                    : Colors.transparent,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                _AccountSourceBadge(
+                  source: source,
+                  selected: false,
+                  isJelly: colors.isJelly,
+                  size: 30,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        source.accountLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: selected ? colors.accentInk : colors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              if (source.loggedIn) ...<Widget>[
-                const SizedBox(width: 4),
-                Icon(Icons.check_circle_rounded, size: 14, color: loggedInTone),
+                const SizedBox(width: 8),
+                if (selected)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 16,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '当前',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        source.loggedIn ? '切换' : '去登录',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: actionColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: actionColor,
+                      ),
+                    ],
+                  ),
               ],
-            ],
+            ),
           ),
+        ),
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight:
+            MediaQuery.of(context).size.height * (landscape ? 1.0 : 0.82),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (!landscape) ...<Widget>[
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.line,
+                  borderRadius: BorderRadius.circular(KesongRadius.pill),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        '账号与平台',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '同一时间只启用一个音源',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                KesongPressable(
+                  onTap: () => Navigator.of(context).pop(),
+                  semanticLabel: '关闭',
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAt(0.62),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: colors.inkSoft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                children: <Widget>[
+                  for (final source in active.sources) row(source),
+                  KesongPressable(
+                    key: const ValueKey<String>('account-add-platform'),
+                    onTap: onManagePlugins,
+                    scale: 0.98,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAt(0.35),
+                        borderRadius: BorderRadius.circular(KesongRadius.lg),
+                        border: Border.all(color: colors.lineSoft),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 30,
+                            height: 30,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: colors.surfaceAt(0.55),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: colors.line),
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 17,
+                              color: colors.muted,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  '添加音乐平台',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.inkSoft,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  '更多平台通过插件扩展',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.add_rounded,
+                            size: 16,
+                            color: colors.muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Divider(height: 1, color: colors.lineSoft),
+            const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                KesongPressable(
+                  onTap: onManagePlugins,
+                  semanticLabel: '管理账号插件',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: KesongSpace.xs,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.extension_rounded,
+                          size: 15,
+                          color: colors.accentInk,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '管理账号插件',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.accentInk,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '$loggedInCount 个已登录',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -2579,8 +2860,15 @@ class _Avatar extends StatelessWidget {
       ),
       child: ClipOval(
         child: loggedIn && session.avatar.isNotEmpty
-            ? Image.network(
-                session.avatar,
+            ? Image(
+                image: kesongSizedImageProvider(
+                  KesongNetworkImageProvider(
+                    session.avatar,
+                    headers: kesongImageHeaders(session.avatar),
+                  ),
+                  width: 52,
+                  height: 52,
+                ),
                 width: 52,
                 height: 52,
                 fit: BoxFit.cover,
@@ -2705,8 +2993,15 @@ class _LikedHeroCover extends StatelessWidget {
         color: heroInk.withValues(alpha: 0.16),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Image.network(
-        remote,
+      child: Image(
+        image: kesongSizedImageProvider(
+          KesongNetworkImageProvider(
+            remote,
+            headers: kesongImageHeaders(remote),
+          ),
+          width: 64,
+          height: 64,
+        ),
         fit: BoxFit.cover,
         errorBuilder: (context, error, stackTrace) => fallback,
       ),

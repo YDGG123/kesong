@@ -290,7 +290,7 @@ class PluginFmFeedback {
   };
 }
 
-/// 宿主侧对 M-C 能力的统一调用入口。冻结契约见 `docs/plugin-system-plan.md` §6.6。
+/// 宿主侧对插件云端能力的统一调用入口。
 class PluginCloudGateway {
   PluginCloudGateway(this._manager);
 
@@ -306,6 +306,21 @@ class PluginCloudGateway {
       }
     }
     return null;
+  }
+
+  /// 曲目来源的展示名优先取插件清单声明的来源名（如 `netease` → 网易云音乐），避免播放页等直接显示 `source.label` 的地方露出原始来源 id。
+  MusicSource _musicSourceFor(String sourceId) {
+    for (final entry in _manager.entries) {
+      if (entry.status != PluginStatus.running) continue;
+      final manifest = entry.manifest;
+      if (manifest == null) continue;
+      for (final source in manifest.sources) {
+        if (source.id != sourceId) continue;
+        final name = source.name.trim();
+        if (name.isNotEmpty) return MusicSource(sourceId, name);
+      }
+    }
+    return MusicSource.fromId(sourceId);
   }
 
   RegisteredCapability? capabilityFor(String sourceId, String capability) {
@@ -415,7 +430,7 @@ class PluginCloudGateway {
       final track = parseSongDto(
         item,
         sourceId: sourceId,
-        source: MusicSource.fromId(sourceId),
+        source: _musicSourceFor(sourceId),
       );
       if (track != null) out.add(track);
     }
@@ -452,7 +467,7 @@ class PluginCloudGateway {
     return out;
   }
 
-  /// 支持 `recommendations@1.getRecommendationEntries` 的来源，返回发现页
+  /// 支持 `recommendations@1.getRecommendationEntries` 的来源，返回发现页替代「私人 FM」的独立入口卡片；未实现时返回空列表，宿主沿用经典私人 FM。
   Future<List<PluginRecommendationEntry>> getRecommendationEntries(
     String sourceId,
   ) async {
@@ -492,7 +507,7 @@ class PluginCloudGateway {
     return out;
   }
 
-  /// 支持 `recommendations@1.getFmOptions` 的频道返回可选项目录（例如 QQ 音乐
+  /// 支持 `recommendations@1.getFmOptions` 的频道返回可选项目录（例如 QQ 音乐猜你喜欢的听歌模式与音乐风格）；未实现该方法时返回空目录。
   Future<PluginFmOptionCatalog> getFmOptions(
     String sourceId,
     String channelId,
@@ -543,6 +558,22 @@ class PluginCloudGateway {
         feedback.toJson(),
       ],
     );
+    return _tracksFromList(raw, sourceId);
+  }
+
+  /// 每日推荐「不感兴趣」的场景反馈（可选能力）；插件实现后返回替换的新歌（可空列表）。用于没有账号级「不喜欢列表」的来源。
+  Future<List<Track>> reportDailyFeedback(String sourceId, Track track) async {
+    if (!supports(sourceId, 'recommendations@1', 'reportDailyFeedback')) {
+      return const <Track>[];
+    }
+    final raw = await _invoke(
+      sourceId,
+      'recommendations@1',
+      'reportDailyFeedback',
+      <Object?>[songDtoFromTrack(track, includeSource: false)],
+      timeout: const Duration(seconds: 12),
+    );
+    if (raw == null) return const <Track>[];
     return _tracksFromList(raw, sourceId);
   }
 
@@ -657,7 +688,7 @@ class PluginCloudGateway {
       final track = parseSongDto(
         item,
         sourceId: sourceId,
-        source: MusicSource.fromId(sourceId),
+        source: _musicSourceFor(sourceId),
       );
       if (track != null) tracks.add(track);
     }
@@ -670,7 +701,7 @@ class PluginCloudGateway {
     );
   }
 
-  static List<Track> _tracksFromList(Object? raw, String sourceId) {
+  List<Track> _tracksFromList(Object? raw, String sourceId) {
     final list = raw is Map ? raw['items'] : raw;
     if (list is! List) return const <Track>[];
     final out = <Track>[];
@@ -678,14 +709,14 @@ class PluginCloudGateway {
       final track = parseSongDto(
         item,
         sourceId: sourceId,
-        source: MusicSource.fromId(sourceId),
+        source: _musicSourceFor(sourceId),
       );
       if (track != null) out.add(track);
     }
     return out;
   }
 
-  static PluginMutationResult _mutationResult(Object? raw, String sourceId) {
+  PluginMutationResult _mutationResult(Object? raw, String sourceId) {
     if (raw is! Map) return const PluginMutationResult();
     final song = raw['song'] ?? raw['track'];
     final track = song == null
@@ -693,7 +724,7 @@ class PluginCloudGateway {
         : parseSongDto(
             song,
             sourceId: sourceId,
-            source: MusicSource.fromId(sourceId),
+            source: _musicSourceFor(sourceId),
           );
     final changedRaw = raw['added'] ?? raw['changed'];
     return PluginMutationResult(

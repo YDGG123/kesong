@@ -508,6 +508,14 @@ void main() {
     expect(second.clock.position, closeTo(42, 0.001));
     expect(second.engine.loads, isEmpty);
 
+    // 恢复 idle 时原生空播放器推送的 0 位置事件不能把断点进度覆盖成 0:00。
+    second.engine.emit(
+      const EngineTimeEvent(position: 0, duration: 0, playing: false),
+    );
+    await second.flush();
+    expect(second.clock.position, closeTo(42, 0.001));
+    expect(second.state.status, PlaybackStatus.idle);
+
     await second.controller.seek(50);
     expect(second.engine.seeks, isEmpty);
     expect(second.clock.position, 50);
@@ -516,6 +524,7 @@ void main() {
     await second.controller.toggle();
     expect(second.state.status, PlaybackStatus.playing);
     expect(second.engine.loads, hasLength(1));
+    expect(second.engine.loads.single.startAt, 50);
     expect(second.engine.seeks, <double>[50]);
     expect(second.clock.position, closeTo(50, 0.001));
     second.dispose();

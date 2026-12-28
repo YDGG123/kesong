@@ -12,6 +12,7 @@
     --previous update.json --output update.json
 
 - 主下载地址是 Gitee Release（国内稳定），`mirrors` 填 GitHub Release 镜像。
+- 正式公开清单不传 `--build`，输出不包含构建号；开发内部清单可按需传入。
 - 自动计算每个安装包的 size 与 sha256。
 - `--previous` 指向上一版 update.json 时，会把上一版的 version/notes 收进
   `history`（新的在前），并把旧 history 一并保留，主面板只展示最新 notes。
@@ -89,6 +90,12 @@ def _load_history(previous: Path | None, new_version: str) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成可颂 App 内更新清单 update.json")
     parser.add_argument("--version", required=True, help="对外版本号，如 1.0.0")
+    parser.add_argument(
+        "--build",
+        type=int,
+        default=None,
+        help="内部构建号（可选；正式公开清单不传，输出不写 build 字段）",
+    )
     parser.add_argument("--tag", required=True, help="Git Release 标签，如 v1.0.0")
     parser.add_argument("--notes", required=True, help="本版更新说明（主面板只显示这一条）")
     parser.add_argument("--published-at", default="", help="发布时间（ISO 8601，默认取当前东八区时间）")
@@ -110,12 +117,15 @@ def main() -> int:
     parser.add_argument(
         "--no-mirrors",
         action="store_true",
-        help="不生成 mirrors 镜像字段（只走单个下载源）",
+        help="不生成 mirrors 镜像字段（仅生成单一下载源清单）",
     )
     args = parser.parse_args()
     include_mirrors = not args.no_mirrors
 
-    manifest: dict = {"version": args.version.strip(), "notes": args.notes.strip()}
+    manifest: dict = {"version": args.version.strip()}
+    if args.build is not None:
+        manifest["build"] = args.build
+    manifest["notes"] = args.notes.strip()
     manifest["publishedAt"] = (
         args.published_at.strip()
         or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8))).isoformat(timespec="seconds")

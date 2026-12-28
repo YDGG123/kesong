@@ -21,7 +21,7 @@ abstract interface class QualityAwareResolver {
   );
 }
 
-/// 可选能力：声明「我能处理哪些来源」的解析器，插件纯音源用；
+/// 可选能力：声明「我能处理哪些来源」的解析器，插件纯音源用。
 abstract interface class OpenCommunityResolver {
   bool accepts(MusicSource source);
 }
@@ -49,4 +49,17 @@ abstract interface class DynamicQualityResolver {
 /// 可选能力：解析器底层单一依赖的上游正处于风控冷却期。
 abstract interface class UpstreamCooldownAwareResolver {
   bool get isUpstreamCoolingDown;
+}
+
+/// 跨平台线路提供者标记：只有插件/LX 解析器实现它。
+abstract interface class CrossPlatformLineResolver {}
+
+/// 可选能力（模式 B）：插件/LX 内部自带跨平台搜索。
+abstract interface class CrossPlatformSelfResolver {
+  bool get supportsSelfCrossSearch;
+
+  Future<PlayUrl> resolveWithCrossCandidates(
+    Track origin,
+    List<Track> publicCandidates,
+  );
 }

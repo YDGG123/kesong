@@ -2,7 +2,11 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// 歌单封面：有远端封面就用远端图，没有或加载失败时画一张按歌单名生成的
+import 'kesong_image_cache.dart';
+import 'kesong_image_headers.dart';
+import 'kesong_network_image.dart';
+
+/// 歌单封面：有远端封面就用远端图，没有或加载失败时画一张按歌单名生成的渐变唱片封面，避免大片空白占位图标。
 class KesongPlaylistCover extends StatelessWidget {
   const KesongPlaylistCover({
     super.key,
@@ -104,10 +108,23 @@ class KesongPlaylistCover extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: remote.isEmpty
           ? fallback
-          : Image.network(
-              remote,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => fallback,
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final side = constraints.biggest.shortestSide;
+                final decodeSide = side.isFinite && side > 0 ? side : 160.0;
+                return Image(
+                  image: kesongSizedImageProvider(
+                    KesongNetworkImageProvider(
+                      remote,
+                      headers: kesongImageHeaders(remote),
+                    ),
+                    width: decodeSide,
+                    height: decodeSide,
+                  ),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => fallback,
+                );
+              },
             ),
     );
   }

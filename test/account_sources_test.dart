@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -318,6 +319,21 @@ class _NoopAccountsNotifier extends PluginAccountsNotifier {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('启动预读的上次来源首帧立即生效，并在微任务后标记恢复完成', () async {
+    final store = MemoryKeyValueStore();
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        initialAccountSourceProvider.overrideWithValue('netease'),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(activeAccountSourceSelectionProvider), 'netease');
+    expect(container.read(activeAccountSourceRestoredProvider), isFalse);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(activeAccountSourceRestoredProvider), isTrue);
+  });
+
   test('同时启用酷狗与 QQ：列出两个来源，默认酷狗，可切换并持久化', () async {
     final h = _Harness();
     await h.boot();
@@ -511,7 +527,7 @@ void main() {
     expect(gateway.likedMutationSources.last, 'qq');
   });
 
-  test('歌单封面按账号缓存：冷启动拉一次，来回切账号不重复拉，歌单有更新才补拉', () async {
+  test('歌单封面按账号缓存：优先接口封面，缺封面才兜底拉曲目，歌单有更新才补拉', () async {
     Track withCover(Track base, String cover, {int? addedAt}) => Track(
       id: base.id,
       source: base.source,
@@ -633,7 +649,7 @@ void main() {
     expect(coverOf(state.playlists, 'k-pl'), 'https://img.test/k-api.jpg');
     expect(gateway.playlistTrackRequests.length, afterQqSwitch + 1);
 
-    // 模拟下一次冷启动：重建容器复用本地缓存，封面立刻回显并冷启动补拉一次。
+    // 模拟下一次冷启动：重建容器复用本地缓存，接口已带封面，不再补拉曲目。
     sub.close();
     h.dispose();
     final h2 = _Harness(store: h.kv, gateway: gateway);
@@ -641,15 +657,154 @@ void main() {
     await h2.boot();
     final sub2 = h2.container.listen(cloudLibraryControllerProvider, (_, _) {});
     addTearDown(sub2.close);
-    await Future<void>.delayed(const Duration(milliseconds: 40));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
     state = h2.container.read(cloudLibraryControllerProvider);
     expect(state.playlists.any((e) => e.listid == 'k-pl'), isTrue);
-    expect(coverOf(state.playlists, 'k-pl'), 'https://img.test/k-new.jpg');
-    expect(gateway.playlistTrackRequests.length, afterQqSwitch + 2);
-    expect(gateway.playlistTrackRequests.last, (
-      sourceId: 'kugou',
-      playlistId: 'k-pl',
-    ));
+    expect(coverOf(state.playlists, 'k-pl'), 'https://img.test/k-api.jpg');
+    expect(
+      gateway.playlistTrackRequests.length,
+      afterQqSwitch + 1,
+      reason: '冷启动时接口自带封面直接使用，不回源拉曲目',
+    );
+  });
+
+  test('缺封面歌单：冷启动复用缓存封面不重复拉，失败后冷却期内也不重试', () async {
+    final gateway = FakeCloudGateway()..supportedSources.add('kugou');
+    gateway.playlistsBySource['kugou'] = <CloudPlaylist>[
+      const CloudPlaylist(
+        listid: 'k-empty',
+        gid: 'gk1',
+        name: '还没封面的歌单',
+        count: 1,
+      ),
+      const CloudPlaylist(listid: 'k-ok', gid: 'gk2', name: '有封面的歌单', count: 2),
+      const CloudPlaylist(
+        listid: 'k-fail',
+        gid: 'gk3',
+        name: '一直补不到封面的歌单',
+        count: 1,
+      ),
+    ];
+    // k-empty 先失败、曲目数变化后拿到封面；k-ok 首次能兜底拿到封面；
+    // k-fail 一直拿不到封面，用来验证冷却期。
+    gateway.tracksByList['k-empty'] = <Track>[];
+    gateway.tracksByList['k-ok'] = <Track>[
+      Track(
+        id: kTrackA.id,
+        source: MusicSource.fromId('kugou'),
+        title: kTrackA.title,
+        artist: kTrackA.artist,
+        ref: kTrackA.ref,
+        album: kTrackA.album,
+        cover: 'https://img.test/k-cover.jpg',
+        duration: kTrackA.duration,
+      ),
+    ];
+
+    final h = _Harness(gateway: gateway);
+    await h.boot();
+    final sub = h.container.listen(cloudLibraryControllerProvider, (_, _) {});
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    var state = h.container.read(cloudLibraryControllerProvider);
+    expect(
+      state.playlists.firstWhere((e) => e.listid == 'k-ok').cover,
+      'https://img.test/k-cover.jpg',
+    );
+    expect(
+      gateway.playlistTrackRequests.map((e) => e.playlistId).toList(),
+      <String>['k-empty', 'k-ok', 'k-fail'],
+    );
+
+    // 第一次冷启动：k-ok 的封面来自缓存、接口仍没给封面，不重复拉；
+    // k-empty 上次尝试没拿到封面且曲目数没变，冷却期内也不重复拉。
+    sub.close();
+    h.dispose();
+    final h2 = _Harness(store: h.kv, gateway: gateway);
+    addTearDown(h2.dispose);
+    await h2.boot();
+    final sub2 = h2.container.listen(cloudLibraryControllerProvider, (_, _) {});
+    addTearDown(sub2.close);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    state = h2.container.read(cloudLibraryControllerProvider);
+    expect(
+      state.playlists.firstWhere((e) => e.listid == 'k-ok').cover,
+      'https://img.test/k-cover.jpg',
+    );
+    expect(
+      gateway.playlistTrackRequests.length,
+      3,
+      reason: '冷启动不重复拉已有缓存封面的歌单，也不重试冷却期内的失败歌单',
+    );
+    expect(
+      h2.kv.values.containsKey(cloudCoverAttemptsCacheKeyFor('kugou')),
+      isTrue,
+      reason: '补封面尝试记录要持久化到本地存储',
+    );
+
+    // 曲目数变化：允许立刻重新尝试，k-empty 拿到新封面。
+    gateway.playlistsBySource['kugou'] = <CloudPlaylist>[
+      const CloudPlaylist(
+        listid: 'k-empty',
+        gid: 'gk1',
+        name: '还没封面的歌单',
+        count: 2,
+      ),
+      const CloudPlaylist(listid: 'k-ok', gid: 'gk2', name: '有封面的歌单', count: 2),
+      const CloudPlaylist(
+        listid: 'k-fail',
+        gid: 'gk3',
+        name: '一直补不到封面的歌单',
+        count: 1,
+      ),
+    ];
+    gateway.tracksByList['k-empty'] = <Track>[
+      Track(
+        id: kTrackC.id,
+        source: MusicSource.fromId('kugou'),
+        title: kTrackC.title,
+        artist: kTrackC.artist,
+        ref: kTrackC.ref,
+        album: kTrackC.album,
+        cover: 'https://img.test/k-empty-new.jpg',
+        duration: kTrackC.duration,
+      ),
+    ];
+    final notifier = h2.container.read(cloudLibraryControllerProvider.notifier);
+    await notifier.loadPlaylists(force: true);
+    state = h2.container.read(cloudLibraryControllerProvider);
+    expect(
+      state.playlists.firstWhere((e) => e.listid == 'k-empty').cover,
+      'https://img.test/k-empty-new.jpg',
+    );
+    expect(gateway.playlistTrackRequests.length, 4);
+    expect(gateway.playlistTrackRequests.last.playlistId, 'k-empty');
+
+    // 模拟 7 天冷却期过后：把尝试时间改成 8 天前，重启后会再试一次。
+    sub2.close();
+    h2.dispose();
+    final raw = jsonDecode(
+      h2.kv.values[cloudCoverAttemptsCacheKeyFor('kugou')]!,
+    ) as Map<String, dynamic>;
+    final attempts = raw['attempts'] as Map<String, dynamic>;
+    final expired = DateTime.now()
+        .subtract(const Duration(days: 8))
+        .millisecondsSinceEpoch;
+    for (final entry in attempts.values) {
+      (entry as Map<String, dynamic>)['at'] = expired;
+    }
+    h2.kv.values[cloudCoverAttemptsCacheKeyFor('kugou')] = jsonEncode(raw);
+    final h3 = _Harness(store: h2.kv, gateway: gateway);
+    addTearDown(h3.dispose);
+    await h3.boot();
+    final sub3 = h3.container.listen(cloudLibraryControllerProvider, (_, _) {});
+    addTearDown(sub3.close);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(
+      gateway.playlistTrackRequests.map((e) => e.playlistId).toList(),
+      <String>['k-empty', 'k-ok', 'k-fail', 'k-empty', 'k-fail'],
+      reason: '冷却期过后仍缺封面的歌单可以重试补封面；已有封面的不再拉',
+    );
   });
 
   test('QQ 音乐与酷狗都支持官方“不喜欢”同步；插件没声明读写方法的平台不支持', () async {

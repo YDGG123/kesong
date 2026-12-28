@@ -312,6 +312,10 @@ class PluginAccountsNotifier extends Notifier<PluginAccountsState> {
     );
     final selection = PluginSmsAccountSelectionRequired.tryParse(raw);
     if (selection != null) throw selection;
+    final captcha = PluginSmsCaptchaRequired.tryParse(raw);
+    if (captcha != null) throw captcha;
+    final webFallback = PluginSmsWebLoginRequired.tryParse(raw);
+    if (webFallback != null) throw webFallback;
     final session = PluginAuthSession.parse(raw);
     return saveSession(sourceId, session);
   }

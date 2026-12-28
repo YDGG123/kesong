@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/app_icon.png" width="112" alt="可颂音乐图标" />
+  <img src="assets/branding/app_icon.webp" width="112" alt="可颂音乐图标" />
 </p>
 
 <h1 align="center">可颂音乐 · Kesong Music</h1>
@@ -41,10 +41,10 @@
 
 <table>
   <tr align="center">
-    <td width="25%"><img src="docs/assets/shots/discover-cream.webp" alt="奶油烘焙主题发现页：问候式品牌头与想听点什么" /><br /><sub><b>发现</b> · 奶油烘焙</sub></td>
-    <td width="25%"><img src="docs/assets/shots/discover-jelly.webp" alt="琉璃果冻主题发现页" /><br /><sub><b>发现</b> · 琉璃果冻</sub></td>
-    <td width="25%"><img src="docs/assets/shots/player-cream.webp" alt="奶油烘焙主题播放页：封面下显示两行歌词预览" /><br /><sub><b>播放</b> · 两行歌词预览</sub></td>
-    <td width="25%"><img src="docs/assets/shots/lyrics-cream.webp" alt="奶油烘焙主题歌词页：整宽居中" /><br /><sub><b>歌词</b> · 整宽居中，拖完再跳</sub></td>
+    <td width="25%"><img src="docs/assets/shot-discover.webp" alt="奶油烘焙主题发现页：问候式品牌头与想听点什么" /><br /><sub><b>发现</b> · 奶油烘焙</sub></td>
+    <td width="25%"><img src="docs/assets/shot-discover-jelly.webp" alt="琉璃果冻主题发现页" /><br /><sub><b>发现</b> · 琉璃果冻</sub></td>
+    <td width="25%"><img src="docs/assets/shot-player.webp" alt="奶油烘焙主题播放页：封面下显示两行歌词预览" /><br /><sub><b>播放</b> · 两行歌词预览</sub></td>
+    <td width="25%"><img src="docs/assets/shot-lyrics.webp" alt="奶油烘焙主题歌词页：整宽居中" /><br /><sub><b>歌词</b> · 整宽居中，拖完再跳</sub></td>
   </tr>
 </table>
 
@@ -56,7 +56,7 @@
 
 ### 多平台搜歌，想听的一次找齐
 
-在同一个搜索框里检索酷狗与 QQ 双主源；主源缺歌或受限时，官方签名补源插件、社区补源与洛雪格式音源脚本会继续尝试补位，减少在几个 App 之间来回跳。
+在同一个搜索框里检索酷狗、QQ 音乐与网易云音乐三个平台，歌曲和歌单都能搜，公开歌单可查看详情并一键播放；主源缺歌或受限时，跨平台取流、官方签名补源插件、社区补源与洛雪格式音源脚本会继续尝试补位，减少在几个 App 之间来回跳。
 
 ### 歌词不只是看，还能动手翻
 
@@ -64,15 +64,15 @@
 
 ### 下载与缓存，没网也能听
 
-喜欢的歌可以缓存或下载到本地，通勤、地铁、飞机上都能接着播放；下载与缓存独立成页，单曲删除、批量清理和导出歌曲都在这里。
+喜欢的歌可以缓存或下载到本地，离线缓存优先本地起播，后台静默尝试升级更高音质；下载与缓存独立成页，已缓存 / 已下载区分清楚，单曲删除、批量清理和导出歌曲都在这里。
 
 ### 两套主题，四种心情
 
 奶油烘焙与琉璃果冻，各有浅色和深色，也可跟随系统；圆润曲线、轻动效，拒绝高饱和贴纸感。吉祥物「酥酥」会在发现页、搜索、每日推荐和登录提示里探出头，安静陪着。
 
-### 酷狗、QQ 双账号，各管各的
+### 酷狗、QQ、网易云三账号，各管各的
 
-账号按平台插件化接入，酷狗与 QQ 音乐可以同时登录、随时切换。歌单、「我喜欢」和「不喜欢的歌」只跟随当前平台账号同步，不会串到另一个平台；QQ 账号下还有「猜你喜欢」，支持听歌模式与音乐风格。
+账号按平台插件化接入，酷狗、QQ 音乐与网易云音乐可以同时登录、随时切换。歌单、「我喜欢」和「不喜欢的歌」只跟随当前平台账号同步，不会串到另一个平台；QQ 账号下有「猜你喜欢」，网易云支持扫码（网易云音乐 App / 微信）或手机号验证码登录，并有每日推荐与「私人漫游」，支持听歌模式与场景选择。
 
 ### 官方插件 + 洛雪脚本，音源可扩展
 
@@ -80,7 +80,7 @@
 
 ### 横屏有专门设计，不是把竖屏拉宽
 
-手机横屏有左侧常驻导航与底部停靠 Dock、Bento 横屏首页；播放页左边沉浸歌词、右边常驻控制台，弹层改为右侧抽屉。
+手机横屏有左侧常驻导航与底部停靠 Dock、Bento 横屏首页，设置、每日推荐、歌单详情、插件等二级页都有双栏布局；播放页左边沉浸歌词、右边常驻控制台，弹层改为右侧抽屉。
 
 ### 更新不打扰，新版轻轻提醒
 
@@ -104,11 +104,11 @@ Android Kotlin + Media3，iOS Swift + AVPlayer；支持后台播放、锁屏控�
 
 安装包同时发布在 [GitHub Releases](https://github.com/YDGG123/kesong/releases) 与 [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases)，国内优先走 Gitee。
 
-| 平台（当前正式版 1.0.8） | 安装包 | 说明 |
+| 平台（当前正式版 1.0.9） | 安装包 | 说明 |
 | --- | --- | --- |
-| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.8/kesong-1.0.8-arm64-v8a.apk) | 大多数现代 64 位手机 · 28.8 MB |
-| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.8/kesong-1.0.8-armeabi-v7a.apk) | 32 位老设备 · 26.8 MB |
-| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.8/kesong-1.0.8-unsigned.ipa) | 16.2 MB · 需用 TrollStore、轻松签等自签工具安装 |
+| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.9/kesong-1.0.9-arm64-v8a.apk) | 大多数现代 64 位手机 · 13.6 MB |
+| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.9/kesong-1.0.9-armeabi-v7a.apk) | 32 位老设备 · 13.3 MB |
+| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.9/kesong-1.0.9-unsigned.ipa) | 15.1 MB · 需用 TrollStore、轻松签等自签工具安装 |
 
 - Android 7.0 及以上（API 24+），iOS 15.0 及以上。
 - iOS 没有上架 App Store，官网只提供未签名 IPA，不提供企业证书、不代签；请确认了解对应工具后再下载。
@@ -157,7 +157,7 @@ lib/
   features/        功能模块：search / player / account / library / settings / update / design
 android/           Kotlin 原生桥接、Media3 播放服务与系统集成
 ios/               Swift 原生播放内核、缓存、分享与权限桥接
-docs/              架构、设计系统、更新记录、更新清单与发布检查表
+docs/              架构、设计系统与更新记录
 scripts/           质量门禁与正式构建脚本
 test/              单元测试与界面流程测试
 ```
@@ -176,9 +176,6 @@ test/              单元测试与界面流程测试
 - [架构说明](docs/architecture.md)
 - [设计系统](docs/design-system.md)
 - [更新记录](docs/roadmap.md)
-- [App 内更新清单格式](docs/update-manifest.md)
-- [发布前检查表](docs/release-checklist.md)
-- [性能与质量复盘](docs/performance.md)
 - [QQ 音乐登录来源与许可说明](docs/QQ_LOGIN_SOURCES.md)
 - [参考来源与许可说明总览](docs/OPEN_SOURCE_REFERENCES.md)
 

@@ -10,6 +10,7 @@ import '../models/plugin_record.dart';
 import '../manager/plugin_manager.dart';
 import '../manager/plugin_repository.dart';
 import 'plugin_widgets.dart';
+import '../../player/widgets/player_sheets.dart';
 
 /// 弹出「安装确认」底部弹层；用户确认并安装成功后返回新记录，取消/关闭返回 null。
 Future<InstalledPluginRecord?> showInstallConfirmSheet(
@@ -20,11 +21,9 @@ Future<InstalledPluginRecord?> showInstallConfirmSheet(
   PluginOrigin origin = const PluginOrigin.file(),
   String? expectedPackageSha256,
 }) {
-  return showModalBottomSheet<InstalledPluginRecord>(
+  return showKesongSheet<InstalledPluginRecord>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    useRootNavigator: false,
     builder: (_) => InstallConfirmSheet(
       filePath: filePath,
       fileName: fileName,
@@ -35,7 +34,7 @@ Future<InstalledPluginRecord?> showInstallConfirmSheet(
   );
 }
 
-/// 安装确认弹层（§10.4）：
+/// 安装确认弹层：解析中 → 解析失败（错误码/原因）→ 可确认（清单 + 权限 + 域名 + 固定风险文案）→ 安装中 → 安装失败（保留在弹层，可重试/关闭）。
 class InstallConfirmSheet extends ConsumerStatefulWidget {
   const InstallConfirmSheet({
     super.key,

@@ -46,7 +46,7 @@ class SourceMembershipSnapshot {
   }
 }
 
-/// 由账号插件保存的会话资料推导会员预判：
+/// 由账号插件保存的会话资料推导会员预判：已登录且 `isMember == true` 才视为 active；未登录/非会员为 inactive。
 SourceMembershipSnapshot sourceMembershipFromAccounts(
   PluginAccountsState accounts,
   int nowMs,

@@ -39,6 +39,7 @@ import 'widgets/lyric_poster_sheet.dart';
 import 'widgets/lyric_stage.dart';
 import 'widgets/player_progress.dart';
 import 'widgets/player_sheets.dart';
+import 'widgets/player_source_sheet.dart';
 import '../../core/diagnostics/kesong_navigation_log.dart';
 
 class PlayerPage extends ConsumerStatefulWidget {
@@ -223,7 +224,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final token = ++_paletteToken;
     _palette = null;
     if (key == '|') return;
-    CoverPaletteLoader.load(cover: cover, localPath: localPath).then((palette) {
+    CoverPaletteLoader.load(
+      cover: cover,
+      localPath: localPath,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+    ).then((palette) {
       if (!mounted || token != _paletteToken) return;
       if (palette != null && palette != _palette) {
         setState(() => _palette = palette);
@@ -376,6 +381,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 children: <Widget>[
                   _TopBar(
                     track: track,
+                    queueOrigin: state.queueOrigin,
                     activeSource: state.playbackSource,
                     resolverName: state.resolverName,
                     qualityBitrate: state.playbackBitrate,
@@ -882,7 +888,7 @@ class _LandscapePlayerStage extends StatelessWidget {
     // 播放页不展示专辑名：各平台专辑字段质量不一（QQ 有时与歌名/歌手重复），只保留歌手与缓存状态。
     final subParts = <String>[track.artist];
     if (cacheEntry != null) {
-      subParts.add('已离线缓存');
+      subParts.add(cacheEntry!.downloaded ? '已离线缓存' : '已缓存');
     }
     final qualityLabel = _qualityBadgeLabel;
 
@@ -1682,6 +1688,7 @@ class _GlowPainter extends CustomPainter {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.track,
+    required this.queueOrigin,
     required this.activeSource,
     required this.resolverName,
     required this.qualityBitrate,
@@ -1694,6 +1701,7 @@ class _TopBar extends StatelessWidget {
   });
 
   final Track track;
+  final String queueOrigin;
   final MusicSource? activeSource;
   final String? resolverName;
   final int? qualityBitrate;
@@ -1732,18 +1740,66 @@ class _TopBar extends StatelessWidget {
     var base = quality.isEmpty ? source.label : '${source.label} · $quality';
     if (resolverName == '离线缓存') {
       base = quality.isEmpty
-          ? '${source.label} · 离线缓存'
-          : '${source.label} · 离线缓存 · $quality';
-    } else if (resolverName != null) {
-      base = '$base · $resolverName解析';
-    } else if (activeSource != null && activeSource != track.source) {
-      base = '$base · 换源';
+          ? '${source.label} · 离线'
+          : '${source.label} · 离线 · $quality';
+    } else {
+      final resolver = compactResolverName(resolverName);
+      if (resolver.isNotEmpty) {
+        base = '$base · $resolver';
+      } else if (activeSource != null && activeSource != track.source) {
+        base = '$base · 换源';
+      }
     }
-    final degrade = qualityPreference?.degradeHint(qualityBitrate);
-    if (degrade != null) base = '$base · $degrade';
-    if (status == PlaybackStatus.loading) return '$base · 正在取流';
-    if (buffering) return '$base · 缓冲中';
     return base;
+  }
+
+  String get _originLabel {
+    switch (queueOrigin) {
+      case 'fm':
+        return '私人FM';
+      case 'daily':
+        return '每日推荐';
+      case 'search':
+        return '搜索';
+      case 'recent':
+        return '最近播放';
+      case 'cache':
+        return '离线缓存';
+      case 'liked':
+        return '我喜欢';
+      case 'playlist':
+        return '歌单';
+      case 'normal':
+        return '播放列表';
+      default:
+        return '';
+    }
+  }
+
+  Widget _originTag(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final label = _originLabel;
+    if (label.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: colors.surfaceAt(0.58),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.glassLine, width: 0.8),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.inkSoft,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          height: 1.25,
+        ),
+      ),
+    );
   }
 
   @override
@@ -1761,6 +1817,10 @@ class _TopBar extends StatelessWidget {
             fontSize: 11,
           ),
         ),
+        if (_originLabel.isNotEmpty) ...<Widget>[
+          const SizedBox(width: 4),
+          _originTag(context),
+        ],
         if (compact) ...<Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1805,44 +1865,82 @@ class _TopBar extends StatelessWidget {
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Text(
-                        '正在播放',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.muted,
-                          letterSpacing: 1.2,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          AnimatedSwitcher(
-                            duration: KesongMotion.normal,
-                            child: status == PlaybackStatus.loading || buffering
-                                ? Container(
-                                    key: const ValueKey<String>('dot'),
-                                    width: 6,
-                                    height: 6,
-                                    margin: const EdgeInsets.only(right: 6),
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: colors.accentInk,
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          Flexible(
-                            child: Text(
-                              _subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                              ),
+                          Text(
+                            '正在播放',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.muted,
+                              letterSpacing: 1.2,
+                              fontSize: 11,
                             ),
                           ),
+                          if (_originLabel.isNotEmpty) ...<Widget>[
+                            const SizedBox(width: 4),
+                            _originTag(context),
+                          ],
                         ],
+                      ),
+                      const SizedBox(height: 2),
+                      Semantics(
+                        button: true,
+                        label: '查看播放音源详情',
+                        child: GestureDetector(
+                          key: const ValueKey<String>('player-source-summary'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => showPlayerSourceSheet(
+                            context,
+                            track: track,
+                            actualSource: activeSource ?? track.source,
+                            resolverName: resolverName,
+                            qualityLabel: _quality,
+                            bitrate: qualityBitrate,
+                            preference: qualityPreference,
+                            loading: status == PlaybackStatus.loading,
+                            buffering: buffering,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                AnimatedSwitcher(
+                                  duration: KesongMotion.normal,
+                                  child:
+                                      status == PlaybackStatus.loading ||
+                                          buffering
+                                      ? Container(
+                                          key: const ValueKey<String>('dot'),
+                                          width: 6,
+                                          height: 6,
+                                          margin: const EdgeInsets.only(
+                                            right: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: colors.accentInk,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    _subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -2286,9 +2384,14 @@ class _TrackActionsRow extends StatelessWidget {
     final String cacheLabel;
     final IconData cacheIcon;
     var cacheActive = false;
-    if (cacheEntry != null) {
-      cacheLabel = '已离线 · ${cacheEntry!.qualityLabel}';
-      cacheIcon = Icons.offline_pin_rounded;
+    final entry = cacheEntry;
+    if (entry != null) {
+      cacheLabel = entry.downloaded
+          ? '已下载 · ${entry.qualityLabel}'
+          : '已缓存 · ${entry.qualityLabel}';
+      cacheIcon = entry.downloaded
+          ? Icons.offline_pin_rounded
+          : Icons.cloud_download_outlined;
       cacheActive = true;
     } else if (cacheProgress?.isActive == true) {
       cacheLabel = cacheProgress!.state == 'queued' ? '排队缓存' : '缓存中';

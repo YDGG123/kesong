@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import '../../player/data/platform_adapters.dart';
 import '../models/plugin_error.dart';
 import 'lx_js_shim.dart';
 
@@ -58,27 +59,33 @@ String? _normalizeVersion(String? raw) {
   return '$major.$minor.$patch';
 }
 
-/// 洛雪平台 id → 可颂 [MusicSource] id（仅列出可颂当前已有的来源）。
-const Map<String, String> kLxPlatformToSource = <String, String>{
-  'tx': 'qq',
-  'kg': 'kugou',
-  'kw': 'kuwo',
-};
+/// 洛雪平台 id → 可颂 [MusicSource] id；由 [platformAdapters] 适配表驱动。
+final Map<String, String> kLxPlatformToSource =
+    Map<String, String>.unmodifiable(<String, String>{
+      for (final adapter in platformAdapters.lxAdapters)
+        adapter.lxPlatform: adapter.sourceId,
+    });
 
-const Map<String, String> kLxPlatformLabels = <String, String>{
-  'tx': 'QQ音乐',
-  'kg': '酷狗音乐',
-  'kw': '酷我音乐',
-};
+/// 洛雪平台展示名（如 QQ音乐 / 酷狗音乐 / 酷我音乐 / 网易云音乐）。
+final Map<String, String> kLxPlatformLabels = Map<String, String>.unmodifiable(
+  <String, String>{
+    for (final adapter in platformAdapters.lxAdapters)
+      adapter.lxPlatform: adapter.lxDisplayName,
+  },
+);
 
-const Map<String, String> kLxPlatformShort = <String, String>{
-  'tx': 'QQ',
-  'kg': '酷狗',
-  'kw': '酷我',
-};
+/// 洛雪平台短名（如 QQ / 酷狗 / 酷我 / 网易云）。
+final Map<String, String> kLxPlatformShort = Map<String, String>.unmodifiable(
+  <String, String>{
+    for (final adapter in platformAdapters.lxAdapters)
+      adapter.lxPlatform: adapter.shortName,
+  },
+);
 
-/// 洛雪平台在可颂内的展示顺序。
-const List<String> kLxSupportedPlatforms = <String>['tx', 'kg', 'kw'];
+/// 洛雪平台在可颂内的展示顺序（适配表顺序：QQ / 酷狗 / 酷我 / 网易云）。
+final List<String> kLxSupportedPlatforms = List<String>.unmodifiable(
+  platformAdapters.lxAdapters.map((adapter) => adapter.lxPlatform),
+);
 
 /// 把洛雪音质名映射到可颂三档：1=standard，2=high，3=lossless。
 int lxQualityRank(String quality) {
@@ -122,7 +129,7 @@ class LxPlatformSource {
   /// 脚本原始声明的音质名（如 `128k` / `320k` / `flac`）。
   final List<String> qualities;
 
-  String get sourceId => kLxPlatformToSource[platform]!;
+  String get sourceId => platformAdapters.lxSourceId(platform) ?? platform;
 
   /// 映射到可颂音质档位（低 → 高，去重）。
   List<String> get tiers {
@@ -156,7 +163,7 @@ class LxPlatformSource {
     return out;
   }
 
-  /// 按可颂偏好生成候选洛雪音质顺序（同档位只取一个代表音质）：
+  /// 按可颂偏好生成候选洛雪音质顺序（同档位只取一个代表音质）。
   List<String> candidatesFor(String preference) {
     final byRank = <int, List<String>>{1: [], 2: [], 3: []};
     var anyKnown = false;
@@ -295,31 +302,37 @@ List<Map<String, Object?>> buildLxRuntimeConfigSources({
 }) {
   return <Map<String, Object?>>[
     for (final platform in platforms)
-      <String, Object?>{
-        'platform': platform.platform,
-        'id': lxSourceIdFor(pluginId, platform.platform),
-        'qualities': platform.tiers,
-        'sourceQualities': platform.qualities,
-        'foreignSources': <String>[platform.sourceId],
-        'timeoutMs': timeoutMs,
-        'deadlineMs': deadlineMs,
-        'candidates': <String, Object?>{
-          for (final preference in const <String>[
-            'standard',
-            'high',
-            'lossless',
-          ])
-            preference: platform.candidatesFor(preference),
-        },
-        'tierOfQuality': platform.tierOfQuality,
-      },
+      () {
+        final adapter = platformAdapters.byLxPlatform(platform.platform);
+        return <String, Object?>{
+          'platform': platform.platform,
+          'id': lxSourceIdFor(pluginId, platform.platform),
+          'qualities': platform.tiers,
+          'sourceQualities': platform.qualities,
+          'foreignSources': <String>[platform.sourceId],
+          // 表驱动：由平台适配器告诉 shim 该平台的 musicInfo 公开标识字段。
+          'musicInfoIdFields': adapter?.lxIdFields ?? const <String>[],
+          'musicInfoTypesHash': adapter?.lxTypesHash ?? false,
+          'timeoutMs': timeoutMs,
+          'deadlineMs': deadlineMs,
+          'candidates': <String, Object?>{
+            for (final preference in const <String>[
+              'standard',
+              'high',
+              'lossless',
+            ])
+              preference: platform.candidatesFor(preference),
+          },
+          'tierOfQuality': platform.tierOfQuality,
+        };
+      }(),
   ];
 }
 
 PluginException lxError(String code, String message) =>
     PluginException(code, message);
 
-/// 把已安装的洛雪入口脚本按当前宿主的配置重新包装：
+/// 把已安装的洛雪入口脚本按当前宿主的配置重新包装：旧版本导入的插件文件里仍保存着当时的 `__KS_LX_CONFIG`（例如每个无损别名都会单独请求一次），升级 App 后不能只靠重新导入才生效，这里从旧入口提取原脚本与平台音质声明，按当前候选规则重建。
 String? rebuildLxRuntimeCodeForCurrentHost(
   String storedCode, {
   required String pluginId,

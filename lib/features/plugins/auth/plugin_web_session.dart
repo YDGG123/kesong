@@ -26,7 +26,7 @@ class PluginWebSessionOptions {
   final String? finishUrlPrefix;
   final String? finishButton;
 
-  /// 人机验证模式：原生用紧凑弹窗展示，隐藏手动「已完成」按钮，
+  /// 人机验证模式：原生用紧凑弹窗展示，隐藏手动「已完成」按钮，通过只读检测验证页跳转/成功文案后自动关闭。
   final bool captchaMode;
   final int timeoutMs;
 

@@ -33,6 +33,7 @@ import 'package:kesong/features/plugins/manager/plugin_source_index.dart';
 import 'package:kesong/features/plugins/manager/plugin_sources.dart';
 import 'package:kesong/features/plugins/manager/plugin_update_notice.dart';
 
+import 'image_test_helpers.dart';
 import 'support/fakes.dart';
 import 'support/plugin_account_fakes.dart';
 
@@ -559,7 +560,28 @@ void main() {
     await h.pump(tester);
     await h.goLibrary(tester);
 
-    expect(find.text('切换账号'), findsOneWidget);
+    expect(find.text('当前账号'), findsOneWidget);
+    expect(find.text('已登录 2 个平台'), findsOneWidget);
+    // 底部不再重复放「管理」入口，账号切换只保留顶部「当前账号」胶囊。
+    expect(
+      find.byKey(const ValueKey<String>('account-manage-platforms')),
+      findsNothing,
+    );
+    // 平台不再内联挤在账号卡里，点「当前账号」胶囊才展开账号与平台列表。
+    expect(
+      find.byKey(const ValueKey<String>('account-source-kugou')),
+      findsNothing,
+    );
+    expect(find.text('小萌'), findsOneWidget);
+    expect(find.text('领取今日概念版 VIP'), findsOneWidget);
+    expect(find.text('酷狗账号同步'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-current-source-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('账号与平台'), findsOneWidget);
+    expect(find.text('同一时间只启用一个音源'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('account-source-kugou')),
       findsOneWidget,
@@ -568,9 +590,6 @@ void main() {
       find.byKey(const ValueKey<String>('account-source-qq')),
       findsOneWidget,
     );
-    expect(find.text('小萌'), findsOneWidget);
-    expect(find.text('领取今日概念版 VIP'), findsOneWidget);
-    expect(find.text('酷狗账号同步'), findsOneWidget);
 
     // 点另一个来源先弹确认窗，取消不切换。
     await tester.tap(find.byKey(const ValueKey<String>('account-source-qq')));
@@ -584,13 +603,20 @@ void main() {
     expect(find.text('小萌'), findsOneWidget);
     expect(find.text('QQ小号'), findsNothing);
 
-    // 确认后切换。
+    // 重新打开面板，确认后切换。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-current-source-button')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('account-source-qq')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey<String>('account-switch-confirm')),
     );
     await tester.pumpAndSettle();
+
+    expect(find.text('当前账号'), findsOneWidget);
+    expect(find.text('QQ 音乐'), findsWidgets);
 
     expect(find.text('QQ小号'), findsOneWidget);
     expect(find.textContaining('QQ 音乐 VIP · 有效期至'), findsOneWidget);
@@ -603,7 +629,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('账号切换器：三个来源在窄屏下可横向滑动且不溢出', (tester) async {
+  testWidgets('账号列表面板：三个来源在窄屏全部可见、选中态清楚且不溢出', (tester) async {
     const sources = <AccountSourceOption>[
       AccountSourceOption(
         sourceId: 'kugou',
@@ -659,7 +685,13 @@ void main() {
     await h.pump(tester, logicalSize: const Size(320, 720));
     await h.goLibrary(tester);
 
-    expect(find.text('切换账号'), findsOneWidget);
+    expect(find.text('当前账号'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-current-source-button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('账号与平台'), findsOneWidget);
     final kugou = find.byKey(const ValueKey<String>('account-source-kugou'));
     final qq = find.byKey(const ValueKey<String>('account-source-qq'));
     final netease = find.byKey(
@@ -668,67 +700,33 @@ void main() {
     expect(kugou, findsOneWidget);
     expect(qq, findsOneWidget);
     expect(netease, findsOneWidget);
-    // 每个来源显示对应平台图标。
+    expect(
+      find.byKey(const ValueKey<String>('account-add-platform')),
+      findsOneWidget,
+    );
+    // 每个来源显示对应平台图标，并在一屏内完整可见，不再横向裁切。
     for (final pair in <String, String>{
-      'account-source-kugou': 'assets/branding/accounts/kugou.png',
-      'account-source-qq': 'assets/branding/accounts/qq.png',
-      'account-source-netease': 'assets/branding/accounts/netease.png',
+      'account-source-kugou': 'assets/branding/accounts/kugou.webp',
+      'account-source-qq': 'assets/branding/accounts/qq.webp',
+      'account-source-netease': 'assets/branding/accounts/netease.webp',
     }.entries) {
       expect(
         find.descendant(
           of: find.byKey(ValueKey<String>(pair.key)),
           matching: find.byWidgetPredicate(
             (widget) =>
-                widget is Image &&
-                widget.image is AssetImage &&
-                (widget.image as AssetImage).assetName == pair.value,
+                widget is Image && assetNameOf(widget.image) == pair.value,
           ),
         ),
         findsOneWidget,
       );
     }
-    expect(tester.takeException(), isNull);
-
-    // 在账号切换器上横滑只滚动切换器，不触发发现 / 我的整页切换。
-    final switcher = find
-        .ancestor(
-          of: kugou,
-          matching: find.byWidgetPredicate(
-            (w) =>
-                w is SingleChildScrollView &&
-                w.scrollDirection == Axis.horizontal,
-          ),
-        )
-        .first;
-    final switcherScroll = find.descendant(
-      of: switcher,
-      matching: find.byType(Scrollable),
-    );
-    final beforePixels = tester
-        .state<ScrollableState>(switcherScroll)
-        .position
-        .pixels;
-    final switcherRect = tester.getRect(switcher);
-    await tester.timedDragFrom(
-      Offset(switcherRect.left + 120, switcherRect.center.dy),
-      const Offset(-100, 0),
-      const Duration(milliseconds: 300),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.state<ScrollableState>(switcherScroll).position.pixels,
-      greaterThan(beforePixels),
-    );
-    expect(find.text('小萌'), findsOneWidget);
-    expect(find.text('想听点什么？'), findsNothing);
-
-    // 窄屏放不下三等分：第三个来源可以通过横向滚动看到。
-    await tester.ensureVisible(netease);
-    await tester.pumpAndSettle();
+    expect(find.text('当前'), findsOneWidget);
+    expect(find.text('去登录'), findsOneWidget);
     expect(tester.getRect(netease).right, lessThanOrEqualTo(320));
     expect(tester.takeException(), isNull);
 
-    // 未登录来源同样要确认，且文案提示需要重新登录。
+    // 未登录来源同样要确认，且文案提示需要重新登录；取消后停留在当前账号。
     await tester.tap(netease);
     await tester.pumpAndSettle();
     expect(find.text('切换到网易云音乐账号？'), findsOneWidget);
@@ -738,6 +736,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('小萌'), findsOneWidget);
+    expect(find.text('当前账号'), findsOneWidget);
   });
 
   testWidgets('我的页已登录：账号喜欢 hero、账号歌单网格与新建账号歌单', (tester) async {
@@ -861,6 +860,87 @@ void main() {
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('land-library-grid')), findsOneWidget);
+  });
+
+  testWidgets('横屏账号列表面板走右侧抽屉：三个来源完整可见且不被遮挡', (tester) async {
+    const sources = <AccountSourceOption>[
+      AccountSourceOption(
+        sourceId: 'kugou',
+        pluginId: 'official-kugou',
+        name: '酷狗音乐',
+        shortName: '酷狗',
+        loggedIn: true,
+        running: true,
+        supportsDailyVip: true,
+      ),
+      AccountSourceOption(
+        sourceId: 'qq',
+        pluginId: 'official-qq',
+        name: 'QQ 音乐',
+        shortName: 'QQ',
+        loggedIn: true,
+        running: true,
+      ),
+      AccountSourceOption(
+        sourceId: 'netease',
+        pluginId: 'official-netease',
+        name: '网易云音乐',
+        shortName: '网易云',
+        loggedIn: false,
+        running: true,
+      ),
+    ];
+    final h = _UiHarness(
+      loggedIn: true,
+      accountsNotifier: _TwoAccountNotifier.new,
+      activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+        return const ActiveAccount(
+          state: AccountState(
+            session: AccountSession(
+              token: 'plugin:kugou',
+              userid: 'u1',
+              nickname: '小萌',
+            ),
+            ready: true,
+          ),
+          pluginId: 'official-kugou',
+          sources: sources,
+          installedAccountNames: <String>['酷狗', 'QQ 音乐', '网易云音乐'],
+        );
+      }),
+    );
+    await h.pump(tester, logicalSize: const Size(926, 428));
+    await h.goLibrary(tester);
+
+    final entry = find.byKey(
+      const ValueKey<String>('account-current-source-button'),
+    );
+    await h.scrollTo(tester, entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前账号'), findsOneWidget);
+    final drawer = find.byKey(const Key('kesong-sheet-landscape-drawer'));
+    expect(drawer, findsOneWidget);
+    expect(find.byKey(const Key('kesong-sheet-landscape-frame')), findsNothing);
+    final drawerRect = tester.getRect(drawer);
+    expect(drawerRect.right, lessThanOrEqualTo(926));
+    expect(drawerRect.bottom, lessThanOrEqualTo(428));
+    for (final key in const <String>[
+      'account-source-kugou',
+      'account-source-qq',
+      'account-source-netease',
+      'account-add-platform',
+    ]) {
+      final row = find.byKey(ValueKey<String>(key));
+      expect(row, findsOneWidget);
+      final rect = tester.getRect(row);
+      expect(rect.left, greaterThanOrEqualTo(drawerRect.left));
+      expect(rect.right, lessThanOrEqualTo(drawerRect.right + 0.5));
+      expect(rect.bottom, lessThanOrEqualTo(428));
+    }
+    expect(find.text('账号与平台'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('我的页登录弹层打开时隐藏迷你播放条，关闭后恢复', (tester) async {
@@ -1135,7 +1215,7 @@ void main() {
     expect(find.text('正在播放'), findsOneWidget);
     expect(find.text('喜欢'), findsOneWidget);
     expect(find.text('加入歌单'), findsWidgets);
-    expect(find.text('已离线 · 高品'), findsOneWidget);
+    expect(find.text('已缓存 · 高品'), findsOneWidget);
 
     await tester.tap(find.text('喜欢'));
     await tester.pump();
@@ -1173,7 +1253,7 @@ void main() {
       3,
     );
 
-    await tester.tap(find.text('已离线 · 高品'));
+    await tester.tap(find.text('已缓存 · 高品'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('下载与缓存'), findsOneWidget);
@@ -1881,6 +1961,10 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.tap(
+      find.byKey(const ValueKey<String>('account-current-source-button')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('account-source-qq')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('account-switch-confirm')));

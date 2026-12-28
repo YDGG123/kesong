@@ -9,7 +9,7 @@ import '../models/plugin_error.dart';
 import 'plugin_js_glue.dart';
 import 'plugin_runtime.dart';
 
-/// 低层 JS 引擎通道（Plan B：原生 quickjs-ng）。每次 create 返回一个独立 runtime id。
+/// 低层 JS 引擎通道。每次 create 返回一个独立 runtime id。
 abstract interface class JsEngine {
   Future<int> create({int memoryLimitMb = 64});
   Future<String> eval(int runtimeId, String code, String filename);
@@ -224,7 +224,7 @@ class _InvocationToken {
   }
 }
 
-/// Plan B 实现：Dart 侧驱动 glue 事件循环，原生侧只负责 eval / pump / 请求队列。
+/// Dart 侧驱动 glue 事件循环，原生侧只负责 eval / pump / 请求队列。
 class QuickJsPluginRuntime implements PluginRuntime, CancellablePluginRuntime {
   QuickJsPluginRuntime({JsEngine Function()? engineFactory})
     : _engineFactory = engineFactory ?? MethodChannelJsEngine.new;
@@ -491,7 +491,7 @@ class QuickJsPluginRuntime implements PluginRuntime, CancellablePluginRuntime {
     }
   }
 
-  /// 从 getAudioSource 的歌曲入参里提取短标签（歌名+ref），方便在插件日志里
+  /// 从 getAudioSource 的歌曲入参里提取短标签（歌名+ref），方便在插件日志里区分并发/竞速中不同脚本的调用是在取哪首歌。
   static String? _trackTagFromArgs(String method, List<Object?> args) {
     if (method != 'getAudioSource' || args.isEmpty) return null;
     final first = args.first;

@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/fm_controller.dart';
 import 'package:kesong/features/account/models/account_models.dart';
+import 'package:kesong/features/account/plugin_account_cloud.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/plugins/capabilities/plugin_cloud_adapter.dart';
@@ -24,6 +26,17 @@ class _MutableActiveAccount extends Notifier<ActiveAccount> {
   void set(ActiveAccount next) => state = next;
 }
 
+class _MutableBool extends Notifier<bool> {
+  _MutableBool(this.initial);
+
+  final bool initial;
+
+  @override
+  bool build() => initial;
+
+  void set(bool next) => state = next;
+}
+
 Track _qqTrack(String mid, String title) {
   return Track(
     id: 'qq:$mid',
@@ -34,6 +47,56 @@ Track _qqTrack(String mid, String title) {
     album: '测试专辑',
     duration: 220,
     quality: 'flac',
+  );
+}
+
+Track _neteaseTrack(String id, String title) {
+  return Track(
+    id: 'netease:$id',
+    source: MusicSource.netease,
+    title: title,
+    artist: '网易云歌手',
+    ref: id,
+    album: '测试专辑',
+    duration: 210,
+    quality: 'standard',
+  );
+}
+
+const FmMode _neteaseFm = FmMode(
+  id: 'fm',
+  label: '私人漫游',
+  hint: '网易云私人 FM',
+  group: 'you',
+  personal: true,
+);
+
+PluginFmOptionCatalog _neteaseCatalog() {
+  return const PluginFmOptionCatalog(
+    selectedId: 'mode:DEFAULT',
+    subtitle: '选个听歌模式或场景，点一下开播',
+    groups: <PluginFmOptionGroup>[
+      PluginFmOptionGroup(
+        id: 'mode',
+        title: '听歌模式',
+        layout: 'chips',
+        options: <PluginFmOption>[
+          PluginFmOption(id: 'mode:DEFAULT', name: '默认模式', hint: '沿着当前口味推荐'),
+          PluginFmOption(id: 'mode:FAMILIAR', name: '熟悉模式', hint: '常听与相似歌曲'),
+          PluginFmOption(id: 'mode:EXPLORE', name: '探索模式', hint: '偏好的曲风与潜力新歌'),
+        ],
+      ),
+      PluginFmOptionGroup(
+        id: 'scene',
+        title: '场景模式',
+        layout: 'grid',
+        options: <PluginFmOption>[
+          PluginFmOption(id: 'scene:EXERCISE', name: '运动', hint: '动起来更带感'),
+          PluginFmOption(id: 'scene:FOCUS', name: '专注', hint: '安静做点事'),
+          PluginFmOption(id: 'scene:NIGHT_EMO', name: '夜间 emo', hint: '夜深慢慢听'),
+        ],
+      ),
+    ],
   );
 }
 
@@ -88,23 +151,49 @@ PluginFmOptionCatalog _guessCatalog() {
 }
 
 ActiveAccount _active(String sourceId, {bool loggedIn = true}) {
+  final isQq = sourceId == 'qq';
+  final isNetease = sourceId == 'netease';
   return ActiveAccount(
     state: AccountState(
       session: loggedIn
           ? AccountSession(
               token: 'plugin:$sourceId',
-              userid: sourceId == 'qq' ? 'u-qq' : 'u1',
-              nickname: sourceId == 'qq' ? 'QQ 用户' : '小萌',
+              userid: isQq
+                  ? 'u-qq'
+                  : isNetease
+                  ? 'u-netease'
+                  : 'u1',
+              nickname: isQq
+                  ? 'QQ 用户'
+                  : isNetease
+                  ? '云村用户'
+                  : '小萌',
             )
           : AccountSession.empty,
       ready: true,
-      accountLabel: sourceId == 'qq' ? 'QQ 音乐' : '酷狗',
+      accountLabel: isQq
+          ? 'QQ 音乐'
+          : isNetease
+          ? '网易云音乐'
+          : '酷狗',
     ),
-    pluginId: sourceId == 'qq' ? 'official-qq' : 'official-kugou',
+    pluginId: isQq
+        ? 'official-qq'
+        : isNetease
+        ? 'official-netease'
+        : 'official-kugou',
     sourceId: sourceId,
-    sourceName: sourceId == 'qq' ? 'QQ 音乐' : '酷狗',
-    shortName: sourceId == 'qq' ? 'QQ' : '酷狗',
-    supportsDailyVip: sourceId != 'qq',
+    sourceName: isQq
+        ? 'QQ 音乐'
+        : isNetease
+        ? '网易云音乐'
+        : '酷狗',
+    shortName: isQq
+        ? 'QQ'
+        : isNetease
+        ? '网易云'
+        : '酷狗',
+    supportsDailyVip: !isNetease,
   );
 }
 
@@ -113,17 +202,24 @@ class _Harness {
     ActiveAccount? active,
     bool loggedIn = true,
     MemoryKeyValueStore? storeOverride,
+    bool? pluginReady,
   }) : store = storeOverride ?? MemoryKeyValueStore(),
        engine = FakePlayerEngine(),
        kugou = FakeKugouClient(),
        qq = FakeSourceClient(MusicSource.qq),
        kuwo = FakeSourceClient(MusicSource.kuwo),
+       netease = FakeSourceClient(MusicSource.netease),
        gateway = FakeCloudGateway()
-         ..supportedSources.addAll(<String>['qq', 'kugou']) {
+         ..supportedSources.addAll(<String>['qq', 'kugou', 'netease']) {
     final current = active ?? _active('qq', loggedIn: loggedIn);
     activeState = NotifierProvider<_MutableActiveAccount, ActiveAccount>(
       () => _MutableActiveAccount(current),
     );
+    if (pluginReady != null) {
+      readyState = NotifierProvider<_MutableBool, bool>(
+        () => _MutableBool(pluginReady),
+      );
+    }
     container = ProviderContainer(
       overrides: <Override>[
         keyValueStoreProvider.overrideWithValue(store),
@@ -133,7 +229,7 @@ class _Harness {
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
         musicCatalogProvider.overrideWithValue(
-          buildTestCatalog(kugou: kugou, qq: qq, kuwo: kuwo),
+          buildTestCatalog(kugou: kugou, qq: qq, kuwo: kuwo, netease: netease),
         ),
         ...pluginAccountOverrides(
           loggedIn: loggedIn,
@@ -145,6 +241,11 @@ class _Harness {
           activeAccountOverride: activeAccountProvider.overrideWith(
             (ref) => ref.watch(activeState),
           ),
+          recommendationsActiveOverride: readyState == null
+              ? null
+              : pluginCloudRecommendationsActiveProvider.overrideWith(
+                  (ref) => ref.watch(readyState!),
+                ),
         ),
       ],
     );
@@ -155,8 +256,10 @@ class _Harness {
   final FakeKugouClient kugou;
   final FakeSourceClient qq;
   final FakeSourceClient kuwo;
+  final FakeSourceClient netease;
   final FakeCloudGateway gateway;
   late final NotifierProvider<_MutableActiveAccount, ActiveAccount> activeState;
+  NotifierProvider<_MutableBool, bool>? readyState;
   late final ProviderContainer container;
 
   FmController get fm => container.read(fmControllerProvider.notifier);
@@ -166,6 +269,10 @@ class _Harness {
 
   void switchActive(ActiveAccount next) {
     container.read(activeState.notifier).set(next);
+  }
+
+  void setPluginReady(bool value) {
+    container.read(readyState!.notifier).set(value);
   }
 
   Future<void> flush() async {
@@ -178,7 +285,7 @@ class _Harness {
 }
 
 void main() {
-  test('QQ 打开猜你喜欢直达电台，切歌反馈带 qq/guess 并续下一批', () async {
+  test('QQ 打开猜你喜欢不自动开播，点开始收听后才播，切歌反馈带 qq/guess 并续下一批', () async {
     final h = _Harness();
     addTearDown(h.dispose);
     h.gateway.fmTracks = <Track>[
@@ -200,6 +307,11 @@ void main() {
         personal: true,
       ),
     );
+    await h.flush();
+    expect(h.state.active, isFalse, reason: '进入频道只切换状态，不自动开播');
+    expect(h.gateway.fmTrackRequests, isEmpty);
+    expect(h.container.read(playerControllerProvider).track, isNull);
+    await h.fm.start();
     await h.flush();
     expect(h.state.active, isTrue);
     expect(h.state.mode.id, 'guess');
@@ -321,7 +433,78 @@ void main() {
     expect(h.gateway.fmTrackRequests, hasLength(2));
   });
 
-  test('QQ 猜你喜欢目录加载失败先按默认频道开播，重试成功后恢复选项且不打断播放', () async {
+  test('网易云私人漫游：听歌模式 + 场景模式目录，默认选默认模式，点场景开播并沿用 optionId 续批', () async {
+    final h = _Harness(active: _active('netease'));
+    addTearDown(h.dispose);
+    h.gateway.fmOptions = _neteaseCatalog();
+    h.gateway.fmTracks = <Track>[
+      _neteaseTrack('n1', '歌一'),
+      _neteaseTrack('n2', '歌二'),
+      _neteaseTrack('n3', '歌三'),
+      _neteaseTrack('n4', '歌四'),
+      _neteaseTrack('n5', '歌五'),
+    ];
+    h.gateway.fmFeedbackTracks = <Track>[_neteaseTrack('n6', '续批歌')];
+    h.fm.reportDebounce = Duration.zero;
+
+    await h.fm.openChannel(_neteaseFm);
+    await h.flush();
+    expect(h.state.mode.id, 'fm');
+    expect(h.state.active, isFalse);
+    expect(h.state.optionsLoading, isFalse);
+    expect(h.state.optionsError, isNull);
+    expect(h.state.hasOptions, isTrue);
+    expect(h.state.optionId, 'mode:DEFAULT');
+    expect(h.state.selectedOption?.name, '默认模式');
+    expect(h.state.options.groups.map((g) => g.title), <String>[
+      '听歌模式',
+      '场景模式',
+    ]);
+    expect(h.state.options.optionById('scene:NIGHT_EMO')?.name, '夜间 emo');
+    expect(h.gateway.fmOptionChannels, <String>['fm']);
+    expect(h.gateway.fmTrackRequests, isEmpty, reason: '加载目录后不能自动开播');
+
+    // 点场景模式里的「专注」：直接按该选项开播。
+    await h.fm.selectOption('scene:FOCUS');
+    await h.flush();
+    expect(h.state.active, isTrue);
+    expect(h.state.optionId, 'scene:FOCUS');
+    expect(h.state.selectedOption?.name, '专注');
+    expect(h.state.loaded, 5);
+    expect(h.gateway.fmRequestedSources.last, 'netease');
+    expect(h.gateway.fmRequestedChannels.last, 'fm');
+    expect(h.gateway.fmTrackRequests.single.optionId, 'scene:FOCUS');
+    expect(h.container.read(playerControllerProvider).queueOrigin, 'fm');
+
+    // 切歌触发续批，反馈里要带上当前场景的 optionId。
+    await h.player.next();
+    await h.flush();
+    expect(h.gateway.fmFeedbacks, isNotEmpty);
+    expect(h.gateway.fmFeedbacks.last.mode, 'fm');
+    expect(h.gateway.fmFeedbacks.last.optionId, 'scene:FOCUS');
+    expect(h.container.read(playerControllerProvider).queue, hasLength(6));
+
+    // 播放中切到听歌模式，重新按新模式领一批。
+    h.gateway.fmTracks = <Track>[
+      _neteaseTrack('m1', '探索一'),
+      _neteaseTrack('m2', '探索二'),
+      _neteaseTrack('m3', '探索三'),
+    ];
+    await h.fm.selectOption('mode:EXPLORE');
+    await h.flush();
+    expect(h.state.optionId, 'mode:EXPLORE');
+    expect(h.gateway.fmTrackRequests.last.optionId, 'mode:EXPLORE');
+    expect(h.container.read(playerControllerProvider).queue, hasLength(3));
+
+    // 不存在的 optionId 直接忽略，不改变状态也不发请求。
+    final before = h.gateway.fmTrackRequests.length;
+    await h.fm.selectOption('scene:UNKNOWN');
+    await h.flush();
+    expect(h.state.optionId, 'mode:EXPLORE');
+    expect(h.gateway.fmTrackRequests, hasLength(before));
+  });
+
+  test('QQ 猜你喜欢目录加载失败先停在频道页，重试成功后恢复选项，仍不自动开播', () async {
     final h = _Harness();
     addTearDown(h.dispose);
     h.gateway.failFmOptions = true;
@@ -329,12 +512,11 @@ void main() {
 
     await h.fm.openChannel(_qqGuess);
     await h.flush();
-    expect(h.state.active, isTrue);
+    expect(h.state.active, isFalse);
     expect(h.state.hasOptions, isFalse);
     expect(h.state.optionsError, isNotNull);
     expect(h.state.optionId, '');
-    expect(h.gateway.fmTrackRequests.single.optionId, '');
-    final queueBefore = h.container.read(playerControllerProvider).queue;
+    expect(h.gateway.fmTrackRequests, isEmpty);
 
     h.gateway.failFmOptions = false;
     h.gateway.fmOptions = _guessCatalog();
@@ -343,20 +525,30 @@ void main() {
     expect(h.state.optionsError, isNull);
     expect(h.state.hasOptions, isTrue);
     expect(h.state.optionId, '1000');
+    expect(h.state.active, isFalse);
+    expect(h.gateway.fmTrackRequests, isEmpty);
+
+    // 目录恢复后等用户点开始收听，按默认选中的玩法开播。
+    await h.fm.start();
+    await h.flush();
     expect(h.state.active, isTrue);
-    expect(h.container.read(playerControllerProvider).queue, queueBefore);
-    expect(h.gateway.fmTrackRequests, hasLength(1));
+    expect(h.gateway.fmTrackRequests.single.optionId, '1000');
   });
 
-  test('旧插件不支持 getFmOptions 时 QQ 猜你喜欢保持直接开播', () async {
+  test('旧插件不支持 getFmOptions 时 QQ 猜你喜欢也不自动开播，点开始收听后再播', () async {
     final h = _Harness();
     addTearDown(h.dispose);
     h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一'), _qqTrack('m2', '歌二')];
     await h.fm.openChannel(_qqGuess);
     await h.flush();
-    expect(h.state.active, isTrue);
+    expect(h.state.active, isFalse);
     expect(h.state.hasOptions, isFalse);
     expect(h.state.optionsError, isNull);
+    expect(h.gateway.fmTrackRequests, isEmpty);
+
+    await h.fm.start();
+    await h.flush();
+    expect(h.state.active, isTrue);
     expect(h.gateway.fmTrackRequests.single.optionId, '');
   });
 
@@ -379,9 +571,12 @@ void main() {
 
     await h.fm.openChannel(_qqGuess);
     await h.flush();
-    expect(h.state.active, isTrue);
+    expect(h.state.active, isFalse);
     expect(h.state.mode.id, 'guess');
     expect(await h.store.getString('kesong.fm.mode.v1'), 'small');
+    await h.fm.start();
+    await h.flush();
+    expect(h.state.active, isTrue);
 
     h.switchActive(_active('kugou'));
     await h.flush();
@@ -405,6 +600,12 @@ void main() {
         personal: true,
       ),
     );
+    await h.flush();
+    expect(h.state.active, isFalse);
+    expect(h.state.error, isNull, reason: '进入频道页不自动开播，不提前报错');
+
+    // 用户点开始收听时才提示登录。
+    await h.fm.start();
     expect(h.state.active, isFalse);
     expect(h.state.error, '登录QQ 音乐账号后才能使用私人电台');
     expect(h.gateway.fmRequestedSources, isEmpty);
@@ -440,7 +641,13 @@ void main() {
     expect(h.state.optionsError, isNotNull);
     expect(h.state.optionsError, isNot(contains('网络')));
     expect(h.state.optionsError, isNot(contains('超时')));
+    expect(h.state.active, isFalse);
+
+    // 目录拿不到时，点开始收听按默认频道兜底开播。
+    await h.fm.start();
+    await h.flush();
     expect(h.state.active, isTrue);
+    expect(h.gateway.fmTrackRequests.single.optionId, '');
   });
 
   test('目录缓存持久化后再次进入先上屏，后台刷新失败仍可用且记住上次所选风格', () async {
@@ -501,6 +708,9 @@ void main() {
 
     await h.fm.openChannel(_qqGuess);
     await h.flush();
+    expect(h.gateway.fmTrackRequests, isEmpty);
+    await h.fm.start();
+    await h.flush();
     expect(h.gateway.fmTrackRequests, hasLength(2));
     expect(h.state.active, isTrue);
     expect(h.state.loaded, 2);
@@ -516,6 +726,8 @@ void main() {
     h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一'), _qqTrack('m2', '歌二')];
 
     await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    await h.fm.start();
     await h.flush();
     expect(h.state.active, isFalse);
     expect(h.state.error, isNotNull);
@@ -691,6 +903,8 @@ void main() {
     ];
     await first.fm.openChannel(_qqGuess);
     await first.flush();
+    await first.fm.start();
+    await first.flush();
     first.dispose();
 
     final second = _Harness(
@@ -747,5 +961,387 @@ void main() {
     await second.player.next();
     await second.flush();
     expect(second.gateway.fmTrackRequests, isEmpty);
+  });
+
+  test('私人漫游只返回一首时，播完自动上报并补下一首接着播', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一')];
+    h.gateway.fmFeedbackTracks = <Track>[_qqTrack('m2', '歌二')];
+    h.fm.reportDebounce = const Duration(seconds: 30);
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    await h.fm.start();
+    await h.flush();
+    expect(h.container.read(playerControllerProvider).queue, hasLength(1));
+    expect(h.container.read(playerControllerProvider).track?.ref, 'm1');
+
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    await h.flush();
+
+    final player = h.container.read(playerControllerProvider);
+    expect(player.queueOrigin, 'fm');
+    expect(player.queue.map((t) => t.ref).toList(), <String>['m1', 'm2']);
+    expect(player.track?.ref, 'm2', reason: '最后一首播完后自动接着播补来的新歌');
+    expect(h.gateway.fmFeedbacks, isNotEmpty);
+    expect(h.gateway.fmFeedbacks.single.action, 'play');
+    expect(h.gateway.fmFeedbacks.single.overplay, isTrue);
+    expect(h.state.active, isTrue);
+    expect(h.state.loaded, 2);
+  });
+
+  test('私人漫游播完时播放反馈没给新歌，会直接向插件再要一首', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一')];
+    h.gateway.fmFeedbackTracks = const <Track>[];
+    h.fm.reportDebounce = const Duration(seconds: 30);
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    await h.fm.start();
+    await h.flush();
+    h.gateway.fmTracks = <Track>[_qqTrack('m2', '歌二')];
+
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    await h.flush();
+
+    final player = h.container.read(playerControllerProvider);
+    expect(player.queue.map((t) => t.ref).toList(), <String>['m1', 'm2']);
+    expect(player.track?.ref, 'm2');
+    expect(h.gateway.fmTrackRequests, hasLength(2));
+  });
+
+  test('列表循环模式下的单曲电台播完也不重播旧歌，而是补新歌', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.gateway.fmTracks = <Track>[_qqTrack('m1', '歌一')];
+    h.gateway.fmFeedbackTracks = <Track>[_qqTrack('m2', '歌二')];
+    h.fm.reportDebounce = const Duration(seconds: 30);
+
+    await h.fm.openChannel(_qqGuess);
+    await h.flush();
+    await h.fm.start();
+    await h.flush();
+    // 切到列表循环（家庭常设模式），再触发播完。
+    for (
+      var i = 0;
+      i < 4 &&
+          h.container.read(playerControllerProvider).mode != PlayMode.repeatAll;
+      i++
+    ) {
+      h.player.cyclePlayMode();
+    }
+    expect(h.container.read(playerControllerProvider).mode, PlayMode.repeatAll);
+
+    h.engine.emit(const EngineEndedEvent());
+    await h.flush();
+    await h.flush();
+
+    final player = h.container.read(playerControllerProvider);
+    expect(player.queue.map((t) => t.ref).toList(), <String>['m1', 'm2']);
+    expect(player.track?.ref, 'm2');
+  });
+
+  test('网易云私人漫游冷启动恢复：场景模式单曲队列按原 optionId 补歌并续播', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('netease'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmOptions = _neteaseCatalog();
+    first.gateway.fmTracks = <Track>[_neteaseTrack('n1', '歌一')];
+    await first.fm.openChannel(_neteaseFm);
+    await first.flush();
+    await first.fm.selectOption('scene:FOCUS');
+    await first.flush();
+    expect(first.container.read(playerControllerProvider).queueOrigin, 'fm');
+    expect(first.state.active, isTrue);
+    expect(first.state.optionId, 'scene:FOCUS');
+    first.dispose();
+
+    final second = _Harness(
+      active: _active('netease'),
+      storeOverride: sharedStore,
+    );
+    addTearDown(second.dispose);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmOptions = _neteaseCatalog();
+    second.gateway.fmTracks = <Track>[_neteaseTrack('n2', '歌二')];
+    second.gateway.fmFeedbackTracks = <Track>[_neteaseTrack('n3', '歌三')];
+    second.fm;
+    await second.flush();
+    await second.flush();
+
+    final restored = second.container.read(playerControllerProvider);
+    expect(restored.track?.id, 'netease:n1');
+    expect(restored.queueOrigin, 'fm');
+    expect(restored.status, PlaybackStatus.idle);
+    expect(restored.queue, hasLength(2));
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'fm');
+    expect(second.state.optionId, 'scene:FOCUS');
+    expect(second.state.loaded, 2);
+    expect(second.gateway.fmTrackRequests.last.channelId, 'fm');
+    expect(second.gateway.fmTrackRequests.last.optionId, 'scene:FOCUS');
+
+    // 冷启动恢复后点继续播放，再让恢复的那首自然播完：应自动接上补来的歌。
+    await second.player.resume();
+    await second.flush();
+    expect(
+      second.container.read(playerControllerProvider).status,
+      PlaybackStatus.playing,
+    );
+    second.engine.emit(const EngineEndedEvent());
+    await second.flush();
+    await second.flush();
+    final after = second.container.read(playerControllerProvider);
+    expect(after.queueOrigin, 'fm');
+    expect(after.track?.id, 'netease:n2');
+    expect(after.status, PlaybackStatus.playing);
+    expect(second.gateway.fmFeedbacks, isNotEmpty);
+    expect(second.gateway.fmFeedbacks.last.optionId, 'scene:FOCUS');
+  });
+
+  test('网易云私人漫游冷启动恢复：插件晚就绪时补歌并补载听歌模式与场景目录', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('netease'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmOptions = _neteaseCatalog();
+    first.gateway.fmTracks = <Track>[_neteaseTrack('n1', '歌一')];
+    await first.fm.openChannel(_neteaseFm);
+    await first.flush();
+    await first.fm.selectOption('scene:FOCUS');
+    await first.flush();
+    first.dispose();
+
+    // 冷启动时账号插件还没就绪，FM 控制器先把会话接回来。
+    final second = _Harness(
+      active: _active('netease'),
+      storeOverride: sharedStore,
+      pluginReady: false,
+    );
+    addTearDown(second.dispose);
+    final keepAlive = second.container.listen(fmControllerProvider, (_, _) {});
+    addTearDown(keepAlive.close);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmOptions = _neteaseCatalog();
+    second.gateway.fmTracks = <Track>[_neteaseTrack('n2', '歌二')];
+    second.fm;
+    await second.flush();
+    await second.flush();
+    expect(second.state.active, isTrue);
+    expect(second.container.read(playerControllerProvider).queue, hasLength(1));
+    expect(second.state.hasOptions, isFalse);
+    expect(second.state.optionId, 'scene:FOCUS');
+    expect(second.gateway.fmTrackRequests, isEmpty);
+
+    // 插件晚一步就绪：应自动补歌，并重新加载听歌模式/场景目录，保留原场景选项。
+    second.setPluginReady(true);
+    await second.flush();
+    await second.flush();
+    final player = second.container.read(playerControllerProvider);
+    expect(player.queue, hasLength(2));
+    expect(second.gateway.fmTrackRequests.single.channelId, 'fm');
+    expect(second.gateway.fmTrackRequests.single.optionId, 'scene:FOCUS');
+    expect(second.state.optionId, 'scene:FOCUS');
+    expect(second.state.hasOptions, isTrue);
+    expect(second.state.optionsError, isNull);
+    expect(second.state.optionsLoading, isFalse);
+    expect(second.state.options.groups.map((group) => group.title), <String>[
+      '听歌模式',
+      '场景模式',
+    ]);
+    expect(second.gateway.fmOptionChannels, contains('fm'));
+  });
+
+  test('网易云私人漫游冷启动恢复：首批没歌时点续播，唱完最后这首仍接上下一首', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('netease'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmOptions = _neteaseCatalog();
+    first.gateway.fmTracks = <Track>[_neteaseTrack('n1', '歌一')];
+    await first.fm.openChannel(_neteaseFm);
+    await first.flush();
+    await first.fm.selectOption('scene:FOCUS');
+    await first.flush();
+    first.dispose();
+
+    final second = _Harness(
+      active: _active('netease'),
+      storeOverride: sharedStore,
+    );
+    addTearDown(second.dispose);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmOptions = _neteaseCatalog();
+    second.gateway.fmTracks = const <Track>[];
+    second.gateway.fmFeedbackTracks = <Track>[_neteaseTrack('n2', '歌二')];
+    second.fm;
+    await second.flush();
+    await second.flush();
+    expect(second.container.read(playerControllerProvider).queue, hasLength(1));
+    expect(second.state.optionId, 'scene:FOCUS');
+
+    await second.player.resume();
+    await second.flush();
+    second.engine.emit(const EngineEndedEvent());
+    await second.flush();
+    await second.flush();
+    final after = second.container.read(playerControllerProvider);
+    expect(after.queueOrigin, 'fm');
+    expect(after.queue.map((track) => track.id), <String>[
+      'netease:n1',
+      'netease:n2',
+    ]);
+    expect(after.track?.id, 'netease:n2');
+    expect(after.status, PlaybackStatus.playing);
+    expect(second.gateway.fmFeedbacks, isNotEmpty);
+    expect(second.gateway.fmFeedbacks.last.optionId, 'scene:FOCUS');
+  });
+
+  test('酷狗私人 FM 冷启动恢复：插件晚就绪时仍按原频道补歌', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('kugou'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmTracks = <Track>[kTrackA, kTrackB];
+    await first.fm.selectMode(FmMode.small);
+    await first.fm.start();
+    await first.flush();
+    expect(first.container.read(playerControllerProvider).queueOrigin, 'fm');
+    expect(first.state.mode.id, 'small');
+    first.dispose();
+
+    final second = _Harness(
+      active: _active('kugou'),
+      storeOverride: sharedStore,
+      pluginReady: false,
+    );
+    addTearDown(second.dispose);
+    final keepAlive = second.container.listen(fmControllerProvider, (_, _) {});
+    addTearDown(keepAlive.close);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmTracks = <Track>[kTrackC];
+    second.fm;
+    await second.flush();
+    await second.flush();
+
+    var player = second.container.read(playerControllerProvider);
+    expect(player.track?.id, kTrackA.id);
+    expect(player.queue, hasLength(2));
+    expect(player.queueOrigin, 'fm');
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'small');
+    expect(second.gateway.fmTrackRequests, isEmpty);
+
+    second.setPluginReady(true);
+    await second.flush();
+    await second.flush();
+    player = second.container.read(playerControllerProvider);
+    expect(player.queue, hasLength(3));
+    expect(second.gateway.fmTrackRequests.single.channelId, 'small');
+    expect(second.gateway.fmTrackRequests.single.optionId, isEmpty);
+    expect(second.gateway.fmRequestedSources, contains('kugou'));
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'small');
+  });
+
+  test('酷狗私人 FM 冷启动恢复：插件还没起完时账号来源短暂落到别家也不丢恢复', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('kugou'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmTracks = <Track>[kTrackA, kTrackB];
+    await first.fm.selectMode(FmMode.small);
+    await first.fm.start();
+    await first.flush();
+    first.dispose();
+
+    // 真实冷启动第一帧插件都没运行时，activeAccount 是默认过渡态（来源酷狗但插件未就绪）。
+    final second = _Harness(
+      active: const ActiveAccount(state: AccountState(ready: true)),
+      storeOverride: sharedStore,
+      pluginReady: false,
+    );
+    addTearDown(second.dispose);
+    final keepAlive = second.container.listen(fmControllerProvider, (_, _) {});
+    addTearDown(keepAlive.close);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmTracks = <Track>[kTrackC];
+    second.fm;
+    await second.flush();
+    await second.flush();
+    expect(second.state.active, isFalse, reason: '插件和账号还没就绪时不能提前接管');
+
+    // 内置插件按顺序启动，先跑起来的 QQ 会短暂成为当前来源，随后才回到上次选中的酷狗。
+    second.switchActive(_active('qq'));
+    await second.flush();
+    second.switchActive(_active('kugou'));
+    second.setPluginReady(true);
+    await second.flush();
+    await second.flush();
+
+    final player = second.container.read(playerControllerProvider);
+    expect(player.track?.id, kTrackA.id);
+    expect(player.queueOrigin, 'fm');
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'small');
+    expect(player.queue, hasLength(3));
+    expect(second.gateway.fmTrackRequests.last.channelId, 'small');
+  });
+
+  test('酷狗私人 FM 冷启动恢复：只装酷狗插件、来源一直未就绪后恢复也能接管', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('kugou'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmTracks = <Track>[kTrackA, kTrackB];
+    await first.fm.selectMode(FmMode.small);
+    await first.fm.start();
+    await first.flush();
+    first.dispose();
+
+    final second = _Harness(
+      active: const ActiveAccount(state: AccountState(ready: true)),
+      storeOverride: sharedStore,
+      pluginReady: false,
+    );
+    addTearDown(second.dispose);
+    final keepAlive = second.container.listen(fmControllerProvider, (_, _) {});
+    addTearDown(keepAlive.close);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmTracks = <Track>[kTrackC];
+    second.fm;
+    await second.flush();
+    await second.flush();
+    expect(second.state.active, isFalse);
+
+    // 没有其它插件抢来源：同是酷狗，从「插件未就绪」变成「就绪」时补接管。
+    second.switchActive(_active('kugou'));
+    await second.flush();
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'small');
+    second.setPluginReady(true);
+    await second.flush();
+    await second.flush();
+    final player = second.container.read(playerControllerProvider);
+    expect(player.queue, hasLength(3));
+    expect(second.gateway.fmTrackRequests.single.channelId, 'small');
   });
 }

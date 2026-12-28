@@ -47,6 +47,13 @@ android {
         }
     }
 
+    // 下载优先版：安装时释放原生库，APK 内使用 Deflate 无损压缩；不改变库内容。
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {

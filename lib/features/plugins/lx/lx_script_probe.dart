@@ -127,10 +127,10 @@ class LxScriptProber {
         );
       });
       if (platforms.isEmpty) {
-        throw lxError(
-          'lx-unsupported-platform',
-          '该脚本没有声明可颂支持的平台（QQ 音乐 / 酷狗音乐 / 酷我音乐）',
-        );
+        final supported = kLxSupportedPlatforms
+            .map((id) => kLxPlatformLabels[id] ?? id)
+            .join(' / ');
+        throw lxError('lx-unsupported-platform', '该脚本没有声明可颂支持的平台（$supported）');
       }
       return LxScriptProbeResult(
         meta: parseLxScriptMeta(code),

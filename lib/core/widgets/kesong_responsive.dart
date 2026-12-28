@@ -37,7 +37,7 @@ double kesongLandscapeDockBottom(BuildContext context) {
   return bottomSafe > 0 ? bottomSafe * 0.56 : 12.0;
 }
 
-/// 壳层给主内容区让位的左右 padding（页面自身还有 KesongGutter.page 内边距，
+/// 壳层给主内容区让位的左右 padding（页面自身还有 KesongGutter.page 内边距，此处扣除它使页面内容恰好落在画板 x=136 ~ 右22pt 的位置，不重复叠加 gutter）。
 double kesongLandscapeBodyPaddingLeft(BuildContext context) =>
     math.max(0.0, kesongLandscapeContentLeft(context) - KesongGutter.page);
 double kesongLandscapeBodyPaddingRight(BuildContext context) =>

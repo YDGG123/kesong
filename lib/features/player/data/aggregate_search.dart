@@ -1,3 +1,4 @@
+import '../models/search_playlist.dart';
 import '../models/track.dart';
 import 'source_models.dart';
 
@@ -222,4 +223,196 @@ int qualityOf(String? quality) {
     default:
       return 0;
   }
+}
+
+/// 单个来源的歌单搜索状态（含不支持/需要登录等分类）。
+class SourcePlaylistSearchState {
+  const SourcePlaylistSearchState({
+    required this.source,
+    required this.ok,
+    required this.count,
+    required this.total,
+    required this.elapsedMs,
+    this.hasMore,
+    this.error,
+    this.errorCode,
+  });
+
+  final MusicSource source;
+  final bool ok;
+  final int count;
+  final int total;
+  final int elapsedMs;
+  final bool? hasMore;
+  final String? error;
+  final String? errorCode;
+
+  bool get isUnsupported =>
+      !ok &&
+      (errorCode == kSourceErrorUnsupported || errorCode == 'not-implemented');
+
+  bool get isAuthRequired => !ok && errorCode == kSourceErrorAuthRequired;
+}
+
+class AggregatePlaylistSearchResult {
+  const AggregatePlaylistSearchResult({
+    required this.items,
+    required this.total,
+    required this.states,
+    required this.rawCount,
+    required this.elapsedMs,
+  });
+
+  final List<SearchPlaylist> items;
+  final int total;
+  final List<SourcePlaylistSearchState> states;
+  final int rawCount;
+  final int elapsedMs;
+
+  bool get allFailed => states.isNotEmpty && states.every((state) => !state.ok);
+
+  List<SourcePlaylistSearchState> get failed =>
+      states.where((state) => !state.ok).toList(growable: false);
+
+  bool hasMore({required int page, required int pageSize}) {
+    for (final state in states) {
+      if (!state.ok) continue;
+      final explicit = state.hasMore;
+      if (explicit != null) {
+        if (explicit) return true;
+        continue;
+      }
+      if (state.count >= pageSize) return true;
+      if (state.total > page * pageSize) return true;
+    }
+    return false;
+  }
+}
+
+/// 歌单搜索聚合：各源并发、单源失败/不支持/需登录都不影响其他源。
+Future<AggregatePlaylistSearchResult> searchPlaylistsAcrossSources(
+  Map<MusicSource, MusicSourceClient> clients,
+  String keyword, {
+  MusicSource? only,
+  int page = 1,
+  int pageSize = 20,
+}) async {
+  final started = Stopwatch()..start();
+  final sources = only == null
+      ? clients.keys.toList(growable: false)
+      : <MusicSource>[only].where(clients.containsKey).toList(growable: false);
+  final outcomes = await Future.wait(
+    sources.map(
+      (source) =>
+          _searchPlaylistsOne(clients[source]!, keyword, page, pageSize),
+    ),
+  );
+  final states = <SourcePlaylistSearchState>[];
+  final okLists = <List<SearchPlaylist>>[];
+  var rawCount = 0;
+  for (final outcome in outcomes) {
+    states.add(outcome.state);
+    if (outcome.state.ok) {
+      okLists.add(outcome.playlists);
+      rawCount += outcome.playlists.length;
+    }
+  }
+  final items = <SearchPlaylist>[];
+  final maxLength = okLists.fold<int>(
+    0,
+    (max, list) => list.length > max ? list.length : max,
+  );
+  for (var i = 0; i < maxLength; i++) {
+    for (final list in okLists) {
+      if (i < list.length) items.add(list[i]);
+    }
+  }
+  final total = states
+      .where((state) => state.ok)
+      .fold<int>(0, (sum, state) => sum + state.total);
+  return AggregatePlaylistSearchResult(
+    items: List<SearchPlaylist>.unmodifiable(items),
+    total: total,
+    states: List<SourcePlaylistSearchState>.unmodifiable(states),
+    rawCount: rawCount,
+    elapsedMs: started.elapsedMilliseconds,
+  );
+}
+
+Future<_PlaylistSourceOutcome> _searchPlaylistsOne(
+  MusicSourceClient client,
+  String keyword,
+  int page,
+  int pageSize,
+) async {
+  final watch = Stopwatch()..start();
+  if (client is! PlaylistSourceClient) {
+    return _PlaylistSourceOutcome.failed(
+      client.source,
+      '${client.source.label} 暂不支持搜索歌单',
+      kSourceErrorUnsupported,
+      watch.elapsedMilliseconds,
+    );
+  }
+  try {
+    final result = await (client as PlaylistSourceClient).searchPlaylists(
+      keyword,
+      page: page,
+      pageSize: pageSize,
+    );
+    return _PlaylistSourceOutcome(
+      source: client.source,
+      playlists: result.playlists,
+      state: SourcePlaylistSearchState(
+        source: client.source,
+        ok: true,
+        count: result.playlists.length,
+        total: result.total,
+        hasMore: result.hasMore,
+        elapsedMs: watch.elapsedMilliseconds,
+      ),
+    );
+  } on SourceException catch (error) {
+    return _PlaylistSourceOutcome.failed(
+      client.source,
+      error.message,
+      error.code,
+      watch.elapsedMilliseconds,
+    );
+  } catch (error) {
+    return _PlaylistSourceOutcome.failed(
+      client.source,
+      '歌单搜索失败：$error',
+      null,
+      watch.elapsedMilliseconds,
+    );
+  }
+}
+
+class _PlaylistSourceOutcome {
+  _PlaylistSourceOutcome({
+    required this.source,
+    required this.playlists,
+    required this.state,
+  });
+
+  _PlaylistSourceOutcome.failed(
+    this.source,
+    String? error,
+    String? errorCode,
+    int elapsedMs,
+  ) : playlists = const <SearchPlaylist>[],
+      state = SourcePlaylistSearchState(
+        source: source,
+        ok: false,
+        count: 0,
+        total: 0,
+        elapsedMs: elapsedMs,
+        error: error,
+        errorCode: errorCode,
+      );
+
+  final MusicSource source;
+  final List<SearchPlaylist> playlists;
+  final SourcePlaylistSearchState state;
 }

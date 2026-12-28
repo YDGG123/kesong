@@ -180,7 +180,7 @@ final initialAppSettingsProvider = Provider<AppSettings>(
   (ref) => const AppSettings(),
 );
 
-/// 后台仍未完成的启动读取。首帧预读超时时，等它返回后再补挂本地设置；
+/// 后台仍未完成的启动读取。首帧预读超时时，等它返回后再补挂本地设置。
 final initialAppSettingsLoadProvider = Provider<Future<AppSettings>?>(
   (ref) => null,
 );

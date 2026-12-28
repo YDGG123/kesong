@@ -6,7 +6,7 @@ import '../../../core/artifacts/artifact_downloader.dart';
 import '../../../core/storage/key_value_store.dart';
 import '../models/plugin_manifest.dart';
 
-/// 插件源配置在 KV 里的键（§11）。
+/// 插件源配置在 KV 里的键。
 const String kPluginSourcesKey = 'kesong.plugins.sources.v1';
 
 /// 最近一次成功拉取的插件源索引缓存（离线/重启后仍可展示，减少请求）。
