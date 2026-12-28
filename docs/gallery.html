@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-style="cream" data-mode="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>界面画廊 · 可颂音乐 Kesong Music</title>
+<meta name="description" content="可颂音乐界面画廊：奶油烘焙与琉璃果冻两套主题，发现、搜索、播放、歌词、我的音乐、插件、设置与手机横屏，一次翻完 1.0.9 界面截图。">
+<meta name="theme-color" content="#FAF6F2">
+<link rel="canonical" href="https://ydgg123.cv/gallery.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ydgg123.cv/gallery.html">
+<meta property="og:title" content="界面画廊 · 可颂音乐 Kesong Music">
+<meta property="og:description" content="两套主题、五个分组、十七张界面截图，慢慢翻。">
+<meta property="og:image" content="https://ydgg123.cv/assets/og-cover.jpg">
+<link rel="icon" href="assets/favicon.png" sizes="64x64" type="image/png">
+<link rel="icon" href="assets/apple-touch-icon.png" sizes="180x180" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/noto-sans-sc.woff2?v=20261225" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/nunito.woff2?v=20261225" as="font" type="font/woff2" crossorigin>
+<script>
+(function(){
+  var d=document.documentElement;
+  d.classList.add('js');
+  try{
+    var s=localStorage.getItem('ks-site-style');
+    var m=localStorage.getItem('ks-site-mode');
+    if(s==='cream'||s==='jelly') d.setAttribute('data-style',s);
+    if(m==='light'||m==='dark') d.setAttribute('data-mode',m);
+  }catch(e){}
+})();
+</script>
+<style>
+@font-face{font-family:"Noto Sans SC";src:url("assets/fonts/noto-sans-sc.woff2?v=20261225") format("woff2");font-weight:400 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Nunito";src:url("assets/fonts/nunito.woff2?v=20261225") format("woff2");font-weight:700 900;font-style:normal;font-display:swap}
+/* ============================================================
+   可颂音乐官网 · 界面画廊
+   与首页共用主题变量：奶油烘焙 cream / 琉璃果冻 jelly × 浅色 / 深色
+   ============================================================ */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --container:1180px;
+  --header-h:72px;
+  --radius-xl:38px; --radius-lg:28px; --radius-md:20px; --radius-sm:14px; --pill:999px;
+  --ease:cubic-bezier(.22,.8,.28,1);
+}
+html[data-style="cream"][data-mode="light"]{
+  color-scheme:light;
+  --bg:#FAF6F2; --bg-soft:#F3ECE6; --surface:#FFFFFF; --surface-soft:#FBF7F4;
+  --ink:#3B2F28; --ink-soft:#65574E; --muted:#7C6F67;
+  --accent:#E5896F; --accent-ink:#A84831; --accent-soft:#FBECE6;
+  --peach:#F2B65E; --peach-soft:#FFF1DA; --sky:#A8C3B4; --sky-soft:#EAF2ED;
+  --border:rgba(59,47,40,.10); --border-strong:rgba(59,47,40,.16);
+  --glass:rgba(255,255,255,.76); --glass-strong:rgba(255,255,255,.9);
+  --btn-bg:#A84831; --btn-ink:#FFFFFF;
+  --phone-frame:#33251F;
+  --shadow:0 26px 64px rgba(139,91,61,.13);
+  --shadow-soft:0 12px 34px rgba(139,91,61,.09);
+  --glow-one:rgba(232,153,123,.34); --glow-two:rgba(168,195,180,.34); --glow-three:rgba(242,182,94,.22);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#FBF7F3,#F7F0E9);
+}
+html[data-style="cream"][data-mode="dark"]{
+  color-scheme:dark;
+  --bg:#17120F; --bg-soft:#1E1714; --surface:#221B17; --surface-soft:#2A211C;
+  --ink:#F3E9E3; --ink-soft:#D7C8BF; --muted:#A99A90;
+  --accent:#EF9C82; --accent-ink:#F6B7A2; --accent-soft:#2E221D;
+  --peach:#F5C27A; --peach-soft:#33271A; --sky:#8FBBA6; --sky-soft:#1E2C25;
+  --border:rgba(243,233,227,.11); --border-strong:rgba(243,233,227,.18);
+  --glass:rgba(30,23,19,.72); --glass-strong:rgba(34,27,23,.9);
+  --btn-bg:#F0A08A; --btn-ink:#2A120A;
+  --phone-frame:#090706;
+  --shadow:0 26px 64px rgba(0,0,0,.38);
+  --shadow-soft:0 12px 34px rgba(0,0,0,.28);
+  --glow-one:rgba(239,156,130,.15); --glow-two:rgba(143,187,166,.10); --glow-three:rgba(245,194,122,.08);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#17120F,#1B1411);
+}
+html[data-style="jelly"][data-mode="light"]{
+  color-scheme:light;
+  --bg:#F4FBF8; --bg-soft:#E8F5F0; --surface:#FFFFFF; --surface-soft:#F7FCFA;
+  --ink:#16302B; --ink-soft:#42605A; --muted:#5B756F;
+  --accent:#087868; --accent-ink:#076458; --accent-soft:#DDF4EE;
+  --peach:#FF9E7E; --peach-soft:#FFE8E0; --sky:#77B4FF; --sky-soft:#E8F2FF;
+  --border:rgba(22,48,43,.11); --border-strong:rgba(22,48,43,.17);
+  --glass:rgba(255,255,255,.76); --glass-strong:rgba(255,255,255,.9);
+  --btn-bg:#087868; --btn-ink:#FFFFFF;
+  --phone-frame:#123B36;
+  --shadow:0 26px 64px rgba(8,120,104,.13);
+  --shadow-soft:0 12px 34px rgba(8,120,104,.09);
+  --glow-one:rgba(119,180,255,.25); --glow-two:rgba(255,158,126,.22); --glow-three:rgba(91,220,196,.2);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#F6FCFA,#EEF8F5);
+}
+html[data-style="jelly"][data-mode="dark"]{
+  color-scheme:dark;
+  --bg:#0D2226; --bg-soft:#102A2E; --surface:#123034; --surface-soft:#163A3D;
+  --ink:#EDF9F5; --ink-soft:#BFD8D1; --muted:#9DBAB3;
+  --accent:#5BDCC4; --accent-ink:#86E9D6; --accent-soft:#123B36;
+  --peach:#FFB196; --peach-soft:#372A25; --sky:#8FC2FF; --sky-soft:#1A3348;
+  --border:rgba(237,249,245,.11); --border-strong:rgba(237,249,245,.18);
+  --glass:rgba(13,34,38,.72); --glass-strong:rgba(18,48,52,.9);
+  --btn-bg:#5BDCC4; --btn-ink:#062B26;
+  --phone-frame:#051214;
+  --shadow:0 26px 64px rgba(0,0,0,.42);
+  --shadow-soft:0 12px 34px rgba(0,0,0,.3);
+  --glow-one:rgba(91,220,196,.14); --glow-two:rgba(143,194,255,.12); --glow-three:rgba(255,177,150,.08);
+  --hero-bg:radial-gradient(1100px 620px at 82% 8%,var(--glow-one),transparent 62%),radial-gradient(900px 620px at 8% 38%,var(--glow-two),transparent 60%),linear-gradient(180deg,#0D2226,#0F272B);
+}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--header-h) + 78px)}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  transition:background-color .35s var(--ease),color .35s var(--ease);
+}
+img{max-width:100%;display:block}
+.theme-img.theme-jelly{display:none}
+html[data-style="jelly"] .theme-img.theme-cream{display:none}
+html[data-style="jelly"] .theme-img.theme-jelly{display:block}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+::selection{background:var(--accent-soft);color:var(--ink)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:8px}
+.skip{position:absolute;left:16px;top:-80px;z-index:220;background:var(--btn-bg);color:var(--btn-ink);padding:10px 18px;border-radius:var(--pill);font-weight:800;transition:top .2s}
+.skip:focus{top:12px}
+.wrap{width:min(var(--container),calc(100% - 40px));margin-inline:auto}
+.icon{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.18em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 顶部导航 ---------- */
+.site-header{position:sticky;top:0;z-index:100;background:var(--glass);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border-bottom:1px solid var(--border)}
+.header-inner{height:var(--header-h);display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:11px;flex:none}
+.brand img{width:40px;height:40px;border-radius:13px;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+.brand-text{display:flex;flex-direction:column;line-height:1.16}
+.brand-text b{font-size:16px;font-weight:900;letter-spacing:.01em}
+.brand-text small{font-family:"Nunito",sans-serif;font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.nav{display:flex;align-items:center;gap:4px;margin-left:auto}
+.nav a{padding:9px 14px;border-radius:var(--pill);font-size:14px;font-weight:700;color:var(--ink-soft);transition:background .2s,color .2s}
+.nav a:hover,.nav a:focus-visible{background:var(--accent-soft);color:var(--accent-ink)}
+.nav a.nav-back{color:var(--accent-ink);background:var(--accent-soft);margin-right:4px}
+.nav a.nav-back .icon{transform:rotate(180deg)}
+.header-actions{display:flex;align-items:center;gap:8px;flex:none}
+.style-switch{display:flex;padding:4px;border-radius:var(--pill);background:var(--surface-soft);border:1px solid var(--border)}
+.style-switch button{height:34px;padding:0 13px;border:0;background:transparent;border-radius:var(--pill);font-size:12.5px;font-weight:800;color:var(--muted);cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+.style-switch button[aria-pressed="true"]{background:var(--surface);color:var(--accent-ink);box-shadow:0 4px 12px rgba(0,0,0,.08)}
+.icon-btn{width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--surface-soft);display:grid;place-items:center;cursor:pointer;transition:transform .2s var(--ease),background .2s}
+.icon-btn:hover{transform:translateY(-2px);background:var(--accent-soft)}
+.icon-btn svg{width:19px;height:19px}
+.mode-moon{display:none}
+html[data-mode="dark"] .mode-sun{display:none}
+html[data-mode="dark"] .mode-moon{display:block}
+
+/* ---------- 按钮 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 22px;border-radius:var(--pill);border:1px solid transparent;font-size:14.5px;font-weight:900;cursor:pointer;transition:transform .22s var(--ease),box-shadow .22s var(--ease),background .2s,border-color .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:var(--btn-bg);color:var(--btn-ink);box-shadow:0 12px 26px rgba(0,0,0,.14)}
+.btn-primary:hover{box-shadow:0 16px 32px rgba(0,0,0,.2)}
+.btn-ghost{background:var(--glass);color:var(--ink);border-color:var(--border-strong);backdrop-filter:blur(12px)}
+.btn-ghost:hover{background:var(--surface)}
+
+/* ---------- 页头 ---------- */
+.page-hero{position:relative;overflow:hidden;background:var(--hero-bg);border-bottom:1px solid var(--border)}
+.hero-inner{position:relative;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:40px;align-items:center;padding:58px 0 60px}
+.hero-copy{position:relative;z-index:2;min-width:0}
+.back-chip{display:inline-flex;align-items:center;gap:7px;margin-bottom:18px;padding:8px 14px;border-radius:var(--pill);background:var(--glass-strong);border:1px solid var(--border);box-shadow:var(--shadow-soft);font-size:12.5px;font-weight:800;color:var(--accent-ink);transition:transform .2s var(--ease),border-color .2s}
+.back-chip:hover{transform:translateX(-2px);border-color:var(--accent)}
+.back-chip .icon{width:15px;height:15px;transform:rotate(180deg)}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;padding:8px 14px;border-radius:var(--pill);background:var(--glass);border:1px solid var(--border);box-shadow:var(--shadow-soft);font-size:12.5px;font-weight:800;color:var(--ink-soft);backdrop-filter:blur(12px)}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.page-hero h1{font-size:clamp(2.25rem,4.25vw,3.55rem);line-height:1.16;letter-spacing:-.025em;font-weight:900;margin-top:20px}
+.page-hero h1 .hl{color:var(--accent-ink);position:relative;display:inline-block}
+.page-hero h1 .hl::after{content:"";position:absolute;left:2%;right:0;bottom:2px;height:.16em;border-radius:99px;background:var(--accent);opacity:.28;z-index:-1}
+.hero-lead{max-width:560px;margin-top:18px;color:var(--ink-soft);font-size:16px;line-height:1.85}
+.hero-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.hero-pills span{display:inline-flex;align-items:center;padding:6px 12px;border-radius:var(--pill);border:1px solid var(--border);background:var(--surface-soft);font-size:12px;font-weight:700;color:var(--ink-soft)}
+.hero-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.hero-art{position:relative;height:390px;min-width:0;display:flex;align-items:center;justify-content:center}
+.art-blob{position:absolute;width:380px;height:330px;border-radius:48% 52% 46% 54%/54% 44% 56% 46%;background:linear-gradient(145deg,var(--accent-soft),var(--peach-soft) 55%,var(--sky-soft));box-shadow:var(--shadow);opacity:.9}
+.art-card{position:absolute;width:168px;aspect-ratio:9/20;border-radius:26px;border:6px solid var(--phone-frame);overflow:hidden;background:var(--surface-soft);box-shadow:0 24px 48px rgba(0,0,0,.22)}
+.art-card img{width:100%;height:100%;object-fit:cover}
+.art-a{transform:translateX(-126px) rotate(-8deg);z-index:1}
+.art-b{width:180px;transform:translateY(-10px);z-index:3}
+.art-c{transform:translateX(128px) rotate(8deg);z-index:2}
+.art-badge{position:absolute;right:4%;bottom:26px;z-index:4;display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border-radius:var(--pill);background:var(--glass-strong);border:1px solid var(--border);box-shadow:var(--shadow-soft);font-size:12px;font-weight:800;color:var(--accent-ink);backdrop-filter:blur(12px);white-space:nowrap}
+
+/* ---------- 筛选条 ---------- */
+.filter-shell{position:sticky;top:var(--header-h);z-index:60;background:var(--glass);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-bottom:1px solid var(--border)}
+.filter-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0}
+.filter-chips{display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 1px}
+.filter-chips::-webkit-scrollbar{display:none}
+.filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:var(--pill);border:1px solid var(--border);background:var(--surface-soft);font-size:13px;font-weight:800;color:var(--ink-soft);cursor:pointer;white-space:nowrap;transition:background .2s,color .2s,border-color .2s,transform .2s var(--ease)}
+.filter-chip:hover{transform:translateY(-1px);border-color:var(--accent);color:var(--accent-ink)}
+.filter-chip[aria-pressed="true"]{background:var(--btn-bg);border-color:transparent;color:var(--btn-ink);box-shadow:0 8px 18px rgba(0,0,0,.12)}
+.filter-chip .count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--surface);color:var(--muted);font-family:"Nunito","Noto Sans SC",sans-serif;font-size:11px;font-weight:800;line-height:1}
+.filter-chip[aria-pressed="true"] .count{background:rgba(255,255,255,.22);color:inherit}
+.filter-note{flex:none;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+
+/* ---------- 画廊分组 ---------- */
+.gallery-main{padding:10px 0 76px}
+.gallery-group{padding:44px 0 6px}
+.gallery-group+.gallery-group{border-top:1px solid var(--border)}
+.group-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:22px}
+.group-head>div{max-width:680px}
+.group-tag{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:var(--pill);background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:900;letter-spacing:.02em}
+.group-head h2{font-size:clamp(1.55rem,2.7vw,2.15rem);line-height:1.25;letter-spacing:-.02em;font-weight:900;margin-top:12px}
+.group-head p{font-size:13.5px;line-height:1.8;color:var(--ink-soft);margin-top:8px}
+.group-count{flex:none;padding:7px 13px;border-radius:var(--pill);background:var(--surface-soft);border:1px solid var(--border);font-family:"Nunito","Noto Sans SC",sans-serif;font-size:12px;font-weight:800;color:var(--muted);white-space:nowrap}
+.shot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:20px;align-items:start}
+.g-card{margin:0;display:flex;flex-direction:column;padding:14px 14px 17px;border-radius:27px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft);transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.g-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.g-open{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;-webkit-tap-highlight-color:transparent;border-radius:24px}
+.g-frame{position:relative;width:100%;max-width:232px;margin:0 auto;aspect-ratio:9/20;border-radius:28px;border:6px solid var(--phone-frame);background:var(--surface-soft);overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.16);transition:box-shadow .25s var(--ease)}
+.g-frame img{width:100%;height:100%;object-fit:cover;background:var(--surface-soft)}
+.g-open:hover .g-frame{box-shadow:0 16px 36px rgba(0,0,0,.22)}
+.g-card figcaption{padding:13px 2px 0;text-align:center}
+.g-title{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:14px;font-weight:900;line-height:1.4}
+.g-tags{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+.g-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:99px;font-size:10px;font-weight:800;line-height:1;white-space:nowrap}
+.g-tag.tag-cream{background:var(--peach-soft);color:var(--ink-soft)}
+.g-tag.tag-jelly{background:var(--accent-soft);color:var(--accent-ink)}
+.g-tag.tag-fresh{background:var(--btn-bg);color:var(--btn-ink)}
+.g-card figcaption p{margin:6px auto 0;max-width:260px;font-size:12px;line-height:1.7;color:var(--muted)}
+[hidden]{display:none!important}
+
+/* ---------- 横屏大图卡 ---------- */
+.land-grid{display:grid;gap:20px}
+.land-card{margin:0;padding:14px;border-radius:29px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-soft);transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.land-card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
+.land-open{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:22px;overflow:hidden;border:1px solid var(--border);box-shadow:0 14px 30px rgba(0,0,0,.12);-webkit-tap-highlight-color:transparent}
+.land-open img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+.land-card figcaption{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 18px;padding:15px 6px 4px}
+.land-copy{min-width:0;flex:1 1 280px}
+.land-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:16px;font-weight:900}
+.land-copy p{font-size:12.5px;line-height:1.75;color:var(--muted);margin-top:5px;max-width:680px}
+
+/* ---------- 底部提示 ---------- */
+.gallery-foot{margin-top:42px;text-align:center}
+.gallery-foot p{font-size:13px;color:var(--muted);line-height:1.8}
+.gallery-foot .btn{margin-top:16px}
+.empty-state{margin:50px auto;padding:30px;max-width:520px;text-align:center;border-radius:26px;background:var(--surface);border:1px dashed var(--border-strong);color:var(--ink-soft)}
+.empty-state b{display:block;font-size:16px;font-weight:900;color:var(--ink);margin-bottom:6px}
+
+/* ---------- 页脚 ---------- */
+.site-footer{background:var(--surface-soft);border-top:1px solid var(--border);padding:48px 0 24px}
+.footer-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:30px}
+.footer-brand .brand{margin-bottom:13px}
+.footer-brand p{max-width:330px;font-size:13px;line-height:1.75;color:var(--muted)}
+.footer-col h4{font-size:12.5px;font-weight:900;letter-spacing:.04em;color:var(--ink);margin-bottom:12px}
+.footer-col ul{margin:0;padding:0;list-style:none;display:grid;gap:9px}
+.footer-col a{font-size:13px;color:var(--ink-soft);font-weight:600}
+.footer-col a:hover{color:var(--accent-ink)}
+.footer-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:34px;padding-top:18px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
+.footer-bottom .brand-mini{display:inline-flex;align-items:center;gap:7px}
+.footer-bottom img{width:20px;height:20px;border-radius:6px}
+
+/* ---------- 弹窗 / 灯箱 ---------- */
+dialog{border:0;padding:0;background:transparent;max-width:min(920px,calc(100vw - 32px));width:100%}
+dialog::backdrop{background:rgba(18,12,9,.45);backdrop-filter:blur(6px)}
+dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
+.lightbox-card{position:relative;border-radius:30px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);padding:16px 18px 20px;color:var(--ink);animation:lbIn .24s var(--ease)}
+@keyframes lbIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.lb-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 12px}
+.lb-title{display:flex;align-items:baseline;gap:10px;min-width:0}
+.lb-title b{font-size:17px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-title span{font-family:"Nunito",sans-serif;font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.04em;white-space:nowrap}
+.dialog-close{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:var(--surface-soft);cursor:pointer;display:grid;place-items:center;flex:none}
+.dialog-close:hover{background:var(--accent-soft);color:var(--accent-ink)}
+.lb-stage{position:relative;display:flex;align-items:center;justify-content:center;background:var(--bg-soft);border:1px solid var(--border);border-radius:22px;padding:18px 58px;min-height:240px}
+.lb-stage img{width:auto;max-width:100%;height:min(64vh,620px);aspect-ratio:9/20;object-fit:cover;border-radius:26px;border:6px solid var(--phone-frame);background:var(--phone-frame);box-shadow:0 18px 40px rgba(0,0,0,.22)}
+.lb-stage.is-landscape{padding:18px 58px;background:var(--surface-soft)}
+.lb-stage.is-landscape img{width:100%;max-width:780px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:20px;border:1px solid var(--border);background:var(--bg-soft);box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--border-strong);background:var(--glass-strong);backdrop-filter:blur(10px);display:grid;place-items:center;cursor:pointer;z-index:2;transition:transform .2s var(--ease),background .2s}
+.lb-nav:hover{background:var(--surface);transform:translateY(-50%) scale(1.06)}
+.lb-nav .icon{width:19px;height:19px}
+.lb-prev{left:12px}.lb-prev .icon{transform:rotate(180deg)}.lb-next{right:12px}
+.lb-desc{margin:14px 6px 2px;font-size:13.5px;line-height:1.75;color:var(--ink-soft);text-align:center}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:1040px){
+  .nav a{padding:8px 10px;font-size:13px}
+  .style-switch button{padding:0 10px}
+  .hero-inner{gap:24px}
+  .hero-art{height:350px}
+  .art-card{width:148px}
+  .art-b{width:160px}
+  .art-a{transform:translateX(-108px) rotate(-8deg)}
+  .art-c{transform:translateX(110px) rotate(8deg)}
+  .shot-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+  .filter-note{display:none}
+}
+@media (max-width:860px){
+  .nav{display:none}
+  .header-actions{margin-left:auto}
+  .hero-inner{grid-template-columns:1fr;padding:42px 0 46px}
+  .hero-art{display:none}
+  .hero-lead{font-size:15px}
+  .filter-inner{padding:10px 0}
+  .footer-grid{grid-template-columns:1fr 1fr}
+  .footer-brand{grid-column:1/-1}
+  .lb-stage{padding:16px 52px}
+  .lb-stage.is-landscape{padding:16px 52px}
+}
+@media (max-width:600px){
+  :root{--header-h:64px}
+  .wrap{width:min(var(--container),calc(100% - 28px))}
+  .brand img{width:36px;height:36px;border-radius:12px}
+  .brand-text b{font-size:15px}
+  .brand-text small{font-size:9.5px}
+  .style-switch{padding:3px}
+  .style-switch button{height:32px;padding:0 9px;font-size:11.5px}
+  .header-inner{gap:10px}
+  .icon-btn{width:36px;height:36px}
+  .icon-btn svg{width:17px;height:17px}
+  .page-hero h1{font-size:clamp(1.95rem,9vw,2.65rem);margin-top:16px}
+  .hero-lead{font-size:14.5px;line-height:1.8}
+  .hero-cta .btn{min-height:44px}
+  .filter-shell{top:var(--header-h)}
+  .filter-chip{min-height:35px;padding:0 12px;font-size:12px}
+  .gallery-main{padding-bottom:54px}
+  .gallery-group{padding:32px 0 4px}
+  .group-head{align-items:flex-start;margin-bottom:16px}
+  .group-head h2{font-size:1.5rem}
+  .group-head p{font-size:12.5px}
+  .group-count{display:none}
+  .shot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .g-card{padding:10px 10px 14px;border-radius:22px}
+  .g-frame{max-width:none;border-width:5px;border-radius:22px}
+  .g-title{font-size:12.5px;gap:4px}
+  .g-tag{font-size:9px;min-height:18px;padding:0 6px}
+  .g-card figcaption{padding-top:10px}
+  .g-card figcaption p{font-size:10.5px;line-height:1.6;margin-top:4px}
+  .land-card{padding:10px;border-radius:23px}
+  .land-card figcaption{padding:12px 4px 2px}
+  .land-title{font-size:14px}
+  .land-copy p{font-size:11.5px}
+  .footer-grid{grid-template-columns:1fr;gap:22px}
+  .footer-bottom{flex-direction:column;align-items:flex-start}
+  .lb-stage,.lb-stage.is-landscape{padding:12px 42px;min-height:200px;border-radius:18px}
+  .lb-stage img{height:min(56vh,480px);border-radius:22px;border-width:5px}
+  .lb-nav{width:38px;height:38px}
+  .lb-prev{left:5px}.lb-next{right:5px}
+  .lb-desc{font-size:12.5px;margin-top:10px}
+}
+@media (max-width:360px){
+  .header-inner{gap:6px}
+  .brand{gap:8px}
+  .brand-text small{display:none}
+  .brand-text b{font-size:13.5px}
+  .style-switch{padding:2px}
+  .style-switch button{height:30px;padding:0 7px;font-size:11px}
+  .icon-btn{width:34px;height:34px}
+  .hero-cta .btn{padding:0 16px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<!-- 图标符号 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+</svg>
+
+<a class="skip" href="#gallery-list">跳到界面列表</a>
+
+<!-- 顶部导航 -->
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html" aria-label="返回可颂音乐官网">
+      <img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" decoding="async">
+      <img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" decoding="async">
+      <span class="brand-text"><b>可颂音乐</b><small>Kesong Music</small></span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a class="nav-back" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>返回官网</a>
+      <a href="index.html#gallery">精选界面</a>
+      <a href="index.html#landscape">手机横屏</a>
+      <a href="index.html#download">下载</a>
+    </nav>
+    <div class="header-actions">
+      <div class="style-switch" role="group" aria-label="主题风格">
+        <button type="button" data-set-style="cream" aria-pressed="true">奶油烘焙</button>
+        <button type="button" data-set-style="jelly" aria-pressed="false">琉璃果冻</button>
+      </div>
+      <button type="button" class="icon-btn" id="modeToggle" aria-label="切换浅色或深色模式" title="切换浅色 / 深色">
+        <svg class="icon mode-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+        <svg class="icon mode-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- 页头 -->
+  <section class="page-hero">
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <a class="back-chip" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>返回可颂音乐官网</a>
+        <div><span class="eyebrow"><span class="dot"></span>界面画廊 · 1.0.9</span></div>
+        <h1>每一面，<span class="hl">都烤得刚刚好。</span></h1>
+        <p class="hero-lead">从发现、搜索、播放、歌词，到我的音乐、插件和手机横屏——把两套主题的干净界面截图一次翻完。点任意一张可以放大看细节，也可以按主题或场景筛选。</p>
+        <div class="hero-pills">
+          <span>17 张界面截图</span>
+          <span>奶油烘焙 × 琉璃果冻</span>
+          <span>含 1.0.9 新功能</span>
+        </div>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#gallery-list">开始翻图<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+          <a class="btn btn-ghost" href="index.html">回到官网首页</a>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-blob"></div>
+        <div class="art-card art-a"><img src="assets/shot-discover-sm.webp" alt="" width="480" height="1067" decoding="async"></div>
+        <div class="art-card art-b"><img src="assets/shot-player-jelly-sm.webp" alt="" width="480" height="1067" decoding="async"></div>
+        <div class="art-card art-c"><img src="assets/shot-settings-jelly-sm.webp" alt="" width="480" height="1067" decoding="async"></div>
+        <span class="art-badge"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"></use></svg>两套主题，四种心情</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 筛选条 -->
+  <div class="filter-shell">
+    <div class="wrap filter-inner">
+      <div class="filter-chips" id="galleryFilters" role="group" aria-label="筛选界面">
+        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">全部 <span class="count" data-count="all">17</span></button>
+        <button type="button" class="filter-chip" data-filter="cream" aria-pressed="false">奶油烘焙 <span class="count" data-count="cream">10</span></button>
+        <button type="button" class="filter-chip" data-filter="jelly" aria-pressed="false">琉璃果冻 <span class="count" data-count="jelly">7</span></button>
+        <button type="button" class="filter-chip" data-filter="landscape" aria-pressed="false">手机横屏 <span class="count" data-count="landscape">2</span></button>
+        <button type="button" class="filter-chip" data-filter="fresh" aria-pressed="false">1.0.9 新版 <span class="count" data-count="fresh">6</span></button>
+      </div>
+      <p class="filter-note" id="filterNote">当前显示全部 17 张界面截图</p>
+    </div>
+  </div>
+
+  <div class="gallery-main" id="gallery-list">
+
+    <!-- 发现与搜索 -->
+    <section class="gallery-group" data-group="discover">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">01 · 发现</span>
+            <h2>发现与搜索</h2>
+            <p>首页的问候头、每日推荐、私人 FM 和账号歌单；1.0.9 把搜索也搬到了同一套视觉里，歌曲与歌单可以分段切换。</p>
+          </div>
+          <span class="group-count" data-group-count>4 张</span>
+        </div>
+        <div class="shot-grid">
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：发现 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-discover.webp" srcset="assets/shot-discover-sm.webp 480w, assets/shot-discover.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="奶油烘焙主题发现页：问候式品牌头，下面有每日推荐、私人 FM、账号歌单与接着听"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>发现</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span></span></div>
+              <p>问候式品牌头，每日推荐、私人 FM 与接着听，一屏都在。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：发现 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-discover-jelly.webp" srcset="assets/shot-discover-jelly-sm.webp 480w, assets/shot-discover-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻主题发现页：青提汽水配色，问候式品牌头与每日推荐、私人 FM、接着听"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>发现</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>同一套布局换成琉璃果冻配色，青提汽水感更清爽。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：1.0.9 首页">
+              <div class="g-frame"><img src="assets/shot-109-home.webp?v=2" srcset="assets/shot-109-home-sm.webp?v=2 480w, assets/shot-109-home.webp?v=2 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.9 首页：白色搜索入口、每日推荐、私人 FM、账号歌单与酥酥提示"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>首页问候</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.9</span></span></div>
+              <p>1.0.9 界面：搜索入口、每日推荐、私人 FM 与账号歌单排得更顺。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：1.0.9 跨平台搜索">
+              <div class="g-frame"><img src="assets/shot-109-search.webp?v=2" srcset="assets/shot-109-search-sm.webp?v=2 480w, assets/shot-109-search.webp?v=2 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.9 跨平台搜索：歌曲与歌单分段切换，展示酷狗、QQ、网易云多来源结果"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>跨平台搜索</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.9</span></span></div>
+              <p>歌曲 / 歌单分段切换，多来源结果一起出现；公开歌单可直接播放。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 播放与歌词 -->
+    <section class="gallery-group" data-group="play">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">02 · 播放</span>
+            <h2>播放与歌词</h2>
+            <p>播放页的两行歌词预览、歌词页的整宽居中排版；1.0.9 把顶部音源信息收得更轻，并保留当前句高亮。</p>
+          </div>
+          <span class="group-count" data-group-count>5 张</span>
+        </div>
+        <div class="shot-grid">
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：播放页 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-player.webp" srcset="assets/shot-player-sm.webp 480w, assets/shot-player.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="奶油烘焙主题播放页：封面下方显示两行歌词预览，底部有播放控制"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>播放</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span></span></div>
+              <p>封面下两行歌词预览，当前句与下一句一眼看到。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：播放页 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-player-jelly.webp" srcset="assets/shot-player-jelly-sm.webp 480w, assets/shot-player-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻主题播放页：封面下方显示两行歌词预览，底部有播放控制"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>播放</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>琉璃果冻主题下的播放页，圆润封面与清爽底色。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：歌词页 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-lyrics.webp" srcset="assets/shot-lyrics-sm.webp 480w, assets/shot-lyrics.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="奶油烘焙主题歌词页：歌词整宽居中，底部有跳到对应时间的箭头按钮"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>歌词</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span></span></div>
+              <p>整宽居中；拖动只预览，点箭头才跳转到对应时间点。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：歌词页 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-lyrics-jelly.webp" srcset="assets/shot-lyrics-jelly-sm.webp 480w, assets/shot-lyrics-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻主题歌词页：歌词整宽居中，底部有跳到对应时间的箭头按钮"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>歌词</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>歌词页的琉璃果冻版本，当前句用主题色突出。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：1.0.9 播放音源详情">
+              <div class="g-frame"><img src="assets/shot-109-sourceinfo.webp" srcset="assets/shot-109-sourceinfo-sm.webp 480w, assets/shot-109-sourceinfo.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.9 播放音源详情弹层：列出原曲平台、实际线路、解析器、音质偏好、实际音质与码率"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>播放 · 音源信息</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.9</span></span></div>
+              <p>1.0.9 界面：点开播放页顶部的音源信息，查看原曲平台、实际线路、解析器、音质偏好、实际音质与码率。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 我的与插件 -->
+    <section class="gallery-group" data-group="plugins">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">03 · 我的与插件</span>
+            <h2>我的音乐与插件</h2>
+            <p>「我的」页集中管理账号、喜欢与账号歌单；插件页集中管理官方插件与补源插件，启用状态、权限和能力一页可查。</p>
+          </div>
+          <span class="group-count" data-group-count>3 张</span>
+        </div>
+        <div class="shot-grid">
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：1.0.9 我的音乐">
+              <div class="g-frame"><img src="assets/shot-109-my.webp" srcset="assets/shot-109-my-sm.webp 480w, assets/shot-109-my.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.9 我的音乐页：当前账号、我喜欢、不喜欢的歌与账号歌单"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>我的音乐</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.9</span></span></div>
+              <p>账号、喜欢与账号歌单一页管理，底部保留迷你播放条。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：插件管理">
+              <div class="g-frame"><img src="assets/shot-109-plugins.webp?v=2" srcset="assets/shot-109-plugins-sm.webp?v=2 480w, assets/shot-109-plugins.webp?v=2 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻主题插件页：官方插件与补源插件列表，显示启用状态与运行状态"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>插件管理</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>官方插件与补源插件集中管理，开关启停和运行状态一眼可见。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：插件详情">
+              <div class="g-frame"><img src="assets/shot-109-plugin-detail.webp" srcset="assets/shot-109-plugin-detail-sm.webp 480w, assets/shot-109-plugin-detail.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻主题插件详情页：插件能力、权限域名与来源信息"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>插件详情</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>插件能力、访问域名与权限说明集中展示，安装前就知道它能做什么。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置与外观 -->
+    <section class="gallery-group" data-group="settings">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">04 · 设置</span>
+            <h2>设置与外观</h2>
+            <p>两套主题、明暗模式、歌词字号、音质偏好和动效设置都集中在「设置与外观」里，改完即时生效。</p>
+          </div>
+          <span class="group-count" data-group-count>3 张</span>
+        </div>
+        <div class="shot-grid">
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：设置与外观 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-settings.webp" srcset="assets/shot-settings-sm.webp 480w, assets/shot-settings.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="奶油烘焙主题设置与外观页：主题风格、明暗模式、歌词字号与音质偏好"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>设置与外观</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span></span></div>
+              <p>主题风格、明暗模式、歌词字号与音质偏好集中在一页。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：设置与外观 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-settings-jelly.webp" srcset="assets/shot-settings-jelly-sm.webp 480w, assets/shot-settings-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻主题设置与外观页：主题风格、明暗模式、歌词字号与音质偏好"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>设置与外观</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>琉璃果冻主题下的设置页，主题预览卡也换成青提色。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="false">
+            <button type="button" class="g-open" aria-label="放大查看：深色模式 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-dark-jelly.webp" srcset="assets/shot-dark-jelly-sm.webp 480w, assets/shot-dark-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="琉璃果冻深色模式发现页：深色底、青绿主题色与卡片层次"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>深色模式</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span></span></div>
+              <p>深色模式下的琉璃果冻：深色底与青绿主题色，卡片层次更柔和。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 手机横屏 -->
+    <section class="gallery-group" data-group="landscape">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">05 · 横屏</span>
+            <h2>手机横屏</h2>
+            <p>不是把竖屏拉宽：导航、歌词、控制台与弹层都会为横屏重新排布。左歌词、右控制台，一屏顺手操作。</p>
+          </div>
+          <span class="group-count" data-group-count>2 张</span>
+        </div>
+        <div class="land-grid">
+          <figure class="land-card" data-theme="cream" data-layout="landscape" data-fresh="true">
+            <button type="button" class="land-open" aria-label="放大查看：横屏 · 首页与播放">
+              <img src="assets/landscape-hero.webp?v=1.0.9" srcset="assets/landscape-hero-sm.webp?v=1.0.9 1280w, assets/landscape-hero.webp?v=1.0.9 1920w" sizes="(max-width:860px) 92vw, 1140px" width="1920" height="1080" loading="lazy" decoding="async" alt="可颂音乐 1.0.9 手机横屏设计：首页横向网格与播放页歌词、控制台双栏排布">
+            </button>
+            <figcaption>
+              <div class="land-copy">
+                <div class="land-title">横屏 · 首页与播放<span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.9</span></span></div>
+                <p>横屏也自成一套布局：首页导航与卡片重新分栏，播放页歌词和控制台并排。</p>
+              </div>
+            </figcaption>
+          </figure>
+
+          <figure class="land-card" data-theme="cream" data-layout="landscape" data-fresh="true">
+            <button type="button" class="land-open" aria-label="放大查看：横屏 · 歌词与控制台">
+              <img src="assets/landscape-detail.webp" srcset="assets/landscape-detail-sm.webp 1280w, assets/landscape-detail.webp 1920w" sizes="(max-width:860px) 92vw, 1140px" width="1920" height="1080" loading="lazy" decoding="async" alt="可颂音乐 1.0.9 手机横屏播放页：左边沉浸歌词，右边顺手控制，封面、喜欢、定时与倍速都在手边">
+            </button>
+            <figcaption>
+              <div class="land-copy">
+                <div class="land-title">横屏 · 歌词与控制台<span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.9</span></span></div>
+                <p>左边沉浸歌词，右边顺手控制；封面、喜欢、定时与倍速都在手边。</p>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="empty-state" id="emptyState" hidden>
+        <b>这个筛选下还没有画面</b>
+        <span>换一个筛选条件看看，或者回到「全部」。</span>
+      </div>
+      <div class="gallery-foot">
+        <p>画面取自可颂音乐 1.0.9 当前版本；不同系统与屏幕尺寸下可能会有细微差异，实机界面以当前版本为准。</p>
+        <a class="btn btn-primary" href="index.html#download">下载可颂音乐 1.0.9<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- 页脚 -->
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="index.html" aria-label="返回可颂音乐官网">
+          <img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">
+          <img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">
+          <span class="brand-text"><b>可颂音乐</b><small>Kesong Music</small></span>
+        </a>
+        <p>把歌，烤得刚刚好；再冒个泡。可颂音乐是一款安装即用的小众听歌 App，用面包和旋律慢慢烤出来。</p>
+      </div>
+      <div class="footer-col">
+        <h4>页面</h4>
+        <ul>
+          <li><a href="index.html">官网首页</a></li>
+          <li><a href="index.html#gallery">精选界面</a></li>
+          <li><a href="index.html#landscape">手机横屏</a></li>
+          <li><a href="index.html#download">下载</a></li>
+          <li><a href="index.html#updates">更新日志</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>发布与反馈</h4>
+        <ul>
+          <li><a href="https://gitee.com/DsgGyida/kesong/releases" target="_blank" rel="noopener">Gitee Releases</a></li>
+          <li><a href="https://github.com/YDGG123/kesong" target="_blank" rel="noopener">GitHub 仓库</a></li>
+          <li><a href="https://github.com/YDGG123/kesong/issues" target="_blank" rel="noopener">问题反馈</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span class="brand-mini"><img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async"><img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">© 2026 可颂音乐 · Kesong Music</span>
+      <span>当前版本 1.0.9 · 用面包和旋律慢慢烤出来</span>
+    </div>
+  </div>
+</footer>
+
+<!-- 画廊大图弹窗 -->
+<dialog id="lightboxDialog" class="lightbox" aria-labelledby="lightboxTitle">
+  <div class="lightbox-card">
+    <div class="lb-top">
+      <div class="lb-title"><b id="lightboxTitle">发现</b><span id="lightboxCounter">1 / 18</span></div>
+      <button type="button" class="dialog-close" data-close-lightbox aria-label="关闭大图"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <div class="lb-stage" id="lbStage">
+      <button type="button" class="lb-nav lb-prev" id="lbPrev" aria-label="上一张"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+      <img id="lightboxImg" alt="" width="720" height="1600" decoding="async">
+      <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="下一张"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+    </div>
+    <p class="lb-desc" id="lightboxDesc"></p>
+  </div>
+</dialog>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ImageGallery",
+  "name": "可颂音乐界面画廊",
+  "url": "https://ydgg123.cv/gallery.html",
+  "about": { "@type": "SoftwareApplication", "name": "可颂音乐", "softwareVersion": "1.0.9" }
+}
+</script>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  var STYLE_KEY='ks-site-style', MODE_KEY='ks-site-mode';
+
+  /* ---------- 主题切换（与首页共用 localStorage） ---------- */
+  function applyThemeImages(){
+    var style=root.getAttribute('data-style')||'cream';
+    document.querySelectorAll('img.theme-img[data-src]').forEach(function(img){
+      if(!img.classList.contains('theme-'+style)) return;
+      if(img.getAttribute('src')) return;
+      img.setAttribute('src', img.getAttribute('data-src'));
+    });
+  }
+  function syncUI(){
+    var style=root.getAttribute('data-style')||'cream';
+    var mode=root.getAttribute('data-mode')||'light';
+    document.querySelectorAll('[data-set-style]').forEach(function(b){
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-set-style')===style));
+    });
+    var modeToggle=document.getElementById('modeToggle');
+    if(modeToggle){
+      modeToggle.setAttribute('aria-label', mode==='dark' ? '切换到浅色模式' : '切换到深色模式');
+      modeToggle.setAttribute('title', mode==='dark' ? '切换到浅色模式' : '切换到深色模式');
+    }
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta){
+      var bg=getComputedStyle(document.body).backgroundColor || '#FAF6F2';
+      meta.setAttribute('content', bg);
+    }
+  }
+  function setStyle(style, persist){
+    if(style!=='cream' && style!=='jelly') return;
+    root.setAttribute('data-style', style);
+    applyThemeImages();
+    if(persist!==false){ try{ localStorage.setItem(STYLE_KEY, style); }catch(e){} }
+    syncUI();
+  }
+  function setMode(mode, persist){
+    if(mode!=='light' && mode!=='dark') return;
+    root.setAttribute('data-mode', mode);
+    if(persist!==false){ try{ localStorage.setItem(MODE_KEY, mode); }catch(e){} }
+    syncUI();
+  }
+  applyThemeImages();
+  syncUI();
+  document.querySelectorAll('[data-set-style]').forEach(function(btn){
+    btn.addEventListener('click', function(){ setStyle(btn.getAttribute('data-set-style')); });
+  });
+  var modeToggle=document.getElementById('modeToggle');
+  if(modeToggle){
+    modeToggle.addEventListener('click', function(){
+      setMode(root.getAttribute('data-mode')==='dark' ? 'light' : 'dark');
+    });
+  }
+
+  /* ---------- 筛选 ---------- */
+  var cards=[].slice.call(document.querySelectorAll('.g-card, .land-card'));
+  var groups=[].slice.call(document.querySelectorAll('.gallery-group'));
+  var chips=[].slice.call(document.querySelectorAll('.filter-chip'));
+  var note=document.getElementById('filterNote');
+  var emptyState=document.getElementById('emptyState');
+  var activeFilter='all';
+
+  var FILTERS={
+    all:function(){ return true; },
+    cream:function(c){ return c.getAttribute('data-theme')==='cream'; },
+    jelly:function(c){ return c.getAttribute('data-theme')==='jelly'; },
+    landscape:function(c){ return c.getAttribute('data-layout')==='landscape'; },
+    fresh:function(c){ return c.getAttribute('data-fresh')==='true'; }
+  };
+  var NOTES={
+    all:'当前显示全部 {n} 张界面截图',
+    cream:'奶油烘焙主题，共 {n} 张',
+    jelly:'琉璃果冻主题，共 {n} 张',
+    landscape:'手机横屏，共 {n} 张',
+    fresh:'1.0.9 新版与横屏，共 {n} 张'
+  };
+
+  function updateCounts(){
+    Object.keys(FILTERS).forEach(function(key){
+      var n=cards.filter(FILTERS[key]).length;
+      var el=document.querySelector('[data-count="'+key+'"]');
+      if(el) el.textContent=String(n);
+    });
+  }
+  function applyFilter(key){
+    if(!FILTERS[key]) key='all';
+    activeFilter=key;
+    chips.forEach(function(chip){
+      var on=chip.getAttribute('data-filter')===key;
+      chip.setAttribute('aria-pressed', String(on));
+    });
+    var visibleCount=0;
+    cards.forEach(function(card){
+      var show=FILTERS[key](card);
+      card.hidden=!show;
+      if(show) visibleCount++;
+    });
+    groups.forEach(function(group){
+      var visible=group.querySelectorAll('.g-card:not([hidden]), .land-card:not([hidden])').length;
+      group.hidden=visible===0;
+      var badge=group.querySelector('[data-group-count]');
+      if(badge) badge.textContent=visible+' 张';
+    });
+    if(note) note.textContent=(NOTES[key]||NOTES.all).replace('{n}', String(visibleCount));
+    if(emptyState) emptyState.hidden=visibleCount!==0;
+  }
+  chips.forEach(function(chip){
+    chip.addEventListener('click', function(){ applyFilter(chip.getAttribute('data-filter')); });
+  });
+  updateCounts();
+  applyFilter('all');
+
+  /* ---------- 灯箱（只在当前筛选可见的画面里切换） ---------- */
+  var lightbox=document.getElementById('lightboxDialog');
+  var lbImg=document.getElementById('lightboxImg');
+  var lbStage=document.getElementById('lbStage');
+  var lbTitle=document.getElementById('lightboxTitle');
+  var lbDesc=document.getElementById('lightboxDesc');
+  var lbCount=document.getElementById('lightboxCounter');
+  var lbPrev=document.getElementById('lbPrev');
+  var lbNext=document.getElementById('lbNext');
+  var lbList=[], lbIndex=0, lbTrigger=null;
+
+  function cardData(card){
+    var img=card.querySelector('img');
+    var titleEl=card.querySelector('.g-title b, .land-title');
+    var descEl=card.querySelector('figcaption p');
+    var title='';
+    if(titleEl){
+      var clone=titleEl.cloneNode(true);
+      var tags=clone.querySelector('.g-tags');
+      if(tags) tags.remove();
+      title=clone.textContent.trim();
+    }
+    return {
+      src:img ? (img.getAttribute('src')||'') : '',
+      alt:img ? (img.getAttribute('alt')||'') : '',
+      title:title,
+      desc:descEl ? descEl.textContent.trim() : '',
+      landscape:card.getAttribute('data-layout')==='landscape'
+    };
+  }
+  function showShot(i){
+    if(!lbList.length) return;
+    lbIndex=(i+lbList.length)%lbList.length;
+    var d=cardData(lbList[lbIndex]);
+    lbImg.setAttribute('src', d.src);
+    lbImg.setAttribute('alt', d.alt);
+    lbStage.classList.toggle('is-landscape', d.landscape);
+    lbTitle.textContent=d.title;
+    lbDesc.textContent=d.desc;
+    lbCount.textContent=(lbIndex+1)+' / '+lbList.length;
+  }
+  function openLightbox(card, trigger){
+    lbList=cards.filter(function(c){ return !c.hidden; });
+    var idx=lbList.indexOf(card);
+    if(idx<0){ lbList=[card]; idx=0; }
+    lbTrigger=trigger||null;
+    showShot(idx);
+    if(lightbox.showModal) lightbox.showModal(); else lightbox.setAttribute('open','');
+  }
+  document.querySelectorAll('.g-open, .land-open').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var card=btn.closest('.g-card, .land-card');
+      if(card) openLightbox(card, btn);
+    });
+  });
+  lbPrev.addEventListener('click', function(){ showShot(lbIndex-1); });
+  lbNext.addEventListener('click', function(){ showShot(lbIndex+1); });
+  lightbox.querySelectorAll('[data-close-lightbox]').forEach(function(b){
+    b.addEventListener('click', function(){ lightbox.close(); });
+  });
+  lightbox.addEventListener('click', function(e){ if(e.target===lightbox) lightbox.close(); });
+  lightbox.addEventListener('keydown', function(e){
+    if(e.key==='ArrowLeft'){ e.preventDefault(); showShot(lbIndex-1); }
+    if(e.key==='ArrowRight'){ e.preventDefault(); showShot(lbIndex+1); }
+  });
+  lightbox.addEventListener('close', function(){ if(lbTrigger) lbTrigger.focus(); });
+})();
+</script>
+</body>
+</html>

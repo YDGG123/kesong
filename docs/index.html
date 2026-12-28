@@ -294,6 +294,10 @@ section.block{padding:88px 0}
 .shot-open{display:block;width:100%;padding:0;border:0;background:none;border-radius:26px;cursor:zoom-in;-webkit-tap-highlight-color:transparent}
 .phone-shot{transition:box-shadow .25s var(--ease)}
 .shot-open:hover .phone-shot{box-shadow:0 16px 36px rgba(0,0,0,.22)}
+.gallery-more{display:flex;justify-content:center;margin-top:20px}
+.gallery-more .btn-soft{min-height:46px;padding:0 22px;font-size:13.5px;gap:8px;border:1px solid transparent;transition:transform .22s var(--ease),border-color .2s,background .2s}
+.gallery-more .btn-soft:hover{transform:translateY(-2px);border-color:var(--accent);background:var(--surface)}
+.gallery-more .icon{width:17px;height:17px}
 
 /* ---------- 下载 ---------- */
 .download-panel{position:relative;overflow:hidden;border-radius:var(--radius-xl);padding:44px;background:linear-gradient(135deg,var(--accent-soft),var(--surface) 56%,var(--sky-soft));border:1px solid var(--border);box-shadow:var(--shadow)}
@@ -883,7 +887,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
       <div class="sec-head" data-reveal>
         <span class="sec-tag">界面</span>
         <h2>长什么样，一眼就能看到</h2>
-        <p>先看三张界面：发现页的问候头、播放页的两行歌词、歌词页的居中排版。点任意一张可以放大看细节；其他页面会随版本持续微调，实机界面以当前版本为准。</p>
+        <p>先看五张代表界面：发现、播放、歌词、设置，以及 1.0.9 新增的跨平台搜歌单。点任意一张可以放大看细节；想对照两套主题、翻更多界面截图，可以进完整界面画廊慢慢看。</p>
       </div>
 
       <div class="gallery-grid" role="list">
@@ -899,11 +903,22 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
           <button type="button" class="shot-open" data-lightbox="2" aria-label="放大查看：歌词页"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-lyrics.webp" alt="奶油烘焙主题歌词页：歌词整宽居中，底部有跳到 1:17 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-lyrics-sm.webp 480w, assets/shot-lyrics.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-lyrics-jelly.webp" alt="琉璃果冻主题歌词页：歌词整宽居中，底部有跳到 1:38 的箭头按钮" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-lyrics-jelly-sm.webp 480w, assets/shot-lyrics-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
           <figcaption class="shot-copy"><b><span>03</span>歌词</b><p>整宽居中；拖动只预览，点箭头才跳转到对应时间点。</p></figcaption>
         </figure>
+        <figure class="shot" role="listitem" data-reveal data-delay="3">
+          <button type="button" class="shot-open" data-lightbox="3" aria-label="放大查看：设置与外观"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-settings.webp" alt="奶油烘焙主题设置与外观页：主题风格、明暗模式、歌词字号与音质偏好" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-settings-sm.webp 480w, assets/shot-settings.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-settings-jelly.webp" alt="琉璃果冻主题设置与外观页：主题风格、明暗模式、歌词字号与音质偏好" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-settings-jelly-sm.webp 480w, assets/shot-settings-jelly.webp 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
+          <figcaption class="shot-copy"><b><span>04</span>设置</b><p>两套主题与明暗模式即时切换，歌词字号、音质偏好集中在一页。</p></figcaption>
+        </figure>
+        <figure class="shot" role="listitem" data-reveal data-delay="4">
+          <button type="button" class="shot-open" data-lightbox="4" aria-label="放大查看：跨平台搜索"><div class="phone-shot"><img class="theme-img theme-cream" data-src="assets/shot-109-search.webp?v=2" alt="可颂音乐 1.0.9 跨平台搜索：歌曲与歌单分段切换，展示酷狗、QQ、网易云多来源结果" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-109-search-sm.webp?v=2 480w, assets/shot-109-search.webp?v=2 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"><img class="theme-img theme-jelly" data-src="assets/shot-109-search.webp?v=2" alt="可颂音乐 1.0.9 跨平台搜索：歌曲与歌单分段切换，展示酷狗、QQ、网易云多来源结果" width="720" height="1600" loading="lazy" decoding="async" data-srcset="assets/shot-109-search-sm.webp?v=2 480w, assets/shot-109-search.webp?v=2 720w" sizes="(max-width:600px) 208px, (max-width:1040px) 228px, 280px"></div></button>
+          <figcaption class="shot-copy"><b><span>05</span>搜索</b><p>1.0.9 新增歌曲 / 歌单分段与跨平台搜索，公开歌单可以直接查看并播放。</p></figcaption>
+        </figure>
       </div>
       <div class="gallery-controls">
         <button type="button" class="gallery-arrow prev" id="galleryPrev" aria-label="查看上一张界面"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
         <span class="gallery-hint"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>左右滑动或点箭头查看更多界面</span>
         <button type="button" class="gallery-arrow" id="galleryNext" aria-label="查看下一张界面"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button>
+      </div>
+      <div class="gallery-more">
+        <a class="btn btn-soft" href="gallery.html">查看全部界面<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
       </div>
     </div>
   </section>
@@ -919,7 +934,7 @@ dialog.lightbox{max-width:min(880px,calc(100vw - 32px))}
       </div>
       <div class="land-wrap">
         <div class="land-card" data-reveal>
-          <img class="land-img" src="assets/landscape-hero.webp" srcset="assets/landscape-hero-sm.webp 1280w, assets/landscape-hero.webp 1920w" sizes="(max-width: 900px) 94vw, 1120px" alt="可颂音乐 1.0.9 横屏主视觉：横屏首页与左歌词右控制台双机展示" width="1920" height="1080" loading="lazy" decoding="async">
+          <img class="land-img" src="assets/landscape-hero.webp?v=1.0.9" srcset="assets/landscape-hero-sm.webp?v=1.0.9 1280w, assets/landscape-hero.webp?v=1.0.9 1920w" sizes="(max-width: 900px) 94vw, 1120px" alt="可颂音乐 1.0.9 横屏主视觉：横屏首页与左歌词右控制台双机展示" width="1920" height="1080" loading="lazy" decoding="async">
           <div class="land-card-body">
             <div>
               <h3>横过来，每一步都在顺手的位置</h3>

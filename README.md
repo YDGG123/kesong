@@ -48,7 +48,7 @@
   </tr>
 </table>
 
-<p align="center"><sub>奶油烘焙 · 琉璃果冻，两套主题四种心情。更多实机界面见 <a href="https://ydgg123.cv/#gallery">官网界面画廊</a>。</sub></p>
+<p align="center"><sub>奶油烘焙 · 琉璃果冻，两套主题四种心情。完整界面画廊见 <a href="https://ydgg123.cv/gallery.html">官网界面画廊</a>。</sub></p>
 
 ## 功能
 
