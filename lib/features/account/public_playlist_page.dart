@@ -31,7 +31,8 @@ import '../search/widgets/search_playlist_views.dart';
 const int _kPublicPlaylistPageSize = 200;
 const int _kPublicPlaylistMaxPages = 20;
 
-/// 通用公开歌单详情：从搜索歌单结果进入，显式绑定歌单所属来源，用该来源的插件账号读取和播放，不切换当前账号。
+/// 通用公开歌单详情：从搜索歌单结果进入，显式绑定歌单所属来源，
+/// 用该来源的插件账号读取和播放，不切换当前账号。
 class PublicPlaylistPage extends ConsumerStatefulWidget {
   const PublicPlaylistPage({super.key, required this.playlist});
 

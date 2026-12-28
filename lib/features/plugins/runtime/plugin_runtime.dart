@@ -121,7 +121,7 @@ typedef PluginHostRequestHandler = Future<Object?> Function(
   HostRequest request,
 );
 
-/// 插件 JS runtime 抽象。
+/// 插件 JS runtime 抽象（Plan B 原生 QuickJS 实现；测试用 FakePluginRuntime）。
 abstract class PluginRuntime {
   /// 创建引擎、注入胶水与插件代码、调用 `activate(host)` 并等待完成，返回注册表。
   Future<PluginActivation> activate(

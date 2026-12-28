@@ -307,7 +307,8 @@ class _MiniControl extends StatelessWidget {
   }
 }
 
-/// 手机横屏底部固定停靠 Dock 迷你播放条（画板 05B-01）：不再悬空居中遮挡正文，固定停靠在右侧内容列底部，左右对齐主内容边界。
+/// 手机横屏底部固定停靠 Dock 迷你播放条（画板 05B-01）：
+/// 不再悬空居中遮挡正文，固定停靠在右侧内容列底部，左右对齐主内容边界。
 class LandscapeDockMiniPlayer extends ConsumerWidget {
   const LandscapeDockMiniPlayer({super.key});
 

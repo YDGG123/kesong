@@ -52,6 +52,7 @@ CacheEntry _entry(
   int? bitrate,
   int? kbps,
   String? file,
+  String? lyricFormat,
   bool legacy = false,
   bool downloaded = false,
 }) {
@@ -67,6 +68,7 @@ CacheEntry _entry(
     viaResolver: viaResolver,
     coverPath: coverPath,
     lrc: lrc,
+    lyricFormat: lyricFormat,
     lyricV: lrc == null ? null : 2,
     bitrate: bitrate,
     kbps: kbps,
@@ -896,6 +898,49 @@ void main() {
       expect(jsonDecode((await store.getString(kCacheIndexKey))!), isEmpty);
     });
 
+    test('歌词格式随离线缓存落盘，更新歌词时同步更新格式，旧缓存无格式仍可读取', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative()..onSize = ((url, key) => 123456);
+      final h = _CacheHarness(store: store, native: native);
+      await h.boot();
+      final t = _track('H5F', seconds: 100);
+      const yrc = '[0,1000](0,500,0)你(500,500,0)好';
+      const lrc = '[00:01.00]整行歌词';
+
+      h.controller.cacheLyric(t.id, yrc, format: 'YRC');
+      await h.controller.cachePlayback(
+        track: t,
+        url: const PlayUrl(url: 'https://cdn.test/h5f.mp3'),
+        via: t,
+      );
+      expect(h.state.entries[t.id]!.lrc, yrc);
+      expect(h.state.entries[t.id]!.lyricFormat, 'yrc');
+      await Future<void>.delayed(Duration.zero);
+      var saved = jsonDecode((await store.getString(kCacheIndexKey))!);
+      expect(saved[t.id]['lyricFormat'], 'yrc');
+
+      h.controller.cacheLyric(t.id, lrc, format: 'lrc');
+      expect(h.state.entries[t.id]!.lrc, lrc);
+      expect(h.state.entries[t.id]!.lyricFormat, 'lrc');
+      await Future<void>.delayed(Duration.zero);
+      saved = jsonDecode((await store.getString(kCacheIndexKey))!);
+      expect(saved[t.id]['lyricFormat'], 'lrc');
+
+      final legacy = CacheEntry.fromJson(<String, Object?>{
+        'id': t.id,
+        'track': t.toJson(),
+        'file': '/fake/audio/kugou_H5F.m4a',
+        'size': 1000,
+        'addedAt': 1,
+        'atime': 2,
+        'via': 'kugou',
+        'lrc': yrc,
+        'lyricV': 2,
+      });
+      expect(legacy?.lyricFormat, isNull);
+      expect(legacy?.lrc, yrc);
+    });
+
     test('清空缓存：原生失败保留条目并提示；成功后清空；空库直接返回成功', () async {
       final store = MemoryKeyValueStore();
       final native = FakeCacheNative();
@@ -1243,6 +1288,45 @@ void main() {
       expect(h.engine.lyricCues.last, hasLength(2));
       expect(h.library.recents.first.id, kTrackA.id);
       expect(h.cache.entries[kTrackA.id]!.atime, greaterThan(100));
+    });
+
+    test('离线缓存按记录的歌词格式解析逐字，旧缓存缺格式仍自动识别', () async {
+      const yrc = '[1000,1500](1000,500,0)你(1500,500,0)好';
+      const qrc = '[1000,1500]你(1000,500)好(1500,500)';
+      for (final item in <({String? format, String raw, String family})>[
+        (format: 'yrc', raw: yrc, family: 'yrc'),
+        (format: null, raw: qrc, family: 'qrc'),
+      ]) {
+        final store = MemoryKeyValueStore();
+        final native = FakeCacheNative();
+        native.putFile(kTrackA.id, 2000000);
+        await store.setString(
+          kCacheIndexKey,
+          jsonEncode(<String, Object?>{
+            kTrackA.id: _entry(
+              kTrackA,
+              size: 2000000,
+              atime: 100,
+              lrc: item.raw,
+              lyricFormat: item.format,
+              file: '/fake/audio/kugou_hashA.m4a',
+              kbps: 320,
+              bitrate: 320000,
+            ).toJson(),
+          }),
+        );
+        final h = _PlayerCacheHarness(store: store, native: native);
+        await h.boot();
+        await h.controller.playTrack(kTrackA);
+        expect(h.state.lyricStatus, LyricLoadStatus.ready, reason: item.family);
+        expect(h.state.lyric.wordLevel, isTrue, reason: item.family);
+        expect(h.state.lyric.lines.single.text, '你好', reason: item.family);
+        expect(
+          h.state.lyric.lines.single.words,
+          hasLength(2),
+          reason: item.family,
+        );
+      }
     });
 
     test('离线条目没有歌词时仍离线起播，并在线补歌词写回缓存', () async {

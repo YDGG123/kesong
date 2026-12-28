@@ -14,6 +14,9 @@ class KesongStateView extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionIcon,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
+    this.secondaryActionIcon,
     this.compact = false,
     this.mascot,
   });
@@ -24,6 +27,9 @@ class KesongStateView extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final IconData? actionIcon;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
+  final IconData? secondaryActionIcon;
   final bool compact;
 
   /// 指定后使用酥酥对应姿态替代图标插画；不传保持原圆形图标。
@@ -70,6 +76,16 @@ class KesongStateView extends StatelessWidget {
                 label: actionLabel!,
                 icon: actionIcon,
                 onTap: onAction,
+                expand: false,
+              ),
+            ],
+            if (secondaryActionLabel != null &&
+                onSecondaryAction != null) ...<Widget>[
+              const SizedBox(height: KesongSpace.sm),
+              KesongGhostButton(
+                label: secondaryActionLabel!,
+                icon: secondaryActionIcon,
+                onTap: onSecondaryAction,
                 expand: false,
               ),
             ],

@@ -7,6 +7,7 @@ import '../../app/state/app_settings.dart';
 import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
 import '../player/data/prefs.dart';
+import '../player/models/lyric.dart';
 import '../player/models/quality_preference.dart';
 import '../player/models/track.dart';
 import 'data/cache_native.dart';
@@ -14,7 +15,8 @@ import 'models/cache_models.dart';
 
 const String kCacheIndexKey = 'kesong.cache.v1';
 
-/// 当前取流规则版本，写进缓存条目；旧版本（没有 rv 或 rv 更小）的酷狗高品/无损缓存可能是用错误的 album_audio_id 下到的别的歌，启动时作废并重下。
+/// 当前取流规则版本，写进缓存条目；旧版本（没有 rv 或 rv 更小）的酷狗高品/无损
+/// 缓存可能是用错误的 album_audio_id 下到的别的歌，启动时作废并重下。
 const int kCacheResolveRev = 2;
 const int kCacheMaxConcurrent = 2;
 
@@ -41,7 +43,8 @@ class CacheController extends Notifier<CacheState> {
   late int _limitBytes;
   Future<void>? _indexFuture;
   StreamSubscription<Map<String, dynamic>>? _events;
-  final Map<String, String> _pendingLyrics = <String, String>{};
+  final Map<String, ({String raw, String? format})> _pendingLyrics =
+      <String, ({String raw, String? format})>{};
 
   int _inFlight = 0;
   int _clearEpoch = 0;
@@ -199,7 +202,8 @@ class CacheController extends Notifier<CacheState> {
     }
   }
 
-  /// 缓存一次播放/下载并返回缓存条目。失败会写入进度错误并抛出，供下载与导出链路等待明确结果；边听边缓存用 [cachePlayback] 包装。
+  /// 缓存一次播放/下载并返回缓存条目。失败会写入进度错误并抛出，
+  /// 供下载与导出链路等待明确结果；边听边缓存用 [cachePlayback] 包装。
   Future<CacheEntry> cachePlaybackResult({
     required Track track,
     required PlayUrl url,
@@ -207,8 +211,10 @@ class CacheController extends Notifier<CacheState> {
     String? resolverName,
     AudioQualityPreference? preference,
     bool downloaded = false,
+    bool Function()? isCancelled,
   }) async {
     await ensureReady();
+    if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
     if (!ref.mounted || !state.available) {
       throw const CacheNativeException('当前系统暂未接入离线缓存内核');
     }
@@ -255,6 +261,7 @@ class CacheController extends Notifier<CacheState> {
     await _acquire();
     var tempKey = track.id;
     try {
+      if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
       if (!ref.mounted) throw const CacheNativeException('缓存已取消');
       state = state.copyWith(
         progress: Map<String, CacheProgress>.unmodifiable(
@@ -276,6 +283,7 @@ class CacheController extends Notifier<CacheState> {
         ext: _extOf(rawUrl, url.format),
         headers: url.headers,
       );
+      if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
       if (result.size <= 0) {
         throw const CacheNativeException('下载到的文件是空的');
       }
@@ -307,6 +315,7 @@ class CacheController extends Notifier<CacheState> {
         _clearProgress(track.id);
         throw const CacheNativeException('缓存条目已变化，请重试');
       }
+      if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
       var file = result.path;
       var size = result.size;
       if (existing != null) {
@@ -317,6 +326,7 @@ class CacheController extends Notifier<CacheState> {
         file = promoted;
         size = result.size;
       }
+      if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
       if (!ref.mounted) throw const CacheNativeException('缓存已取消');
       if (!downloaded && _clearEpoch != epoch) {
         // 自动缓存期间用户清了自动缓存：别把刚清掉的条目又写回来。
@@ -344,7 +354,10 @@ class CacheController extends Notifier<CacheState> {
         coverPath: existing?.coverPath,
         kbps: kbps,
         duration: duration > 0 ? duration : null,
-        lrc: existing?.lrc ?? pending,
+        lrc: existing?.lrc ?? pending?.raw,
+        lyricFormat: existing?.lrc != null
+            ? existing?.lyricFormat
+            : pending?.format,
         lyricV: existing?.lyricV ?? (pending != null ? 2 : null),
         bitrate: url.bitrate,
         resolveRev: kCacheResolveRev,
@@ -365,6 +378,16 @@ class CacheController extends Notifier<CacheState> {
       unawaited(_downloadCover(track.id, track.cover));
       return entry;
     } catch (error) {
+      final canceled =
+          error is CacheDownloadCanceled ||
+          (error is CacheNativeException && error.isCanceled);
+      if (canceled) {
+        if (ref.mounted) _clearProgress(track.id);
+        try {
+          await _native.deleteKey(tempKey);
+        } catch (_) {}
+        throw const CacheDownloadCanceled();
+      }
       if (ref.mounted) {
         final next = Map<String, CacheProgress>.of(state.progress);
         next[track.id] = CacheProgress(
@@ -386,6 +409,17 @@ class CacheController extends Notifier<CacheState> {
     }
   }
 
+  /// 暂停/取消当前正在下载的歌曲：通知原生中断连接并清掉进度提示。
+  Future<void> cancelDownload(String id) async {
+    if (!state.available) return;
+    for (final key in <String>[id, '$id#up']) {
+      try {
+        await _native.cancelKey(key);
+      } catch (_) {}
+    }
+    if (ref.mounted) _clearProgress(id);
+  }
+
   /// 把已有缓存条目标成已下载保留（不重复下载）；条目不存在返回 null。
   Future<CacheEntry?> markDownloaded(String id) async {
     final entry = state.entries[id];
@@ -394,7 +428,8 @@ class CacheController extends Notifier<CacheState> {
     return _saveEntry(entry.copyWith(downloaded: true));
   }
 
-  /// 记下“本次在线升级没有拿到更好音质”（同档、失败或超时），在 TTL 内直接播本地缓存，不再每次冷启动重复取流。
+  /// 记下“本次在线升级没有拿到更好音质”（同档、失败或超时），
+  /// 在 TTL 内直接播本地缓存，不再每次冷启动重复取流。
   Future<CacheEntry?> markUpgradeSkipped(
     String id,
     AudioQualityPreference preference,
@@ -432,16 +467,21 @@ class CacheController extends Notifier<CacheState> {
     );
   }
 
-  void cacheLyric(String id, String raw) {
+  void cacheLyric(String id, String raw, {String? format}) {
     if (id.isEmpty || raw.trim().isEmpty) return;
+    final normalizedFormat = normalizeLyricFormat(format);
     final entry = state.entries[id];
     if (entry == null) {
-      _pendingLyrics[id] = raw;
+      _pendingLyrics[id] = (raw: raw, format: normalizedFormat);
       return;
     }
-    if (entry.lrc == raw) return;
+    if (entry.lrc == raw && entry.lyricFormat == normalizedFormat) return;
     final next = Map<String, CacheEntry>.of(state.entries)
-      ..[id] = entry.copyWith(lrc: raw, lyricV: 2);
+      ..[id] = entry.copyWith(
+        lrc: raw,
+        lyricFormat: normalizedFormat,
+        lyricV: 2,
+      );
     state = state.copyWith(entries: Map<String, CacheEntry>.unmodifiable(next));
     unawaited(_save());
   }
@@ -605,7 +645,8 @@ class CacheController extends Notifier<CacheState> {
     await prune();
   }
 
-  /// 超出上限只淘汰自动缓存：账号「我喜欢」优先保留、最久没听先走。
+  /// 超出上限只淘汰自动缓存：账号「我喜欢」优先保留、最久没听先走；
+  /// 已下载保留的歌曲不参与上限计算，也不会被自动淘汰。
   Future<int> prune() async {
     final autoEntries = state.entries.values
         .where((entry) => !entry.downloaded)

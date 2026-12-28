@@ -119,6 +119,9 @@ class PluginAuthSession {
 }
 
 /// 插件 `auth@1.sendSmsCode` 的返回结果。
+///
+/// `captchaUrl` 非空表示平台要求先完成官方人机/安全验证；
+/// 此时短信尚未发送，宿主应引导用户打开官方页面完成验证后再重新获取。
 @immutable
 class PluginSmsCodeResult {
   const PluginSmsCodeResult({this.retryAfterMs = 60000, this.captchaUrl});
@@ -134,6 +137,7 @@ class PluginSmsCodeResult {
   };
 
   /// 只允许官方机构提供的 HTTPS 安全验证页，防止插件把宿主当成任意链接跳板。
+  /// 当前放行腾讯（QQ/QQ 音乐）与网易云（网易云音乐）的安全验证域名。
   static String? validateCaptchaUrl(String raw) {
     final text = raw.trim();
     if (text.isEmpty || text.length > 2048) return null;
@@ -192,7 +196,8 @@ class PluginSmsCodeResult {
   }
 }
 
-/// 插件 `smsLogin` 返回 `{captchaUrl: ...}` 时由宿主抛出：平台在最终登录校验阶段要求先完成官方安全验证，验证完成后再重试登录。
+/// 插件 `smsLogin` 返回 `{captchaUrl: ...}` 时由宿主抛出：
+/// 平台在最终登录校验阶段要求先完成官方安全验证，验证完成后再重试登录。
 @immutable
 class PluginSmsCaptchaRequired implements Exception {
   const PluginSmsCaptchaRequired(this.captchaUrl);
@@ -211,7 +216,9 @@ class PluginSmsCaptchaRequired implements Exception {
   String toString() => 'PluginSmsCaptchaRequired';
 }
 
-/// 插件 `smsLogin` 返回 `{webLoginRequired: true, message: ...}` 时由宿主抛出：手机号验证码登录被平台风控拦截，且没有可直接打开的验证页，改在手机号页内打开平台官方网页登录兜底。
+/// 插件 `smsLogin` 返回 `{webLoginRequired: true, message: ...}` 时由宿主抛出：
+/// 手机号验证码登录被平台风控拦截，且没有可直接打开的验证页，改在手机号页
+/// 内打开平台官方网页登录兜底。
 @immutable
 class PluginSmsWebLoginRequired implements Exception {
   const PluginSmsWebLoginRequired({this.message = '网易云要求行为验证，请在官方网页完成登录。'});
@@ -384,7 +391,8 @@ class PluginSmsAccountOption {
   final int? level;
 }
 
-/// 插件 `smsLogin` 返回 `{selectionRequired: true, accounts: [...]}` 时由宿主抛出，登录弹层据此展示账号选择列表；选定后带 `selectedUserId` 重新调用 `smsLogin`。
+/// 插件 `smsLogin` 返回 `{selectionRequired: true, accounts: [...]}` 时由宿主抛出，
+/// 登录弹层据此展示账号选择列表；选定后带 `selectedUserId` 重新调用 `smsLogin`。
 @immutable
 class PluginSmsAccountSelectionRequired implements Exception {
   const PluginSmsAccountSelectionRequired(this.accounts);

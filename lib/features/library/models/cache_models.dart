@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../player/models/lyric.dart';
 import '../../player/models/quality_preference.dart';
 import '../../player/models/track.dart';
 
@@ -20,6 +21,7 @@ class CacheEntry {
     this.kbps,
     this.duration,
     this.lrc,
+    this.lyricFormat,
     this.lyricV,
     this.bitrate,
     this.resolveRev,
@@ -45,19 +47,25 @@ class CacheEntry {
   final int? kbps;
   final double? duration;
   final String? lrc;
+
+  /// 歌词原文格式（`lrc` / `krc` / `yrc` / `qrc`）；旧缓存没有时按内容自动识别。
+  final String? lyricFormat;
   final int? lyricV;
   final int? bitrate;
 
-  /// 取流规则版本：旧版本用错了 album_audio_id，酷狗高品/无损缓存可能是别的歌，启动对账时按这个版本号把没标记的旧条目作废重下。
+  /// 取流规则版本：旧版本用错了 album_audio_id，酷狗高品/无损缓存可能是别的歌，
+  /// 启动对账时按这个版本号把没标记的旧条目作废重下。
   final int? resolveRev;
 
-  /// 已经尝试过在线升级但没换到明显更好的文件时，记下当时的音质偏好名（如 `lossless`）与标记时间 [upgradeSkippedAtMs]；仅在有效期内跳过重复升级。
+  /// 已经尝试过在线升级但没换到明显更好的文件时，记下当时的音质偏好名
+  /// （如 `lossless`）与标记时间 [upgradeSkippedAtMs]；仅在有效期内跳过重复升级。
   final String? upgradeSkippedFor;
 
   /// 「升级没换到更好文件」标记写入时间（epoch ms）。
   final int? upgradeSkippedAtMs;
 
   /// 同一音质偏好下的「升级无改善」标记是否仍在有效期内（默认 30 分钟）。
+  /// 接口风控抖动恢复后允许再次在线升级，避免一次抖动把低档缓存永久锁死。
   bool isUpgradeSkippedRecently(
     AudioQualityPreference preference, {
     DateTime? now,
@@ -110,6 +118,7 @@ class CacheEntry {
     Object? kbps = _unset,
     Object? duration = _unset,
     Object? lrc = _unset,
+    Object? lyricFormat = _unset,
     Object? lyricV = _unset,
     Object? bitrate = _unset,
     Object? upgradeSkippedFor = _unset,
@@ -136,6 +145,9 @@ class CacheEntry {
           ? this.duration
           : duration as double?,
       lrc: identical(lrc, _unset) ? this.lrc : lrc as String?,
+      lyricFormat: identical(lyricFormat, _unset)
+          ? this.lyricFormat
+          : lyricFormat as String?,
       lyricV: identical(lyricV, _unset) ? this.lyricV : lyricV as int?,
       bitrate: identical(bitrate, _unset) ? this.bitrate : bitrate as int?,
       resolveRev: resolveRev,
@@ -165,6 +177,7 @@ class CacheEntry {
     if (kbps != null) 'kbps': kbps,
     if (duration != null) 'duration': duration,
     if (lrc != null) 'lrc': lrc,
+    if (lyricFormat != null) 'lyricFormat': lyricFormat,
     if (lyricV != null) 'lyricV': lyricV,
     if (bitrate != null) 'bitrate': bitrate,
     if (resolveRev != null) 'rv': resolveRev,
@@ -205,6 +218,9 @@ class CacheEntry {
       kbps: kbpsRaw is num ? kbpsRaw.toInt() : null,
       duration: durRaw is num ? durRaw.toDouble() : null,
       lrc: raw['lrc'] as String?,
+      lyricFormat: normalizeLyricFormat(
+        raw['lyricFormat'] is String ? raw['lyricFormat'] as String : null,
+      ),
       lyricV: lyricVRaw is num ? lyricVRaw.toInt() : null,
       bitrate: bitrateRaw is num ? bitrateRaw.toInt() : null,
       resolveRev: resolveRevRaw is num ? resolveRevRaw.toInt() : null,
@@ -223,10 +239,18 @@ class CacheEntry {
 
 const Object _unset = Object();
 
+/// 用户暂停/取消批量下载时抛出的取消信号，不按失败记入「没能完成」。
+class CacheDownloadCanceled implements Exception {
+  const CacheDownloadCanceled();
+  @override
+  String toString() => '下载已取消';
+}
+
 /// 「在线升级没换到更好文件」标记的有效期：30 分钟后自动允许重新尝试升级。
 const Duration kCacheUpgradeSkipTtl = Duration(minutes: 30);
 
-/// 旧版缓存目录（改名前）→ 当前目录。原生侧会把旧目录整体迁到新目录，本地索引里的绝对路径在这里同步改写，升级后已下载的离线歌曲与封面仍可直接命中。
+/// 旧版缓存目录（改名前）→ 当前目录。原生侧会把旧目录整体迁到新目录，
+/// 本地索引里的绝对路径在这里同步改写，升级后已下载的离线歌曲与封面仍可直接命中。
 String migrateLegacyCachePath(String path) {
   final out = path
       .replaceAll('/moe-audio/', '/kesong-audio/')

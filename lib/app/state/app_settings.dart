@@ -43,6 +43,7 @@ class AppSettings {
     this.qualityPreference = AudioQualityPreference.high,
     this.cacheLimitBytes = kDefaultCacheLimitBytes,
     this.accountPlaylistsExpanded = true,
+    this.downloadWifiOnly = false,
   });
 
   final ThemeMode themeMode;
@@ -61,6 +62,9 @@ class AppSettings {
   /// 「我的」页账号歌单分区是否展开。
   final bool accountPlaylistsExpanded;
 
+  /// 批量离线下载是否只在 Wi-Fi（含有线网络）下进行。
+  final bool downloadWifiOnly;
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     KesongThemeStyle? themeStyle,
@@ -71,6 +75,7 @@ class AppSettings {
     AudioQualityPreference? qualityPreference,
     int? cacheLimitBytes,
     bool? accountPlaylistsExpanded,
+    bool? downloadWifiOnly,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -83,6 +88,7 @@ class AppSettings {
       cacheLimitBytes: cacheLimitBytes ?? this.cacheLimitBytes,
       accountPlaylistsExpanded:
           accountPlaylistsExpanded ?? this.accountPlaylistsExpanded,
+      downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
     );
   }
 
@@ -96,6 +102,7 @@ class AppSettings {
     'qualityPreference': qualityPreference.name,
     'cacheLimitBytes': cacheLimitBytes,
     'accountPlaylistsExpanded': accountPlaylistsExpanded,
+    'downloadWifiOnly': downloadWifiOnly,
   };
 
   /// 宽松解析：字段缺失、类型不对或主题名未知都回退默认值，不因为脏数据崩溃。
@@ -113,6 +120,7 @@ class AppSettings {
     final reduceMotion = json['reduceMotion'];
     final swipeSwitch = json['swipeSwitchEnabled'];
     final playlistsExpanded = json['accountPlaylistsExpanded'];
+    final downloadWifiOnly = json['downloadWifiOnly'];
     return AppSettings(
       themeMode: themeMode ?? ThemeMode.system,
       themeStyle: KesongThemeStyle.fromName(json['themeStyle']),
@@ -127,6 +135,7 @@ class AppSettings {
       accountPlaylistsExpanded: playlistsExpanded is bool
           ? playlistsExpanded
           : true,
+      downloadWifiOnly: downloadWifiOnly is bool ? downloadWifiOnly : false,
     );
   }
 
@@ -158,7 +167,8 @@ class AppSettings {
         other.lyricTextSize == lyricTextSize &&
         other.qualityPreference == qualityPreference &&
         other.cacheLimitBytes == cacheLimitBytes &&
-        other.accountPlaylistsExpanded == accountPlaylistsExpanded;
+        other.accountPlaylistsExpanded == accountPlaylistsExpanded &&
+        other.downloadWifiOnly == downloadWifiOnly;
   }
 
   @override
@@ -172,6 +182,7 @@ class AppSettings {
     qualityPreference,
     cacheLimitBytes,
     accountPlaylistsExpanded,
+    downloadWifiOnly,
   );
 }
 
@@ -180,7 +191,8 @@ final initialAppSettingsProvider = Provider<AppSettings>(
   (ref) => const AppSettings(),
 );
 
-/// 后台仍未完成的启动读取。首帧预读超时时，等它返回后再补挂本地设置。
+/// 后台仍未完成的启动读取。首帧预读超时时，等它返回后再补挂本地设置；
+/// 测试或不需要补挂时为 null。
 final initialAppSettingsLoadProvider = Provider<Future<AppSettings>?>(
   (ref) => null,
 );
@@ -267,6 +279,13 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (state.accountPlaylistsExpanded == expanded) return;
     _userChanged = true;
     state = state.copyWith(accountPlaylistsExpanded: expanded);
+    _persist();
+  }
+
+  void setDownloadWifiOnly(bool enabled) {
+    if (state.downloadWifiOnly == enabled) return;
+    _userChanged = true;
+    state = state.copyWith(downloadWifiOnly: enabled);
     _persist();
   }
 }

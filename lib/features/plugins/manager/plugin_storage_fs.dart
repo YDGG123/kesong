@@ -3,7 +3,11 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// 原生插件宿主通道（`com.yd.kesong.music/plugin_host`）。
+/// 原生插件宿主通道（`com.yd.kesong.music/plugin_host`）：
+/// - `getPluginDirs` → `{plugins: <Application Support>/kesong-plugins, data: <Application Support>/kesong-plugin-data}`
+/// - `pickPluginFile` → `{path, name, size}` 或 null（用户取消）
+/// - `takePendingPluginImports` → 系统分享/「用可颂打开」交给应用的插件包列表
+/// - 原生事件 `pluginImportPending` → 通知 Dart 有新文件待取
 class KesongPluginHost {
   KesongPluginHost({MethodChannel? channel})
     : _channel =
@@ -103,6 +107,10 @@ class KesongPluginHost {
   }
 
   /// 选择洛雪兼容音源脚本（.js / 文本文件）。
+  ///
+  /// 旧版原生还没有独立的 `pickLxScriptFile` 时，回退到通用的
+  /// `pickPluginFile`（iOS 的 UTType.data 与 Android 的任意文件类型都能选中
+  /// `.js`），避免直接报「设备不支持」。
   Future<PickedPluginFile?> pickLxScriptFile() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(

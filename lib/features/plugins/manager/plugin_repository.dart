@@ -11,7 +11,7 @@ import '../models/plugin_signature.dart';
 import 'plugin_package.dart';
 import 'plugin_storage_fs.dart';
 
-/// 已安装插件清单在 KV 里的键。
+/// 已安装插件清单在 KV 里的键（M-A 新增）。
 const String kPluginsRecordKey = 'kesong.plugins.v1';
 
 /// 待确认安装的插件（已解包校验、放在 `.staging/<uuid>/`，尚未搬到正式目录）。
@@ -174,7 +174,7 @@ class PluginRepository {
     final conflicts = rawId is String
         ? await sourceIdsOfOthers(records, exceptPluginId: rawId)
         : otherSourceIds;
-    // 保留来源 id 是否允许，交由验签结果决定（官方签名才放行）。
+    // 保留来源 id 是否允许，交由 M-C 验签结果决定（官方签名才放行）。
     final manifest = PluginManifest.parse(
       parsed.manifestJson,
       appVersion: appVersion,
@@ -283,7 +283,11 @@ class PluginRepository {
     );
   }
 
-  /// 对已解包/安装文件做签名校验（阶段校验与运行期校验共用同一套规则）。
+  /// 对已解包/安装文件做签名校验（阶段校验与运行期校验共用同一套规则）：
+  /// - 顶层 `kesong.sig.json` 存在：必须格式合法、摘要一致、Ed25519 验签通过；
+  /// - 保留来源 id：必须由内置官方公钥签名；
+  /// - 已安装记录固定了签名者：更新必须有签名且 keyId/公钥完全一致；
+  /// - 未签名插件允许安装，但不能占用保留来源 id。
   Future<PluginSignerInfo?> verifyPackageSignature({
     required Uint8List? signatureBytes,
     required String contentDigest,
@@ -340,6 +344,9 @@ class PluginRepository {
   }
 
   /// 校验安装目录里的 `kesong.sig.json` 与记录/保留来源 id 是否仍匹配。
+  /// - 已固定签名者：必须存在签名且 keyId/公钥一致、签名有效；
+  /// - 保留来源 id：必须由官方公钥签名；
+  /// - 未签名且非保留来源：返回 null（目录内多出的签名文件不授予信任）。
   Future<PluginSignerInfo?> verifyInstalledSignature({
     required String dir,
     required PluginManifest manifest,

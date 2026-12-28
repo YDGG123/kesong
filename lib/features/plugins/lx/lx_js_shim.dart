@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 /// 注入到洛雪兼容脚本前面的 `lx` 兼容层。
+///
+/// 运行在插件 glue 之后、原脚本之前：原脚本在顶层就会解构 `globalThis.lx`，
+/// 所以这里先建立 shim，等 glue 调 `module.exports.activate(host)` 时再绑定宿主通道。
 const String kLxShimJs = r'''
 (function () {
   'use strict';
@@ -391,12 +394,12 @@ const String kLxShimJs = r'''
     });
   }
 
-  // 取链策略：不再「见到第一个合法 URL 就收工」。
+  // 取链策略（M73）：不再「见到第一个合法 URL 就收工」。
   // 按候选顺序逐个请脚本取链 → lx.probeUrl 实测真实码率与格式魔数：
   // - 实测达到当前偏好目标立即返回（附 bitrateVerified，宿主不重复探测）；
   // - 没达到偏好先留作最佳兜底，继续试队列下一档（解决 high 先试 128K、或接口把 128K 冒充 320K 就停的问题）；
   // - 队列耗尽或总预算用尽仍未达标，返回已验证的最好候选。
-  // 取链策略（错峰并发）：
+  // 取链策略（M73 + M77 错峰并发）：
   // - 按偏好候选顺序取链 → lx.probeUrl 实测真实码率与魔数，达到偏好立即返回；
   // - 首选档慢未出结果时按缩放错峰间隔并发补下一档（最多同时 2 档），避免 flac 卡满超时饿死 320k/128k 预算；
   // - 前档快速失败且手里无可播候选时立即补下一档；已有 best 后只向上补更高档，并给有限宽限等高分，到点先交付。
@@ -767,7 +770,8 @@ String buildLxRuntimeCode({
   return buffer.toString();
 }
 
-/// 生成无网络探测用的入口脚本：执行脚本并等待 `send(inited, ...)`，把结果放进一个只读来源的常量里供宿主读取。
+/// 生成无网络探测用的入口脚本：执行脚本并等待 `send(inited, ...)`，把结果放进
+/// 一个只读来源的常量里供宿主读取。
 String buildLxProbeCode(String scriptCode) {
   final buffer = StringBuffer()
     ..writeln('globalThis.__KS_LX_PROBE = true;')

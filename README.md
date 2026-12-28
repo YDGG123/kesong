@@ -60,11 +60,11 @@
 
 ### 歌词不只是看，还能动手翻
 
-播放页封面下直接露出两行歌词；歌词页整宽居中，上下拖动只预览，点「跳到 m:ss」才真正跳转，没滑动时轻点返回封面。支持 KRC 逐字高亮、歌词偏移校准和三风格歌词海报。
+播放页封面下直接露出两行歌词；歌词页整宽居中，上下拖动只预览，点「跳到 m:ss」才真正跳转，没滑动时轻点返回封面。支持 KRC / QRC / YRC 逐字高亮、歌词偏移校准和三风格歌词海报。
 
 ### 下载与缓存，没网也能听
 
-喜欢的歌可以缓存或下载到本地，离线缓存优先本地起播，后台静默尝试升级更高音质；下载与缓存独立成页，已缓存 / 已下载区分清楚，单曲删除、批量清理和导出歌曲都在这里。
+喜欢的歌可以缓存或下载到本地，账号歌单支持多选或整单批量离线下载，无损 / 高品 / 标准三档可选并预估占用；下载队列可暂停、继续与恢复，失败任务能重试或移除。离线缓存优先本地起播，后台静默尝试升级更高音质；下载与缓存独立成页，已缓存 / 已下载区分清楚，单曲删除、批量清理和导出歌曲都在这里。
 
 ### 两套主题，四种心情
 
@@ -104,11 +104,11 @@ Android Kotlin + Media3，iOS Swift + AVPlayer；支持后台播放、锁屏控�
 
 安装包同时发布在 [GitHub Releases](https://github.com/YDGG123/kesong/releases) 与 [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases)，国内优先走 Gitee。
 
-| 平台（当前正式版 1.0.9） | 安装包 | 说明 |
+| 平台（当前正式版 1.0.10） | 安装包 | 说明 |
 | --- | --- | --- |
-| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.9/kesong-1.0.9-arm64-v8a.apk) | 大多数现代 64 位手机 · 13.6 MB |
-| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.9/kesong-1.0.9-armeabi-v7a.apk) | 32 位老设备 · 13.3 MB |
-| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.9/kesong-1.0.9-unsigned.ipa) | 15.1 MB · 需用 TrollStore、轻松签等自签工具安装 |
+| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.10/kesong-1.0.10-arm64-v8a.apk) | 大多数现代 64 位手机 · 13.6 MB |
+| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.10/kesong-1.0.10-armeabi-v7a.apk) | 32 位老设备 · 13.4 MB |
+| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.10/kesong-1.0.10-unsigned.ipa) | 14.1 MB · 需用 TrollStore、轻松签等自签工具安装 |
 
 - Android 7.0 及以上（API 24+），iOS 15.0 及以上。
 - iOS 没有上架 App Store，官网只提供未签名 IPA，不提供企业证书、不代签；请确认了解对应工具后再下载。

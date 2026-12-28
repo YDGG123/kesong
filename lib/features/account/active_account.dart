@@ -124,7 +124,8 @@ final activeAccountSourceSelectionProvider =
       ActiveAccountSourceSelectionNotifier.new,
     );
 
-/// 是否已完成启动时的账号来源恢复。发现页用它判断首帧该先显示本地缓存，避免把缓存里的「猜你喜欢」误判成当前来源不匹配而先闪一下「私人 FM」。
+/// 是否已完成启动时的账号来源恢复。发现页用它判断首帧该先显示本地缓存，
+/// 避免把缓存里的「猜你喜欢」误判成当前来源不匹配而先闪一下「私人 FM」。
 final activeAccountSourceRestoredProvider =
     NotifierProvider<ActiveAccountSourceRestoredNotifier, bool>(
       ActiveAccountSourceRestoredNotifier.new,

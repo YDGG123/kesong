@@ -20,9 +20,12 @@ import '../player/widgets/cover_art.dart';
 import '../player/widgets/mini_player.dart';
 import '../player/widgets/player_sheets.dart';
 import 'cache_controller.dart';
+import 'download_queue_controller.dart';
 import 'models/cache_limit.dart';
 import 'models/cache_models.dart';
+import 'models/download_queue_models.dart';
 import 'widgets/audio_export_sheet.dart';
+import 'widgets/download_queue_panel.dart';
 
 enum _CacheFilter {
   all('全部'),
@@ -58,6 +61,15 @@ class _CachePageState extends ConsumerState<CachePage> {
         cache.autoCacheEntries.toList()
           ..sort((a, b) => b.atime.compareTo(a.atime)),
     };
+  }
+
+  String _progressTitle(String id, CacheState cache, DownloadQueueState queue) {
+    final cached = cache.entries[id]?.track.title;
+    if (cached != null && cached.isNotEmpty) return cached;
+    for (final job in queue.jobs) {
+      if (job.id == id) return job.track.title;
+    }
+    return _titleFromId(id);
   }
 
   Future<void> _play(List<CacheEntry> entries, int index) async {
@@ -343,6 +355,7 @@ class _CachePageState extends ConsumerState<CachePage> {
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final cache = ref.watch(cacheControllerProvider);
+    final queue = ref.watch(downloadQueueProvider);
     final limit = ref.watch(cacheLimitBytesProvider);
     final hasPlayer = ref.watch(
       playerControllerProvider.select((state) => state.hasTrack),
@@ -352,11 +365,13 @@ class _CachePageState extends ConsumerState<CachePage> {
     final selectedVisible = _selected.intersection(visibleIds).length;
     final allSelected =
         visible.isNotEmpty && visibleIds.every(_selected.contains);
+    // 队列里的任务由下载队列面板展示进度和重试；这里只列自动缓存/单曲下载。
+    final queueIds = <String>{for (final job in queue.jobs) job.id};
     final active = cache.progress.entries
-        .where((item) => item.value.isActive)
+        .where((item) => item.value.isActive && !queueIds.contains(item.key))
         .toList();
     final failed = cache.progress.entries
-        .where((item) => item.value.isError)
+        .where((item) => item.value.isError && !queueIds.contains(item.key))
         .toList();
     final hasAutoWork = cache.progress.entries.any(
       (item) => cache.entries[item.key]?.downloaded != true,
@@ -373,6 +388,7 @@ class _CachePageState extends ConsumerState<CachePage> {
         visible: visible,
         selectedVisible: selectedVisible,
         allSelected: allSelected,
+        queue: queue,
         active: active,
         failed: failed,
         hasAutoWork: hasAutoWork,
@@ -450,6 +466,10 @@ class _CachePageState extends ConsumerState<CachePage> {
                               icon: Icons.warning_amber_rounded,
                             ),
                           ],
+                          if (queue.length > 0) ...<Widget>[
+                            const SizedBox(height: KesongSpace.lg),
+                            const DownloadQueuePanel(),
+                          ],
                           if (active.isNotEmpty) ...<Widget>[
                             const SizedBox(height: KesongSpace.lg),
                             Text('正在下载与缓存', style: theme.textTheme.titleMedium),
@@ -458,7 +478,7 @@ class _CachePageState extends ConsumerState<CachePage> {
                               _ProgressRow(
                                 id: item.key,
                                 progress: item.value,
-                                title: cache.entries[item.key]?.track.title,
+                                title: _progressTitle(item.key, cache, queue),
                               ),
                           ],
                           if (failed.isNotEmpty) ...<Widget>[
@@ -467,9 +487,7 @@ class _CachePageState extends ConsumerState<CachePage> {
                             const SizedBox(height: KesongSpace.xs),
                             for (final item in failed)
                               _FailedRow(
-                                title:
-                                    cache.entries[item.key]?.track.title ??
-                                    _titleFromId(item.key),
+                                title: _progressTitle(item.key, cache, queue),
                                 progress: item.value,
                                 onDismiss: () => ref
                                     .read(cacheControllerProvider.notifier)
@@ -665,6 +683,7 @@ class _CachePageState extends ConsumerState<CachePage> {
     required List<CacheEntry> visible,
     required int selectedVisible,
     required bool allSelected,
+    required DownloadQueueState queue,
     required List<MapEntry<String, CacheProgress>> active,
     required List<MapEntry<String, CacheProgress>> failed,
     required bool hasAutoWork,
@@ -687,6 +706,10 @@ class _CachePageState extends ConsumerState<CachePage> {
           const SizedBox(height: KesongSpace.xs),
           _NoticeBar(message: cache.error!, icon: Icons.warning_amber_rounded),
         ],
+        if (queue.length > 0) ...<Widget>[
+          const SizedBox(height: KesongSpace.sm),
+          const DownloadQueuePanel(),
+        ],
         if (active.isNotEmpty) ...<Widget>[
           const SizedBox(height: KesongSpace.sm),
           Text(
@@ -700,7 +723,7 @@ class _CachePageState extends ConsumerState<CachePage> {
             _ProgressRow(
               id: item.key,
               progress: item.value,
-              title: cache.entries[item.key]?.track.title,
+              title: _progressTitle(item.key, cache, queue),
             ),
         ],
         if (failed.isNotEmpty) ...<Widget>[
@@ -714,9 +737,7 @@ class _CachePageState extends ConsumerState<CachePage> {
           const SizedBox(height: KesongSpace.xxs),
           for (final item in failed)
             _FailedRow(
-              title:
-                  cache.entries[item.key]?.track.title ??
-                  _titleFromId(item.key),
+              title: _progressTitle(item.key, cache, queue),
               progress: item.value,
               onDismiss: () => ref
                   .read(cacheControllerProvider.notifier)

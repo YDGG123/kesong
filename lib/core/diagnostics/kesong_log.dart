@@ -405,6 +405,9 @@ String newKesongAttemptId([String prefix = 'p']) {
 }
 
 /// 全局诊断日志：内存环形缓冲 + 本地滚动文件 + 脱敏 + 按时间段导出。
+///
+/// 所有业务通过 [KesongLog.instance] 写入；未配置目录时（单元测试/首次启动）
+/// 仅保存在内存里，配置后自动落盘到 `kesong-logs/kesong.log`（按大小轮转）。
 class KesongLog extends ChangeNotifier {
   KesongLog._();
 

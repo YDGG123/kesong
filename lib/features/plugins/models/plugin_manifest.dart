@@ -7,7 +7,7 @@ const String kPluginKind = 'plugin';
 /// 洛雪（LX Music）兼容音源脚本：只能走专用导入入口，网络策略单独处理。
 const String kLxScriptKind = 'lx-script';
 
-/// 当前阶段宿主支持的能力集合。
+/// 当前阶段宿主支持的能力集合（M-A）。
 const Set<String> kHostCapabilitiesMa = <String>{
   'search@1',
   'songs@1',
@@ -15,7 +15,7 @@ const Set<String> kHostCapabilitiesMa = <String>{
   'lyrics@1',
 };
 
-/// 后续追加的能力。
+/// M-B 起追加的能力（M-A 清单引用会被拒）。
 const Set<String> kHostCapabilitiesMb = <String>{'auth@1'};
 
 /// 全部已知能力（用于把「未知能力」和「以后才支持的能力」区分开提示）。
@@ -30,7 +30,7 @@ const Set<String> kKnownHostCapabilities = <String>{
   'mutations@1',
 };
 
-/// 已知权限。
+/// 已知权限（M-B 起全部开放）。
 const Set<String> kKnownPermissions = <String>{
   'net',
   'storage',
@@ -38,16 +38,16 @@ const Set<String> kKnownPermissions = <String>{
   'ui.web',
 };
 
-/// 允许的权限。
+/// M-A 阶段允许的权限。
 const Set<String> kAllowedPermissionsMa = <String>{'net', 'storage'};
 
-/// 宿主支持的能力集合（含 auth@1）。
+/// M-B 阶段宿主支持的能力集合（含 auth@1）。
 const Set<String> kHostCapabilitiesMab = <String>{
   ...kHostCapabilitiesMa,
   ...kHostCapabilitiesMb,
 };
 
-/// 追加的能力（云端资料库、推荐、写入）。
+/// M-C 起追加的能力（云端资料库、推荐、写入）。
 const Set<String> kHostCapabilitiesMc = <String>{
   'library@1',
   'recommendations@1',
@@ -61,10 +61,10 @@ const Set<String> kHostCapabilitiesAll = <String>{
   ...kHostCapabilitiesMc,
 };
 
-/// 允许的权限（全部四项）。
+/// M-B 阶段允许的权限（全部四项）。
 const Set<String> kAllowedPermissionsMab = kKnownPermissions;
 
-/// 保留来源 id：只有内置源可以使用。
+/// 保留来源 id：M-C 之前只有内置源可以使用。
 const Set<String> kReservedSourceIds = <String>{
   'kugou',
   'qq',
@@ -121,7 +121,7 @@ class PluginSourceDecl {
   };
 }
 
-/// 校验通过的插件清单。
+/// 校验通过的插件清单（§4.2）。
 class PluginManifest {
   const PluginManifest({
     required this.id,
@@ -196,6 +196,8 @@ class PluginManifest {
   }
 
   /// 解析并校验清单；任何不合规都抛 [PluginException]，message 可直接展示。
+  ///
+  /// [installedSourceIds] 是「别的已安装插件」占用的来源 id（本插件旧版本的同 id 不算冲突）。
   static PluginManifest parse(
     Object? raw, {
     String appVersion = kAppVersion,

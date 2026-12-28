@@ -608,7 +608,7 @@ class PluginSourceClient
     return LyricFetch(raw: text, isKrc: format == 'krc', format: format);
   }
 
-  /// `songs@1`：按 id 批量取歌曲。
+  /// `songs@1`：按 id 批量取歌曲（M-C 接入宿主入口，这里先暴露给测试与后续使用）。
   Future<List<Track>> getSongs(List<String> refs) async {
     final cap = _songs;
     if (cap == null || !cap.hasMethod('getSongs')) return const <Track>[];
@@ -721,7 +721,8 @@ class PluginCommunityResolver
   bool get qualityIsDynamic =>
       _playback?.boolConstant('dynamicQuality') == true;
 
-  /// 模式 B：插件在 playback.audio@1 常量里声明 `selfCrossSearch: true`，表示它内部会自行跨平台搜索，可接收原曲 DTO + 可选公开候选。
+  /// 模式 B：插件在 playback.audio@1 常量里声明 `selfCrossSearch: true`，
+  /// 表示它内部会自行跨平台搜索，可接收原曲 DTO + 可选公开候选。
   @override
   bool get supportsSelfCrossSearch =>
       _playback?.boolConstant('selfCrossSearch') == true ||

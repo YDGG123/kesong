@@ -4,6 +4,9 @@ import '../../app/theme/tokens.dart';
 import 'kesong_pressable.dart';
 
 /// 主按钮。
+///
+/// - 奶油烘焙：珊瑚底、胶囊圆角、轻阴影。
+/// - 琉璃果冻：青提绿果冻渐变 + 顶部内高光 + 柔光落影。
 class KesongPrimaryButton extends StatelessWidget {
   const KesongPrimaryButton({
     super.key,
@@ -134,9 +137,13 @@ class KesongGhostButton extends StatelessWidget {
               Icon(icon, size: 18, color: colors.inkSoft),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(color: colors.ink),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(color: colors.ink),
+              ),
             ),
           ],
         ),

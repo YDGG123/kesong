@@ -1253,7 +1253,9 @@ void main() {
     expect(find.text('码率'), findsOneWidget);
     expect(find.text('320 kbps'), findsOneWidget);
     expect(find.text('音质说明'), findsOneWidget);
-    expect(find.text('偏好无损优先，实际高品（无损不可用）'), findsOneWidget);
+    expect(find.text('偏好无损优先，实际高品（无损不可用），已自动降级'), findsOneWidget);
+    expect(find.text('取流过程'), findsOneWidget);
+    expect(find.textContaining('煎饼搜解析：成功'), findsOneWidget);
   });
 
   test('解析器短名：去掉平台后缀与多余“解析”，离线缓存不占副标题', () {

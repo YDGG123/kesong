@@ -409,6 +409,16 @@ class FakeCacheNative implements CacheNative {
   String? clearError;
   int _mtime = 1000;
 
+  /// 取消与空间/网络探测的测试桩。
+  final List<String> cancelCalls = <String>[];
+  final Set<String> _activeCancelKeys = <String>{};
+  final Set<String> _canceledKeys = <String>{};
+  final Map<String, Completer<void>> _cancelWaiters =
+      <String, Completer<void>>{};
+  int freeBytes = 8 * 1024 * 1024 * 1024;
+  int totalBytes = 64 * 1024 * 1024 * 1024;
+  DownloadNetworkType networkTypeValue = DownloadNetworkType.wifi;
+
   String safeName(String key) => key.replaceAll(RegExp(r'[:/\\?%*|"<>]'), '_');
 
   void _guard() {
@@ -455,9 +465,22 @@ class FakeCacheNative implements CacheNative {
     cacheCalls.add('$key|$url');
     activeDownloads += 1;
     if (activeDownloads > maxConcurrent) maxConcurrent = activeDownloads;
+    final waiter = Completer<void>();
+    _activeCancelKeys.add(key);
+    _cancelWaiters[key] = waiter;
     try {
       if (delay != null) await Future<void>.delayed(delay!);
-      if (gate != null) await gate!.future;
+      if (gate != null) {
+        await Future.any(<Future<void>>[gate!.future, waiter.future]);
+      }
+      if (delay != null || gate != null) {
+        if (_canceledKeys.remove(key) || waiter.isCompleted) {
+          throw const CacheNativeException('下载已取消', code: 'canceled');
+        }
+      }
+      if (_canceledKeys.remove(key)) {
+        throw const CacheNativeException('下载已取消', code: 'canceled');
+      }
       if (onFail?.call(url, key) == true) {
         throw const CacheNativeException('模拟下载失败');
       }
@@ -474,7 +497,30 @@ class FakeCacheNative implements CacheNative {
       return CacheAudioResult(path: path, size: size);
     } finally {
       activeDownloads -= 1;
+      _activeCancelKeys.remove(key);
+      _cancelWaiters.remove(key);
+      _canceledKeys.remove(key);
     }
+  }
+
+  @override
+  Future<void> cancelKey(String key) async {
+    cancelCalls.add(key);
+    _canceledKeys.add(key);
+    final waiter = _cancelWaiters[key];
+    if (waiter != null && !waiter.isCompleted) waiter.complete();
+  }
+
+  @override
+  Future<CacheStorageInfo> storage() async {
+    _guard();
+    return CacheStorageInfo(freeBytes: freeBytes, totalBytes: totalBytes);
+  }
+
+  @override
+  Future<DownloadNetworkType> networkType() async {
+    _guard();
+    return networkTypeValue;
   }
 
   @override

@@ -1606,6 +1606,7 @@ class _SectionHeading extends StatelessWidget {
 }
 
 /// 已安装插件的分组：账号插件与音源插件分开展示，用各自色调与说明区分。
+/// 洛雪音源分组色调：低饱和鼠尾草绿，与官方音源插件的清冷蓝区分。
 PluginGroupTone _lxGroupTone(KesongColors colors) => PluginGroupTone(
   background: colors.sageStart.withValues(alpha: colors.isJelly ? 0.72 : 1),
   foreground: pluginSuccessTone(colors),

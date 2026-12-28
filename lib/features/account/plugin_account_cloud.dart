@@ -40,6 +40,10 @@ typedef RecommendationEntriesSnapshot = ({
 });
 
 /// 发现页推荐入口的本地快照。
+///
+/// 冷启动时插件在首帧之后才恢复运行，若等插件返回再替换卡片，「猜你喜欢」
+/// 会先显示成「私人 FM」再换成自己的底色，肉眼就是卡片底闪一下。这里把上次
+/// 各来源的入口结果落盘，首帧先按缓存渲染，插件恢复后再静默刷新。
 class DiscoveryEntriesCache {
   DiscoveryEntriesCache({
     String? initialLastSourceId,
@@ -134,6 +138,9 @@ final discoveryEntriesCacheProvider = Provider<DiscoveryEntriesCache>(
 );
 
 /// 当前账号来源在发现页的动态推荐入口卡片（例如 QQ 音乐的猜你喜欢）。
+///
+/// 不要求登录：未登录也展示卡片，点按时走该来源的登录弹层；未实现该方法的来源
+/// 返回空列表，宿主继续展示经典的「私人 FM」卡片。
 final recommendationEntriesProvider =
     FutureProvider.autoDispose<RecommendationEntriesSnapshot>((ref) async {
       // 只关心来源与是否就绪：账号登录态 / 会员状态变化不应重复请求推荐入口。
@@ -208,7 +215,10 @@ String? pluginCloudAccountUserId(Ref ref, {String? sourceId}) {
   );
 }
 
-/// 当前账号来源是否支持官方「不喜欢」列表同步（酷狗、QQ 音乐及后续新增平台只要插件声明了 `mutations@1` 的 `getDislikes` / `editDislikes` 就支持）。
+/// 当前账号来源是否支持官方「不喜欢」列表同步（酷狗、QQ 音乐及后续新增平台
+/// 只要插件声明了 `mutations@1` 的 `getDislikes` / `editDislikes` 就支持）。
+///
+/// 未启用任何账号插件时仍按默认酷狗来源提示，方便引导用户登录酷狗。
 final dislikeSyncSupportedProvider = Provider<bool>((ref) {
   final active = ref.watch(activeAccountProvider);
   if (!active.pluginReady) {

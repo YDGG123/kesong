@@ -15,6 +15,7 @@ import '../plugins/manager/plugin_update_notice.dart';
 import '../update/update_controller.dart';
 
 /// 底部双 Tab 壳层（发现 / 我的），用 StatefulShellRoute 保留各自页面状态。
+/// 同时负责自动检查更新的生命周期触发：冷启动空闲后一次、回到前台时按节流补查。
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     super.key,

@@ -2,9 +2,12 @@ package com.yd.kesong.music
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -14,6 +17,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -29,6 +33,10 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
     private val mainHandler = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
     private val executor = Executors.newCachedThreadPool()
+
+    /** 正在下载的连接与取消标记，供批量队列暂停/取消时立即中断。 */
+    private val activeAudio = ConcurrentHashMap<String, HttpURLConnection>()
+    private val canceledAudio = ConcurrentHashMap.newKeySet<String>()
 
     private val cacheDir: File by lazy { migratedDir("moe-audio", "kesong-audio") }
     private val coverDir: File by lazy { migratedDir("moe-cover", "kesong-cover") }
@@ -77,6 +85,9 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
             "cacheDelete" -> cacheDelete(call, result)
             "cacheClear" -> cacheClear(call, result)
             "cacheStat" -> cacheStat(result)
+            "cacheCancel" -> cacheCancel(call, result)
+            "cacheStorage" -> cacheStorage(result)
+            "cacheNetworkStatus" -> cacheNetworkStatus(result)
             else -> result.notImplemented()
         }
     }
@@ -118,15 +129,24 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
     }
 
     private class HttpStatusException(val status: Int) : IOException("HTTP $status")
+    private class DownloadCanceledException : IOException("已取消")
 
     private fun openConnection(
         raw: String,
         headers: Map<String, String>,
         readTimeoutMs: Int,
+        cancelKey: String? = null,
     ): HttpURLConnection {
         var url = URL(raw)
         for (i in 0 until 5) {
             val conn = url.openConnection() as HttpURLConnection
+            if (cancelKey != null) {
+                activeAudio[cancelKey] = conn
+                if (canceledAudio.contains(cancelKey)) {
+                    conn.disconnect()
+                    throw DownloadCanceledException()
+                }
+            }
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 15_000
             conn.readTimeout = readTimeoutMs
@@ -136,7 +156,15 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
                     conn.setRequestProperty(name, value)
                 }
             }
-            val code = conn.responseCode
+            val code = try {
+                conn.responseCode
+            } catch (error: IOException) {
+                if (cancelKey != null && canceledAudio.contains(cancelKey)) {
+                    conn.disconnect()
+                    throw DownloadCanceledException()
+                }
+                throw error
+            }
             if (code in 300..399) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
@@ -166,13 +194,16 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
             return
         }
         val headers = headersOf(call)
+        // 清掉上一次同 key 结束残留的取消标记，避免误伤这次下载。
+        canceledAudio.remove(key)
         emit(mapOf("key" to key, "state" to "start", "received" to 0, "total" to 0))
 
         executor.execute {
             var conn: HttpURLConnection? = null
             var temp: File? = null
             try {
-                conn = openConnection(raw, headers, 300_000)
+                conn = openConnection(raw, headers, 300_000, key)
+                if (canceledAudio.contains(key)) throw DownloadCanceledException()
                 val status = conn.responseCode
                 if (status !in 200..299) throw HttpStatusException(status)
                 val total = conn.getHeaderField("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
@@ -183,6 +214,7 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
                         var received = 0L
                         var lastEmit = 0L
                         while (true) {
+                            if (canceledAudio.contains(key)) throw DownloadCanceledException()
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
@@ -203,6 +235,7 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
                         output.flush()
                     }
                 }
+                if (canceledAudio.contains(key)) throw DownloadCanceledException()
                 val size = temp.length()
                 if (size <= 0L) {
                     temp.delete()
@@ -222,7 +255,13 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
                 }
             } catch (error: Exception) {
                 temp?.delete()
-                if (error is HttpStatusException) {
+                if (error is DownloadCanceledException || canceledAudio.contains(key)) {
+                    canceledAudio.remove(key)
+                    emit(mapOf("key" to key, "state" to "canceled", "message" to "下载已取消"))
+                    mainHandler.post {
+                        result.error("canceled", "下载已取消", null)
+                    }
+                } else if (error is HttpStatusException) {
                     emit(mapOf("key" to key, "state" to "error", "message" to "HTTP ${error.status}"))
                     mainHandler.post {
                         result.error("http_status", "下载失败：HTTP ${error.status}", null)
@@ -236,7 +275,56 @@ class KesongCache(context: Context, messenger: BinaryMessenger) : EventChannel.S
                 }
             } finally {
                 conn?.disconnect()
+                activeAudio.remove(key)
             }
+        }
+    }
+
+    private fun cacheCancel(call: MethodCall, result: MethodChannel.Result) {
+        val key = call.argument<String>("key")
+        if (key.isNullOrEmpty()) {
+            result.error("bad_args", "缺少 key", null)
+            return
+        }
+        canceledAudio.add(key)
+        activeAudio[key]?.let { conn ->
+            try {
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+        result.success(mapOf("canceled" to true))
+    }
+
+    private fun cacheStorage(result: MethodChannel.Result) {
+        try {
+            val stat = StatFs(cacheDir.absolutePath)
+            result.success(
+                mapOf(
+                    "freeBytes" to stat.availableBytes,
+                    "totalBytes" to stat.totalBytes,
+                )
+            )
+        } catch (error: Exception) {
+            result.error("storage_failed", error.localizedMessage ?: "读取存储空间失败", null)
+        }
+    }
+
+    private fun cacheNetworkStatus(result: MethodChannel.Result) {
+        try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val network = cm?.activeNetwork
+            val caps = if (cm != null && network != null) cm.getNetworkCapabilities(network) else null
+            val type = when {
+                caps == null -> "none"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "mobile"
+                else -> "none"
+            }
+            result.success(mapOf("type" to type))
+        } catch (_: Exception) {
+            result.success(mapOf("type" to "unknown"))
         }
     }
 

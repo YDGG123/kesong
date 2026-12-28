@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/tokens.dart';
 
 /// 手机紧凑横屏：宽度大于高度且高度小于 600pt。
+/// iPad 等大屏横屏高度充足，不套紧凑横屏骨架，保持宽松布局。
 bool kesongIsCompactLandscape(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   return size.width > size.height && size.height < 600;
@@ -37,7 +38,8 @@ double kesongLandscapeDockBottom(BuildContext context) {
   return bottomSafe > 0 ? bottomSafe * 0.56 : 12.0;
 }
 
-/// 壳层给主内容区让位的左右 padding（页面自身还有 KesongGutter.page 内边距，此处扣除它使页面内容恰好落在画板 x=136 ~ 右22pt 的位置，不重复叠加 gutter）。
+/// 壳层给主内容区让位的左右 padding（页面自身还有 KesongGutter.page 内边距，
+/// 此处扣除它使页面内容恰好落在画板 x=136 ~ 右22pt 的位置，不重复叠加 gutter）。
 double kesongLandscapeBodyPaddingLeft(BuildContext context) =>
     math.max(0.0, kesongLandscapeContentLeft(context) - KesongGutter.page);
 double kesongLandscapeBodyPaddingRight(BuildContext context) =>

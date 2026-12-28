@@ -216,7 +216,8 @@ class _NavButton extends StatelessWidget {
   }
 }
 
-/// 手机横屏左侧通高毛玻璃 Rail（画板 05B-01）：顶部可颂 Logo、中部「发现 / 我的」图标+文字胶囊、底部酥酥陪伴角色。
+/// 手机横屏左侧通高毛玻璃 Rail（画板 05B-01）：
+/// 顶部可颂 Logo、中部「发现 / 我的」图标+文字胶囊、底部酥酥陪伴角色。
 class KesongLandscapeRail extends StatelessWidget {
   const KesongLandscapeRail({
     super.key,

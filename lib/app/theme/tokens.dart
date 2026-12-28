@@ -3,6 +3,9 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 /// 全站主题风格（皮肤）。每套风格各自带浅色/深色色板。
+///
+/// - [cream]「奶油烘焙」：奶油底 + 珊瑚粉，暖乎乎，App 默认。
+/// - [jelly]「琉璃果冻」：青提汽水 + 柔光玻璃，清透发亮。
 enum KesongThemeStyle {
   cream('奶油烘焙', '奶油底 · 暖乎乎'),
   jelly('琉璃果冻', '青提汽水 · 清透');
@@ -21,6 +24,10 @@ enum KesongThemeStyle {
 }
 
 /// 可颂设计系统的全部颜色令牌。
+///
+/// 两套风格共用同一组字段：
+/// - 奶油烘焙：浅色是「奶油 + 珊瑚粉」，深色是「暖褐」——不用纯黑。
+/// - 琉璃果冻：浅色是「青提汽水」，深色是「午夜青提」——半透明玻璃 + 柔光。
 @immutable
 class KesongColors extends ThemeExtension<KesongColors> {
   const KesongColors({
@@ -68,6 +75,7 @@ class KesongColors extends ThemeExtension<KesongColors> {
   final Color surfaceSoft;
 
   /// 不透明面板底色：底部弹层、弹窗、提示条等覆盖在其它内容之上的容器使用。
+  /// 琉璃风格的面板带透明度，直接铺在旧页面上会透出下层文字，所以覆盖层统一用它。
   final Color surfaceSolid;
   final Color ink;
   final Color inkSoft;
@@ -117,6 +125,9 @@ class KesongColors extends ThemeExtension<KesongColors> {
   bool get isJelly => style == KesongThemeStyle.jelly;
 
   /// 带目标透明度的表面色。
+  ///
+  /// 奶油烘焙的 surface 是不透明底色，直接换透明度；琉璃果冻的 surface 自带玻璃
+  /// 透明度，直接改成 0.7 会把深色表面叠成灰白，所以在原透明度上做比例缩放。
   Color surfaceAt(double opacity) => isJelly
       ? surface.withValues(alpha: surface.a * opacity)
       : surface.withValues(alpha: opacity);
@@ -130,6 +141,8 @@ class KesongColors extends ThemeExtension<KesongColors> {
   Color glassShineAt(double factor) => _scaleAlpha(glassShine, factor);
 
   /// 把表面色以 [weight] 比例叠到 [base] 上。
+  ///
+  /// 奶油烘焙直接做不透明插值；琉璃果冻用半透明表面叠色，深色下不会混出灰白。
   Color surfaceOver(Color base, double weight) => isJelly
       ? Color.alphaBlend(surface.withValues(alpha: surface.a * weight), base)
       : Color.lerp(base, surface, weight)!;

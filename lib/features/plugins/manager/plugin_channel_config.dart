@@ -34,6 +34,7 @@ const Set<String> kBuiltInOfficialPluginSourceUrls = <String>{
 };
 
 /// 判断 [url] 是否是另一个渠道（或旧 override）留下的官方插件源。
+/// 自定义插件源地址不命中内置官方地址或当前默认地址，不会被误清理。
 bool isStaleOfficialPluginSource(String url, String currentDefaultUrl) {
   final value = url.trim();
   final current = currentDefaultUrl.trim();

@@ -8,6 +8,9 @@ import '../../app/theme/tokens.dart';
 import 'kesong_pressable.dart';
 
 /// 吉祥物「酥酥」的姿态。
+///
+/// 设计约定：只出现在空态 / 引导 / 加载语境与封面卡探头里，不叠加在正文上；
+/// 同一页最多一处大插画。
 enum KesongMascotPose {
   /// 主形象：举着黑胶、戴奶油白耳机。
   hero('主形象'),
@@ -47,7 +50,8 @@ class KesongMascot extends ConsumerStatefulWidget {
   final KesongMascotPose pose;
   final double size;
 
-  /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）。
+  /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）；
+  /// 设置里开启「减弱动效」或跑在测试环境里时自动停住。
   final bool breathe;
 
   @override
@@ -160,7 +164,8 @@ class KesongMascotMotion {
   final double growX;
   final double growY;
 
-  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画，否则 pumpAndSettle 会被无限动画卡住；真机/模拟器都照常播放。
+  /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画，
+  /// 否则 pumpAndSettle 会被无限动画卡住；真机/模拟器都照常播放。
   static bool get isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 

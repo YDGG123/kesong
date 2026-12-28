@@ -3,7 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'legacy_keys.dart';
 
-/// 持久化存储抽象。生产环境走原生键值通道（不引第三方插件），测试用内存实现；原生侧暂不可用时自动回落到内存，不影响本次会话。
+/// 持久化存储抽象。生产环境走原生键值通道（不引第三方插件），
+/// 测试用内存实现；原生侧暂不可用时自动回落到内存，不影响本次会话。
+///
+/// 旧键兼容：读取新键为空时会尝试改名前对应的旧键，读到后搬到新键并删掉旧键，
+/// 升级覆盖安装后用户数据（设置、登录态、缓存索引、播放进度等）不丢失。
 abstract class KeyValueStore {
   Future<String?> getString(String key);
   Future<void> setString(String key, String value);

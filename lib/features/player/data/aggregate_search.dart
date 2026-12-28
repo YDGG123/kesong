@@ -289,7 +289,8 @@ class AggregatePlaylistSearchResult {
   }
 }
 
-/// 歌单搜索聚合：各源并发、单源失败/不支持/需登录都不影响其他源。
+/// 歌单搜索聚合：各源并发、单源失败/不支持/需登录都不影响其他源；
+/// 跨平台同名歌单**不合并去重**，按来源交错混排，让每个平台各自露出。
 Future<AggregatePlaylistSearchResult> searchPlaylistsAcrossSources(
   Map<MusicSource, MusicSourceClient> clients,
   String keyword, {

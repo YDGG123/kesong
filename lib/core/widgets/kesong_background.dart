@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/tokens.dart';
 
 /// 全应用统一背景。
+///
+/// - 奶油烘焙：奶油底 + 顶部暖光晕。
+/// - 琉璃果冻：青提汽水底 + 三颗柔光色团（蜜桃 / 薄荷 / 天蓝），低饱和、通透。
 class KesongBackground extends StatelessWidget {
   const KesongBackground({super.key, required this.child});
 

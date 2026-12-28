@@ -37,7 +37,8 @@ class ResolvedPlay {
   /// 队列里原曲的来源；为空时回退 [via] 的来源，兼容旧调用。
   final MusicSource? originSource;
 
-  /// 实际出声的线路平台（跨平台补源/插件自搜可能与原曲平台不同）。
+  /// 实际出声的线路平台（跨平台补源/插件自搜可能与原曲平台不同）；
+  /// 为空时回退 [PlayUrl.lineSource] 或 [via] 的来源。
   final MusicSource? lineSource;
 
   /// 实际线路的展示文案（如「酷狗线路」），可空。
@@ -79,6 +80,7 @@ class MusicCatalog {
     this.lyricFallback,
     this.raceTimeout = const Duration(seconds: 18),
     this.highFallbackGrace = const Duration(seconds: 7),
+    this.lowFallbackGrace = const Duration(seconds: 3),
     this.preferredQualityGrace = const Duration(milliseconds: 800),
     this.losslessFirstWindow = const Duration(milliseconds: 2000),
     this.resolverWaveSize = 2,
@@ -98,12 +100,22 @@ class MusicCatalog {
   final Duration raceTimeout;
 
   /// 无损偏好首轮竞速里，出现 ≥320K 的完整流后最多再等多久的无损窗口（默认 7 秒）。
+  /// 到点仍无无损但已有验证过的高品完整流时提前开播，随后交给后台补无损；传 null 关闭。
   final Duration? highFallbackGrace;
 
   /// 竞速中先拿到比用户偏好更高的完整流时，最多再等多久偏好档位的候选（默认 800ms）。
+  /// 等不到就用已拿到的最好结果开播，避免因为一直等偏好档位拖慢起播；传 Duration.zero 可立即开播。
   final Duration preferredQualityGrace;
 
-  /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，窗口内谁先出真无损直接用谁开播；窗口到点仍无无损则用已拿到的最佳完整流（如 320K）稳播。
+  /// 降级兜底宽限：偏好无损/高品，但首轮只有低于偏好档位的完整流（如偏好无损却只拿到
+  /// 128K 标准，或偏好高品只拿到 128K）时，最多再等多久更高档位（默认 3 秒）。
+  /// 到点即用已拿到的完整流开播并取消慢候选，避免一个卡住的补源把起播拖到 12~18 秒；
+  /// 传 null 或 Duration.zero 可关闭。
+  final Duration? lowFallbackGrace;
+
+  /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，
+  /// 窗口内谁先出真无损直接用谁开播；窗口到点仍无无损则用已拿到的最佳完整流（如 320K）稳播。
+  /// 播放中不再做后台补无损换流，因此起播这一次选对源至关重要。传 Duration.zero 可关闭。
   final Duration losslessFirstWindow;
 
   /// 首轮最多同时启动的脚本解析器数量（官方源不占名额）。
@@ -174,7 +186,8 @@ class MusicCatalog {
     );
   }
 
-  /// 读取搜索结果里公开歌单的曲目：显式走该歌单所属来源的插件账号，不依赖当前 active account，也不复用账号资料库的 `library@1`。
+  /// 读取搜索结果里公开歌单的曲目：显式走该歌单所属来源的插件账号，
+  /// 不依赖当前 active account，也不复用账号资料库的 `library@1`。
   Future<SearchResult> getPublicPlaylistTracks(
     SearchPlaylist playlist, {
     int page = 1,
@@ -197,7 +210,10 @@ class MusicCatalog {
     );
   }
 
-  /// 顺着「主源 → alts → 现场搜索其他源」依次试：每个源内部按会员预判走「会员官方优先，失败/降级再补源」或「官方与补源并发」。
+  /// 顺着「主源 → alts → 现场搜索其他源」依次试：
+  /// 每个源内部按会员预判走「会员官方优先，失败/降级再补源」或「官方与补源并发」；
+  /// 并发取流时优先命中用户设定音质档位；先拿到更高档位时短暂宽限等偏好档位，
+  /// 等不到再按兜底顺序开播，低于设定档位只当降级兜底。
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
@@ -374,7 +390,8 @@ class MusicCatalog {
     throw SourceException(message, trace: List<String>.unmodifiable(trace));
   }
 
-  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源。
+  /// 歌词：先用主源（酷狗通常有 KRC 逐字），主源失败/为空再试实际出声的换源；
+  /// 还是没有就去其他源按歌名+歌手找同一首取歌词，避免某一个源歌词接口抽风就没歌词。
   Future<LyricFetch?> resolveLyric(Track track, {Track? via}) async {
     final attempts = <Track>[
       track,
@@ -446,6 +463,7 @@ class MusicCatalog {
   }
 
   /// 方案 B 起播无损优先：同源链与跨源酷狗无损快探并行一个短窗口。
+  /// 任一真无损到手立即交付；窗口结束都没有无损，则交付窗口内已出的最高码率完整流稳播。
   Future<_LosslessFirstOutcome> _resolveLosslessFirst(
     Track track, {
     required Set<MusicSource> initialTried,
@@ -702,6 +720,13 @@ class MusicCatalog {
   }
 
   /// 同源链失败后的跨平台补源阶段。
+  ///
+  /// 约束：
+  /// - 只使用插件/LX 解析器作为线路提供者，绝不调用宿主官方 clients；
+  /// - 优先使用原曲 alts 作为候选，没有可用候选时才按需搜索其他可搜索平台；
+  /// - 每个目标平台最多 1 个候选，单次最多尝试 [crossPlatformMaxPlatforms] 个平台；
+  /// - 匹配必须高置信（歌名 + 歌手 + 时长 + 版本噪声），宁可失败不播错歌；
+  /// - 原曲 Track 不被替换，只在结果里记录实际线路字段。
   Future<ResolvedPlay?> _resolveCrossPlatform(
     Track origin,
     AudioQualityPreference preference, {
@@ -958,7 +983,7 @@ class MusicCatalog {
     }
 
     // 4) 插件内部自搜（模式 B）：声明自搜能力的插件接收原曲 DTO +
-    // 可选公开候选（不含 data），返回可用 viaSource/viaLabel 标明实际线路。
+    //    可选公开候选（不含 data），返回可用 viaSource/viaLabel 标明实际线路。
     if (!_crossPlatformCancelled) {
       final selfResolvers = <CommunityResolver>[];
       final selfIndices = <int>[];
@@ -1352,6 +1377,7 @@ class MusicCatalog {
         resolverId: resolver.id,
         resolverName: resolver.name,
         timeoutLine: '${resolver.name}解析：超时',
+        cooling: resolverHealth.isCooling(resolver.id),
         cancelState: cancel,
         onCancel: resolver is CancellableResolver
             ? (resolver as CancellableResolver).cancelPending
@@ -1716,6 +1742,7 @@ class MusicCatalog {
     Timer? timer;
     Timer? waveTimer;
     Timer? highFallbackTimer;
+    Timer? lowFallbackTimer;
     Timer? preferredQualityTimer;
     var timedOut = false;
     var launched = 0;
@@ -1726,8 +1753,10 @@ class MusicCatalog {
       timer?.cancel();
       waveTimer?.cancel();
       highFallbackTimer?.cancel();
+      lowFallbackTimer?.cancel();
       preferredQualityTimer?.cancel();
       highFallbackTimer = null;
+      lowFallbackTimer = null;
       preferredQualityTimer = null;
       waveTimer = null;
       // 已分出胜负/超时后取消仍在跑或排队的解析器调用，避免慢脚本占住 QuickJS
@@ -1822,6 +1851,21 @@ class MusicCatalog {
 
     final scriptWindow = resolverWaveSize < 1 ? 1 : resolverWaveSize;
     var runningScripts = 0;
+    var runningHealthyScripts = 0;
+    var waitingHealthyScripts = specs
+        .where((spec) => spec.order != 0 && !spec.cooling)
+        .length;
+    var coolingReleased = false;
+
+    bool canStartNext() {
+      if (launched >= specs.length) return false;
+      final next = specs[launched];
+      if (!next.cooling) return true;
+      // 冷却源不因官方快速失败或出现空位而提前补位；等波次计时器放行，
+      // 或者所有健康脚本都已经结束/失败后才提前启动兜底。
+      return coolingReleased ||
+          (runningHealthyScripts == 0 && waitingHealthyScripts == 0);
+    }
 
     void startNext() {
       if (launched >= specs.length) return;
@@ -1829,7 +1873,12 @@ class MusicCatalog {
       startedOrders.add(spec.order);
       pending++;
       final isScript = spec.order != 0;
+      final isHealthyScript = isScript && !spec.cooling;
       if (isScript) runningScripts++;
+      if (isHealthyScript) {
+        runningHealthyScripts++;
+        waitingHealthyScripts--;
+      }
       unawaited(() async {
         _CandidateResult result;
         try {
@@ -1852,6 +1901,7 @@ class MusicCatalog {
         results[spec.order] = result;
         pending--;
         if (isScript) runningScripts--;
+        if (isHealthyScript) runningHealthyScripts--;
         _recordResolverHealth(spec.resolverId, result, preference);
         check();
         if (done.isCompleted) return;
@@ -1859,6 +1909,7 @@ class MusicCatalog {
         if (pending == 0 && launched < specs.length) {
           waveTimer?.cancel();
           waveTimer = null;
+          coolingReleased = true;
           while (launched < specs.length) {
             startNext();
           }
@@ -1867,7 +1918,9 @@ class MusicCatalog {
         // 首发窗口内出现空位（如脚本快速失败或只出了 128K 不满足无损）时立即补位，
         // 不让后续能出无损的脚本死等 1.5s 波次计时器；慢候选仍由 waveTimer 兜底放行。
         if (launched < specs.length && runningScripts < scriptWindow) {
-          while (launched < specs.length && runningScripts < scriptWindow) {
+          while (launched < specs.length &&
+              runningScripts < scriptWindow &&
+              canStartNext()) {
             startNext();
           }
         }
@@ -1905,6 +1958,42 @@ class MusicCatalog {
       });
     }
 
+    final lowGrace = lowFallbackGrace;
+    if (lowGrace != null && lowGrace > Duration.zero && specs.length > 1) {
+      lowFallbackTimer = Timer(lowGrace, () {
+        if (done.isCompleted) return;
+        // 偏好无损时，低于高品（<320K）的完整流才走低品宽限，320K 仍交给 highFallbackGrace 等无损；
+        // 偏好高品时，低于 320K 的完整流在宽限到点后先开播。标准偏好首轮达标会直接结束。
+        final lowFulls = results.values.where((result) {
+          if (!result.isFull) return false;
+          final rank = qualityRankForBitrate(
+            _effectiveBitrate(result),
+            format: result.url!.format,
+          );
+          if (preference == AudioQualityPreference.lossless) return rank < 2;
+          if (preference == AudioQualityPreference.high) return rank < 2;
+          return false;
+        }).toList();
+        if (lowFulls.isEmpty) return;
+        log.info(
+          'resolve',
+          'resolve.race.low_fallback',
+          message: '偏好档位暂未到达，已有可播完整流，低品宽限结束先开播',
+          fields: <String, Object?>{
+            'preference': preference.name,
+            'elapsedMs': raceStopwatch.elapsedMilliseconds,
+            'graceMs': lowGrace.inMilliseconds,
+            'results': <String>[
+              for (final result in lowFulls)
+                '${result.traceName}:${result.url?.bitrate ?? '-'}',
+            ],
+          },
+          attemptId: attemptId,
+        );
+        finish();
+      });
+    }
+
     timer = Timer(effectiveTimeout, () {
       timedOut = true;
       for (final spec in specs) {
@@ -1927,8 +2016,16 @@ class MusicCatalog {
 
     // 非会员并发路径：官方源不占脚本名额；会员补源路径没有 order=0 的官方源。
     final hasOfficial = specs.first.order == 0;
-    final initialLimit =
-        (hasOfficial ? 1 : 0) + (resolverWaveSize < 1 ? 1 : resolverWaveSize);
+    final maxScripts = resolverWaveSize < 1 ? 1 : resolverWaveSize;
+    final healthyScripts = specs
+        .where((spec) => spec.order != 0 && !spec.cooling)
+        .length;
+    // 冷却中的失败源不占首轮名额，先让健康源跑；只有全部脚本都在冷却或健康源
+    // 已跑完/空出名额时，才按原有波次兜底放行冷却源，避免每首歌都去撞刚失败的源。
+    final initialScripts = healthyScripts > 0
+        ? (healthyScripts < maxScripts ? healthyScripts : maxScripts)
+        : maxScripts;
+    final initialLimit = (hasOfficial ? 1 : 0) + initialScripts;
     final initial = initialLimit < specs.length ? initialLimit : specs.length;
     while (launched < initial) {
       startNext();
@@ -1937,6 +2034,7 @@ class MusicCatalog {
       waveTimer = Timer(resolverWaveDelay, () {
         if (done.isCompleted) return;
         waveTimer = null;
+        coolingReleased = true;
         while (launched < specs.length) {
           startNext();
         }
@@ -2071,7 +2169,9 @@ class MusicCatalog {
     return _TrackAttempt(error: message, trace: trace);
   }
 
-  /// 候选排序档位（整数放大 10 倍以容纳「未知码率」的半档位置）：实测能播但探测不到文件大小的候选（既非官方标称兜底）排在明确高品之后、明确 128K 之前，避免真正的好链接因为服务器不给 Content-Length 而被 128K 挤掉。
+  /// 候选排序档位（整数放大 10 倍以容纳「未知码率」的半档位置）：
+  /// 实测能播但探测不到文件大小的候选（既非官方标称兜底）排在明确高品之后、明确 128K 之前，
+  /// 避免真正的好链接因为服务器不给 Content-Length 而被 128K 挤掉。
   static int _sortRankOf(_CandidateResult result) {
     final bitrate = _effectiveBitrate(result);
     final rank = qualityRankForBitrate(bitrate, format: result.url?.format);
@@ -2111,6 +2211,11 @@ class MusicCatalog {
   }
 
   /// 无损偏好下首轮只拿到低档（如 320K）时的后台补源。
+  ///
+  /// 为把请求量压到最低，只去尚未尝试过的跨源搜索同曲（最多 [maxAlternativeSources]
+  /// 个源、每源 1 次搜索），再对匹配到的替代曲做精简无损竞速（每曲 1 官方 + 最多
+  /// [maxResolversPerAlternative] 个补源）。只有拿到非试听、实测达到无损档（rank >= 3）
+  /// 的链接才返回；搜不到或只拿到低档一律返回 null，绝不把低档当无损换流。
   Future<ResolvedPlay?> resolveLosslessFromAlternatives(
     Track track, {
     Set<MusicSource>? excludeSources,
@@ -2124,7 +2229,7 @@ class MusicCatalog {
     final sw = Stopwatch()..start();
 
     // 1) 先对当前曲目直接尝试支持无损的已启用补源（含洛雪宇宙等脚本），不重复打官方会员墙。
-    // 解决只开 QQ 源时后台补无损只搜跨源官方源导致空转、永不问宇宙要 FLAC 的问题。
+    //    解决只开 QQ 源时后台补无损只搜跨源官方源导致空转、永不问宇宙要 FLAC 的问题。
     final hasSameSourceResolvers = resolvers.any(
       (r) =>
           (r is OpenCommunityResolver
@@ -2428,6 +2533,7 @@ class _CandidateSpec {
     required this.resolverName,
     required this.timeoutLine,
     required this.run,
+    this.cooling = false,
     this.onCancel,
     _CancelState? cancelState,
   }) : cancelState = cancelState ?? _CancelState();
@@ -2436,6 +2542,7 @@ class _CandidateSpec {
   final String? resolverId;
   final String? resolverName;
   final String timeoutLine;
+  final bool cooling;
   final Future<_CandidateResult> Function() run;
   final void Function()? onCancel;
   final _CancelState cancelState;

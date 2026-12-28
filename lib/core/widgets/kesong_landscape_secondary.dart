@@ -7,7 +7,10 @@ import 'kesong_background.dart';
 import 'kesong_pressable.dart';
 import 'kesong_responsive.dart';
 
-/// 二级页横屏骨架（画板 926 × 428）：顶栏返回胶囊 + 标题/副标题 + 右侧动作，下方「左信息/导航列 + 右主内容列」。
+/// 二级页横屏骨架（画板 926 × 428）：顶栏返回胶囊 + 标题/副标题 + 右侧动作，
+/// 下方「左信息/导航列 + 右主内容列」。
+///
+/// 只用于 [kesongIsCompactLandscape] 分支；竖屏继续走各页原来的布局。
 const double kKesongLandscapeTopBarHeight = 44;
 const double kKesongLandscapeBackSize = 38;
 const double kKesongLandscapeSideGap = 12;

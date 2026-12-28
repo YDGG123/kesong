@@ -136,6 +136,9 @@ class LoadRequest {
 }
 
 /// 后台静音预加载并无缝换流（crossfade）的结果。
+///
+/// 未就绪、超时、时长不一致或用户在原生侧干预时，主播放流不会被触碰，
+/// 返回 `switched == false` 与对应 `reason`。
 class SeamlessSwitchResult {
   const SeamlessSwitchResult({
     required this.switched,
@@ -175,6 +178,7 @@ abstract class PlayerEngine {
   Future<void> load(LoadRequest request);
 
   /// 后台静音预加载目标流并对齐进度后无缝换流（交叉淡入淡出）。
+  /// 默认实现为不支持（返回 `unsupported`），原生内核覆写。
   Future<SeamlessSwitchResult> switchWithPreload(
     LoadRequest request, {
     Duration timeout = const Duration(seconds: 8),

@@ -960,6 +960,176 @@ void main() {
       expect(play.url.bitrate, isNull);
     });
 
+    test('偏好无损只拿到 128K 时走低品宽限提前开播，不等慢源拖满超时', () async {
+      final slowGate = Completer<PlayUrl>();
+      final low = _FakeResolver(
+        id: 'low',
+        name: '低品源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/low.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final slow = _FakeResolver(
+        id: 'slow',
+        name: '慢源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) => slowGate.future,
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[low, slow],
+        raceTimeout: const Duration(seconds: 3),
+        highFallbackGrace: const Duration(seconds: 2),
+        lowFallbackGrace: const Duration(milliseconds: 120),
+      );
+      final before = KesongLog.instance.memoryCount;
+      final sw = Stopwatch()..start();
+      final play = await catalog.resolve(
+        _t(MusicSource.qq, 'q-low-1', '稻香'),
+        preference: AudioQualityPreference.lossless,
+      );
+      sw.stop();
+      expect(play.url.bitrate, 128000);
+      expect(sw.elapsedMilliseconds, lessThan(1000));
+      final events = KesongLog.instance.entries
+          .sublist(before)
+          .map((e) => e.event)
+          .toList();
+      expect(events, contains('resolve.race.low_fallback'));
+      if (!slowGate.isCompleted) {
+        slowGate.complete(
+          const PlayUrl(
+            url: 'https://cdn.test/late.flac',
+            format: 'flac',
+            bitrate: 1000000,
+          ),
+        );
+      }
+    });
+
+    test('偏好高品只拿到 128K 时同样走低品宽限提前开播', () async {
+      final slowGate = Completer<PlayUrl>();
+      final low = _FakeResolver(
+        id: 'low2',
+        name: '低品源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/low2.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final slow = _FakeResolver(
+        id: 'slow2',
+        name: '慢源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) => slowGate.future,
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[low, slow],
+        raceTimeout: const Duration(seconds: 3),
+        highFallbackGrace: null,
+        lowFallbackGrace: const Duration(milliseconds: 100),
+      );
+      final sw = Stopwatch()..start();
+      final play = await catalog.resolve(
+        _t(MusicSource.qq, 'q-low-2', '稻香'),
+        preference: AudioQualityPreference.high,
+      );
+      sw.stop();
+      expect(play.url.bitrate, 128000);
+      expect(sw.elapsedMilliseconds, lessThan(1000));
+      if (!slowGate.isCompleted) {
+        slowGate.complete(
+          const PlayUrl(
+            url: 'https://cdn.test/late2.mp3',
+            format: 'mp3',
+            bitrate: 320000,
+          ),
+        );
+      }
+    });
+
+    test('冷却中的失败源不占首轮并发名额：健康源先出结果时本轮不再请求它', () async {
+      final tracker = ResolverHealthTracker();
+      tracker.recordFailure('cool');
+      var coolingCalls = 0;
+      final healthy = _FakeResolver(
+        id: 'healthy',
+        name: '健康源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+          return const PlayUrl(
+            url: 'https://cdn.test/healthy.flac',
+            format: 'flac',
+            bitrate: 1000000,
+          );
+        },
+      );
+      final cooling = _FakeResolver(
+        id: 'cool',
+        name: '冷却源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) async {
+          coolingCalls++;
+          return const PlayUrl(
+            url: 'https://cdn.test/cooling.mp3',
+            format: 'mp3',
+            bitrate: 320000,
+          );
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[cooling, healthy],
+        resolverWaveSize: 2,
+        resolverWaveDelay: const Duration(seconds: 5),
+        raceTimeout: const Duration(seconds: 2),
+        resolverHealth: tracker,
+      );
+      final beforeLog = KesongLog.instance.memoryCount;
+      final play = await catalog.resolve(
+        _t(MusicSource.qq, 'q-cool', '稻香'),
+        preference: AudioQualityPreference.lossless,
+      );
+      final debugLogs = KesongLog.instance.entries
+          .sublist(beforeLog)
+          .map((e) => '${e.event}:${e.message}:${e.fields}')
+          .join('\n');
+      expect(play.resolverName, '健康源');
+      expect(coolingCalls, 0, reason: debugLogs);
+    });
+
+    test('所有脚本都在冷却中仍会照常启动兜底，不会无源可用', () async {
+      final tracker = ResolverHealthTracker();
+      tracker.recordFailure('only');
+      final only = _FakeResolver(
+        id: 'only',
+        name: '唯一源',
+        supports: <MusicSource>{MusicSource.qq},
+        onResolve: (_) async => const PlayUrl(
+          url: 'https://cdn.test/only.mp3',
+          format: 'mp3',
+          bitrate: 320000,
+        ),
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[only],
+        resolverHealth: tracker,
+      );
+      final play = await catalog.resolve(
+        _t(MusicSource.qq, 'q-only', '稻香'),
+        preference: AudioQualityPreference.high,
+      );
+      expect(play.resolverName, '唯一源');
+    });
+
     test('并发补源等到达标无损再停，不被先到的高品抢先', () async {
       final losslessGate = Completer<PlayUrl>();
       final kugou = FakeSourceClient(
@@ -1639,6 +1809,55 @@ void main() {
       controller.clearQuery();
       expect(container.read(searchControllerProvider).phase, SearchPhase.idle);
       expect(container.read(searchControllerProvider).source, MusicSource.kuwo);
+    });
+
+    test('切源竞态：切源前发出的旧搜索晚到后不会覆盖新源结果，关键词保持', () async {
+      final slow = Completer<SearchResult>();
+      final catalog = MusicCatalog(
+        clients: {
+          MusicSource.kugou: FakeSourceClient(
+            MusicSource.kugou,
+            onSearch: (_) => slow.future,
+          ),
+          MusicSource.qq: FakeSourceClient(
+            MusicSource.qq,
+            onSearch: (keyword) async => SearchResult(
+              tracks: <Track>[_t(MusicSource.qq, 'q1', keyword)],
+              total: 1,
+            ),
+          ),
+          MusicSource.kuwo: FakeSourceClient(
+            MusicSource.kuwo,
+            onSearch: (keyword) async =>
+                SearchResult(tracks: const <Track>[], total: 0),
+          ),
+        },
+      );
+      final container = makeContainer(catalog);
+      final controller = container.read(searchControllerProvider.notifier);
+      await Future<void>.delayed(Duration.zero);
+
+      final oldRequest = controller.submit('稻香');
+      await Future<void>.delayed(Duration.zero);
+      await controller.setSource(MusicSource.qq);
+      var state = container.read(searchControllerProvider);
+      expect(state.source, MusicSource.qq);
+      expect(state.query, '稻香');
+      expect(state.tracks.single.source, MusicSource.qq);
+
+      slow.complete(
+        SearchResult(
+          tracks: <Track>[_t(MusicSource.kugou, 'k1', '旧结果')],
+          total: 1,
+        ),
+      );
+      await oldRequest;
+      state = container.read(searchControllerProvider);
+      expect(state.source, MusicSource.qq);
+      expect(state.query, '稻香');
+      expect(state.tracks.single.source, MusicSource.qq);
+      expect(state.phase, SearchPhase.ready);
+      expect(state.history, <String>['稻香']);
     });
 
     test('加载更多：自动翻页去重、整页重复收尾、失败保留已有结果可重试', () async {

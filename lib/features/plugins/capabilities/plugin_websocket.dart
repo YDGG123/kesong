@@ -15,6 +15,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 
 /// 宿主到 WebSocket 底层的一条连接。
+///
+/// 默认实现基于 `dart:io`；测试可注入假连接，不依赖真实网络。
 abstract class PluginWebSocketConnection {
   Stream<dynamic> get stream;
   int? get closeCode;

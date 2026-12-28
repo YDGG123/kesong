@@ -70,7 +70,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   final ScrollController _scroll = ScrollController();
   Timer? _debounce;
 
-  /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜。
+  /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜；
+  /// 初始的发现首页不常驻这些搜索控件。
   bool _searchMode = false;
 
   @override
@@ -222,6 +223,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 
   Future<void> _selectSource(MusicSource? source) async {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     final notifier = ref.read(searchControllerProvider.notifier);
     final typed = _controller.text.trim();
     final state = ref.read(searchControllerProvider);
@@ -388,6 +390,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     onShowSongs: () => unawaited(_selectKind(SearchKind.songs)),
                     onOpen: _openPlaylist,
                     onLogin: (source) => unawaited(_loginSource(source)),
+                    onShowAll: () => unawaited(_selectSource(null)),
                   )
                 : switch (search.phase) {
                     SearchPhase.idle =>
@@ -433,6 +436,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       onRetry: () => unawaited(
                         ref.read(searchControllerProvider.notifier).retry(),
                       ),
+                      onShowAll: () => unawaited(_selectSource(null)),
                     ),
                     SearchPhase.ready =>
                       search.tracks.isEmpty
@@ -443,6 +447,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               query: search.query,
                               source: search.source,
                               onReset: _resetSearch,
+                              onShowAll: () => unawaited(_selectSource(null)),
                             )
                           : _SearchResults(
                               key: ValueKey<String>(
@@ -613,6 +618,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           unawaited(_selectKind(SearchKind.songs)),
                       onOpen: _openPlaylist,
                       onLogin: (source) => unawaited(_loginSource(source)),
+                      onShowAll: () => unawaited(_selectSource(null)),
                     )
                   : switch (search.phase) {
                       SearchPhase.idle =>
@@ -684,6 +690,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                   .read(searchControllerProvider.notifier)
                                   .retry(),
                             ),
+                            onShowAll: () => unawaited(_selectSource(null)),
                           ),
                         ],
                       ),
@@ -697,6 +704,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                     query: search.query,
                                     source: search.source,
                                     onReset: _resetSearch,
+                                    onShowAll: () =>
+                                        unawaited(_selectSource(null)),
                                   ),
                                 ],
                               )
@@ -2011,12 +2020,10 @@ class _SourceStatusPill extends ConsumerWidget {
     );
     final ok = state.ok;
     final color = ok ? colors.accentInk : colors.muted;
-    final text = ok ? '$name ${state.count}' : '$name 未响应';
-    final tooltip = ok
-        ? '$name · ${state.count} 条 · ${state.elapsedMs}ms'
-        : '$name · ${state.error ?? '没搜成'}';
     return Tooltip(
-      message: tooltip,
+      message: ok
+          ? '$name · ${state.count} 条 · ${state.elapsedMs}ms'
+          : '$name · ${state.error ?? '没搜成'}',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
@@ -2038,7 +2045,7 @@ class _SourceStatusPill extends ConsumerWidget {
             ),
             const SizedBox(width: 5),
             Text(
-              text,
+              ok ? '$name ${state.count}' : '$name 未响应',
               style: theme.textTheme.labelSmall?.copyWith(
                 fontSize: 10,
                 color: color,
@@ -2185,12 +2192,14 @@ class _SearchError extends ConsumerWidget {
     required this.source,
     required this.message,
     required this.onRetry,
+    this.onShowAll,
   });
 
   final String query;
   final MusicSource? source;
   final String message;
   final VoidCallback onRetry;
+  final VoidCallback? onShowAll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2208,6 +2217,11 @@ class _SearchError extends ConsumerWidget {
         actionLabel: '再试一次',
         actionIcon: Icons.refresh_rounded,
         onAction: onRetry,
+        secondaryActionLabel: source == null || onShowAll == null
+            ? null
+            : '搜全部音源',
+        secondaryActionIcon: Icons.layers_rounded,
+        onSecondaryAction: source == null ? null : onShowAll,
       ),
     );
   }
@@ -2219,11 +2233,13 @@ class _SearchEmpty extends ConsumerWidget {
     required this.query,
     required this.source,
     required this.onReset,
+    this.onShowAll,
   });
 
   final String query;
   final MusicSource? source;
   final VoidCallback onReset;
+  final VoidCallback? onShowAll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2238,11 +2254,16 @@ class _SearchEmpty extends ConsumerWidget {
         mascot: KesongMascotPose.search,
         title: '没找到“$query”',
         message: scope == null
-            ? '三个音源都没找到，换个关键词，或者只搜歌名、歌手名。'
-            : '$scope 没找到，换个关键词或切到「全部」试试。',
+            ? '已启用的音源都没找到，换个关键词，或者只搜歌名、歌手名。'
+            : '$scope 没找到，换个关键词，或者切到「全部」看看其他来源。',
         actionLabel: '换个关键词',
         actionIcon: Icons.refresh_rounded,
         onAction: onReset,
+        secondaryActionLabel: source == null || onShowAll == null
+            ? null
+            : '搜全部音源',
+        secondaryActionIcon: Icons.layers_rounded,
+        onSecondaryAction: source == null ? null : onShowAll,
       ),
     );
   }

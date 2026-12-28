@@ -39,7 +39,8 @@ class _UpstreamHostPolicy {
   /// 相邻两次真实请求发出的最小间隔，避免冷却刚结束一拥而上触发新一轮风控。
   final Duration minStartInterval;
 
-  /// Cookie/账号级风控专用冷却时长（>0 时生效）：凭据失效不是降速能恢复的，短冷却反复试探只会不断续风控，故拉长冷却等凭据恢复或手动重置。
+  /// Cookie/账号级风控专用冷却时长（>0 时生效）：凭据失效不是降速能恢复的，
+  /// 短冷却反复试探只会不断续风控，故拉长冷却等凭据恢复或手动重置。
   final Duration cookieRiskCooldown;
 }
 
@@ -53,6 +54,13 @@ class _HostThrottleState {
 }
 
 /// 跨插件共享的上游接口限流与风控冷却器。
+///
+/// 背景：宇宙、拾光、内置 vkeys 等多个插件底层都打 `api.vkeys.cn`，各自独立重试会把
+/// 共享 Cookie 打到「cookie异常：账号被风控无法获取 / 系统运行错误」，导致高音质大面积失败、
+/// 被迫降档。这里按上游域名做全 App 共享的并发上限、令牌桶限速与风控冷却：
+/// - 触发风控特征响应时进入冷却，冷却期内新请求快速失败（脚本会立即换下一个后端）；
+/// - 普通 HTTP 429 对所有域名生效（尊重 `Retry-After`）。
+/// 用 [clock] / [sleeper] 便于测试精确推进时间。
 class PluginUpstreamThrottle {
   PluginUpstreamThrottle({
     DateTime Function()? clock,
@@ -176,6 +184,11 @@ class PluginUpstreamThrottle {
   }
 
   /// 给一次实际传输套上按域名限流与风控冷却；[onCooldownStarted] 在真正触发新冷却时回调一次。
+  ///
+  /// [dedupKey] 非空时，对受策略管理的域名（如 vkeys.cn）做在途合并：同一时间窗口内
+  /// 相同 dedupKey 的并发调用共享同一个 Future，只真正发出一次网络请求；请求结束即释放
+  /// 合并槽，不做长期缓存。风控响应的冷却升级与回调只在领头请求里执行一次，跟随者只
+  /// 共享返回结果（或领头者抛出的冷却/限流异常）。
   Future<PluginHttpResponseData> sendGuarded(
     Uri uri,
     Future<PluginHttpResponseData> Function() send, {

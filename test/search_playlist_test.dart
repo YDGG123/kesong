@@ -909,6 +909,62 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('单源歌单为空可直接搜全部音源并保留关键词', (tester) async {
+      final catalog = MusicCatalog(
+        clients: {
+          MusicSource.kugou: FakeSourceClient(
+            MusicSource.kugou,
+            onSearch: (keyword) async => SearchResult(
+              tracks: [_track(MusicSource.kugou, 'k1', '稻香')],
+              total: 1,
+            ),
+            onSearchPlaylists: (keyword, page, pageSize) async =>
+                PlaylistSearchResult(
+                  playlists: [_playlist(MusicSource.kugou, 'p1', name: '酷狗歌单')],
+                  total: 1,
+                  hasMore: false,
+                ),
+          ),
+          MusicSource.qq: FakeSourceClient(
+            MusicSource.qq,
+            onSearch: (keyword) async =>
+                SearchResult(tracks: <Track>[], total: 0),
+            onSearchPlaylists: (keyword, page, pageSize) async =>
+                PlaylistSearchResult(
+                  playlists: const <SearchPlaylist>[],
+                  total: 0,
+                  hasMore: false,
+                ),
+          ),
+          MusicSource.kuwo: FakeSourceClient(MusicSource.kuwo),
+        },
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      await harness.pump(tester, const SearchPage());
+      await tester.tap(find.byType(TextField).first);
+      await tester.pump();
+      final controller = harness.container.read(
+        searchControllerProvider.notifier,
+      );
+      await controller.submit('旅行');
+      await controller.setSource(MusicSource.qq);
+      await controller.setKind(SearchKind.playlists);
+      await tester.pumpAndSettle();
+
+      expect(find.text('没找到“旅行”的歌单'), findsOneWidget);
+      expect(find.text('搜全部音源'), findsOneWidget);
+
+      await tester.tap(find.text('搜全部音源'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('search-playlist-card-kugou:p1')),
+        findsOneWidget,
+      );
+      expect(harness.container.read(searchControllerProvider).query, '旅行');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('竖屏单源歌单需登录：提示卡两个出口，先看歌曲回到歌曲 tab', (tester) async {
       var qqSongCalls = 0;
       var qqPlaylistCalls = 0;

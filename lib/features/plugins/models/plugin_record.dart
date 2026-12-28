@@ -1,7 +1,7 @@
 import 'plugin_manifest.dart';
 import 'plugin_signature.dart';
 
-/// 安装来源。
+/// 安装来源（M-A 只有「文件」；M-B 增补 url / source）。
 class PluginOrigin {
   const PluginOrigin.file() : type = 'file', url = null, sourceUrl = null;
   const PluginOrigin.bundled() : type = 'bundled', url = null, sourceUrl = null;
@@ -41,7 +41,7 @@ class PluginOrigin {
   }
 }
 
-/// 确认安装时用户同意的授权快照。
+/// 确认安装时用户同意的授权快照（用于 M-B 判断更新是否扩大权限）。
 class PluginApprovalSnapshot {
   const PluginApprovalSnapshot({
     required this.permissions,
@@ -104,7 +104,7 @@ class PluginApprovalSnapshot {
     final requires = list(raw['requires']);
     var sourceIds = list(raw['sourceIds']);
     if (sourceIds.isEmpty && requires.isNotEmpty) {
-      // 兼容旧版已安装记录：旧快照没有 sourceIds，从 requires 前缀还原。
+      // 兼容 M-A 已安装记录：旧快照没有 sourceIds，从 requires 前缀还原。
       sourceIds = List<String>.unmodifiable(
         <String>{
           for (final capability in requires)
@@ -200,6 +200,7 @@ class InstalledPluginRecord {
   final PluginSignerInfo? signer;
 
   /// 最近一次成功启用时从插件注册的音质声明里收集到的档位（由低到高）。
+  /// 停用或重启后仍可据此展示最高音质徽标。
   final List<String> qualities;
 
   /// 仅洛雪兼容脚本生效：是否允许脚本的网络请求与播放地址使用 HTTP 明文。
@@ -311,7 +312,7 @@ class InstalledPluginRecord {
   static const Object _unset = Object();
 }
 
-/// 更新时旧授权快照 → 新清单的扩大判定。
+/// 更新时旧授权快照 → 新清单的扩大判定（§10.4）。
 class PluginApprovalChange {
   const PluginApprovalChange({
     required this.fromVersion,

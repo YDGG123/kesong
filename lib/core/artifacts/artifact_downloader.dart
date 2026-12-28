@@ -51,6 +51,7 @@ class _DigestSink implements Sink<Digest> {
 }
 
 /// 通用文件下载器：流式写文件 + 流式 SHA-256 + 进度/取消/大小上限/重定向协议校验。
+/// 更新安装包、插件包与插件源索引共用；不引入第三方依赖。
 class ArtifactDownloader {
   ArtifactDownloader({
     HttpClient? client,

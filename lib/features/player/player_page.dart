@@ -123,6 +123,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   /// 播放页/歌词页左右滑动切换上一首、下一首（与主流音乐 App 一致）。
+  /// 同时支持「快速甩动」和「慢速拖过阈值」，不会因为松手速度慢而没反应。
   void _handleHorizontalSwipe(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
     final swipeNext = velocity < -360 || _dragDx < -88;
@@ -384,6 +385,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     queueOrigin: state.queueOrigin,
                     activeSource: state.playbackSource,
                     resolverName: state.resolverName,
+                    resolveNote: state.resolveNote,
                     qualityBitrate: state.playbackBitrate,
                     qualityPreference: state.playbackPreference,
                     buffering: state.buffering,
@@ -677,6 +679,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 }
 
 /// 手机横屏播放页双栏舞台：左侧封面（歌词态附歌名艺人），右侧控制面板或完整歌词。
+///
+/// 参考 Harmony-Music 等开源播放器的横屏 Row 分栏做法；两栏内部都用固定尺寸子项 +
+/// 有界最小高度 Column 包在 SingleChildScrollView 里，矮屏、分屏或大字体下自动可滚不溢出。
 class _LandscapePlayerStage extends StatelessWidget {
   const _LandscapePlayerStage({
     required this.state,
@@ -1691,6 +1696,7 @@ class _TopBar extends StatelessWidget {
     required this.queueOrigin,
     required this.activeSource,
     required this.resolverName,
+    this.resolveNote,
     required this.qualityBitrate,
     required this.qualityPreference,
     required this.buffering,
@@ -1704,6 +1710,7 @@ class _TopBar extends StatelessWidget {
   final String queueOrigin;
   final MusicSource? activeSource;
   final String? resolverName;
+  final String? resolveNote;
   final int? qualityBitrate;
   final AudioQualityPreference? qualityPreference;
   final bool buffering;
@@ -1899,6 +1906,7 @@ class _TopBar extends StatelessWidget {
                             preference: qualityPreference,
                             loading: status == PlaybackStatus.loading,
                             buffering: buffering,
+                            resolveNote: resolveNote,
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -2073,6 +2081,9 @@ class _PlayerPanel extends StatelessWidget {
 }
 
 /// 播放页封面下方的两行歌词预览：当前句 + 下一句。
+///
+/// 只监听播放时钟，并且只在「当前句」变化时才通知局部重建，
+/// 不会因为每帧进度更新触发整页 setState。
 class _PlayerLyricPreview extends StatefulWidget {
   const _PlayerLyricPreview({
     required this.lyric,

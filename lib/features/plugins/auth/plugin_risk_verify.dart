@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/plugin_error.dart';
 
 /// 原生腾讯人机验证（复用 `com.yd.kesong.music/account` 通道的 `riskVerify`）。
+/// 返回 `{ticket, randstr}`；用户取消时返回 null。
 typedef PluginRiskVerifier = Future<Map<String, String>?> Function(
   String txAppId,
 );

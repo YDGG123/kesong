@@ -19,7 +19,7 @@ import '../auth/plugin_web_session.dart';
 import 'plugin_secrets.dart';
 import 'plugin_websocket.dart';
 
-/// 宿主处理插件 `host.*` 调用的统一入口。
+/// 宿主处理插件 `host.*` 调用的统一入口（M-A 集合）。
 class HostBridge {
   HostBridge({
     required this.manifest,
@@ -106,7 +106,8 @@ class HostBridge {
   set webSocketConnector(PluginWebSocketConnector value) =>
       _webSocketConnector = value;
 
-  /// 插件请求的默认 UA：用桌面浏览器 UA，避免部分开放接口（如 iTunes Search API）按 UA 把请求重定向到 App 专用的非 HTTP 协议地址。插件可用 `userAgent` 覆盖。
+  /// 插件请求的默认 UA：用桌面浏览器 UA，避免部分开放接口（如 iTunes Search API）
+  /// 按 UA 把请求重定向到 App 专用的非 HTTP 协议地址。插件可用 `userAgent` 覆盖。
   static const String _defaultUserAgent =
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
       'AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -197,7 +198,8 @@ class HostBridge {
     );
   }
 
-  /// 在途合并键：HTTP 方法 + 完整 URL（含音质等 query）+ 请求体字节，确保只有完全相同的请求才共享在途结果，不同音质或不同接口绝不串用。探测类请求不走这里（不传 dedupKey）。
+  /// 在途合并键：HTTP 方法 + 完整 URL（含音质等 query）+ 请求体字节，确保只有完全相同的
+  /// 请求才共享在途结果，不同音质或不同接口绝不串用。探测类请求不走这里（不传 dedupKey）。
   static String _fetchDedupKey(String method, Uri uri, Uint8List? body) {
     final methodUpper = method.toUpperCase();
     final bodyTag = (body == null || body.isEmpty) ? '' : base64Encode(body);
@@ -584,7 +586,7 @@ class HostBridge {
         }
       });
       // 自己拼接 query：Uri.replace(queryParameters:) 会把空字符串值写成裸 key
-      // （`token` 而不是 `token=`），酷狗等按原始 query 验签的接口会直接拒签（20006）。
+      //（`token` 而不是 `token=`），酷狗等按原始 query 验签的接口会直接拒签（20006）。
       final pairs = <String>[];
       merged.forEach((key, values) {
         final encodedKey = Uri.encodeQueryComponent(key);
@@ -1113,7 +1115,9 @@ class HostBridge {
     };
   }
 
-  /// 供洛雪兼容 shim 核验候选链接的真实码率：发 `Range: bytes=0-4095` 流式探测，响应超过 64KB（服务器忽略 Range 直接吐整文件）时立即中止并补 `HEAD` 取总长，不会把整首无损文件拉进内存。返回的 `bitrate` 单位为 bps（与全链路一致）。
+  /// 供洛雪兼容 shim 核验候选链接的真实码率：发 `Range: bytes=0-4095` 流式探测，
+  /// 响应超过 64KB（服务器忽略 Range 直接吐整文件）时立即中止并补 `HEAD` 取总长，
+  /// 不会把整首无损文件拉进内存。返回的 `bitrate` 单位为 bps（与全链路一致）。
   Future<Object?> _lxProbeUrl(List<Object?> args) async {
     if (!manifest.isLxScript) {
       throw const PluginException(

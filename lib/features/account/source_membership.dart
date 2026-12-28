@@ -46,7 +46,9 @@ class SourceMembershipSnapshot {
   }
 }
 
-/// 由账号插件保存的会话资料推导会员预判：已登录且 `isMember == true` 才视为 active；未登录/非会员为 inactive。
+/// 由账号插件保存的会话资料推导会员预判：
+/// 已登录且 `isMember == true` 才视为 active；未登录/非会员为 inactive；
+/// 刷新失败或字段缺失为 unknown；会员/凭证到期按 inactive 处理。
 SourceMembershipSnapshot sourceMembershipFromAccounts(
   PluginAccountsState accounts,
   int nowMs,
@@ -88,6 +90,7 @@ final sourceMembershipSnapshotProvider = Provider<SourceMembershipSnapshot>((
 });
 
 /// 官方源在会员预期下失败时，用于后台重检账号会员状态。
+/// 同一来源做冷却节流，避免个别歌曲官方失败时反复打账号接口。
 final membershipRefreshProvider = Provider<Future<void> Function(String)>((
   ref,
 ) {

@@ -3,10 +3,35 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 class CacheNativeException implements Exception {
-  const CacheNativeException(this.message);
+  const CacheNativeException(this.message, {this.code});
   final String message;
+
+  /// 原生错误码；`canceled` 表示用户暂停/取消了下载。
+  final String? code;
+  bool get isCanceled => code == 'canceled';
   @override
   String toString() => message;
+}
+
+/// 当前网络类型，供「仅 Wi-Fi 下载」判断。
+enum DownloadNetworkType {
+  wifi,
+  mobile,
+  none,
+  unknown;
+
+  static DownloadNetworkType fromName(Object? name) {
+    for (final value in values) {
+      if (value.name == name) return value;
+    }
+    return DownloadNetworkType.unknown;
+  }
+}
+
+class CacheStorageInfo {
+  const CacheStorageInfo({required this.freeBytes, required this.totalBytes});
+  final int freeBytes;
+  final int totalBytes;
 }
 
 class CacheAudioResult {
@@ -62,6 +87,15 @@ abstract interface class CacheNative {
   Future<String> promote({required String from, required String to});
   Future<void> deleteKey(String key);
 
+  /// 取消正在下载的音频（按缓存 key，含升级临时 key `id#up`）。
+  Future<void> cancelKey(String key);
+
+  /// 本机可用存储空间，用于批量下载前的空间估算。
+  Future<CacheStorageInfo> storage();
+
+  /// 当前网络类型；桌面/未接入时返回 unknown。
+  Future<DownloadNetworkType> networkType();
+
   /// 清空缓存；[keepKeys] 里的条目（已下载保留）与它们的封面不删。
   Future<void> clear({List<String> keepKeys = const <String>[]});
   Future<String> cacheCover({required String url, required String key});
@@ -104,7 +138,7 @@ class KesongCacheNative implements CacheNative {
     } on MissingPluginException {
       throw const CacheNativeException('当前系统暂未接入离线缓存内核');
     } on PlatformException catch (error) {
-      throw CacheNativeException(error.message ?? '缓存操作失败');
+      throw CacheNativeException(error.message ?? '缓存操作失败', code: error.code);
     }
   }
 
@@ -168,6 +202,26 @@ class KesongCacheNative implements CacheNative {
       size: (map['size'] as num?)?.toInt() ?? 0,
       skipped: map['skipped'] == true,
     );
+  }
+
+  @override
+  Future<void> cancelKey(String key) async {
+    await _invoke<dynamic>('cacheCancel', <String, Object?>{'key': key});
+  }
+
+  @override
+  Future<CacheStorageInfo> storage() async {
+    final map = _asMap(await _invoke<dynamic>('cacheStorage'));
+    return CacheStorageInfo(
+      freeBytes: (map['freeBytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (map['totalBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  @override
+  Future<DownloadNetworkType> networkType() async {
+    final map = _asMap(await _invoke<dynamic>('cacheNetworkStatus'));
+    return DownloadNetworkType.fromName(map['type']);
   }
 
   @override

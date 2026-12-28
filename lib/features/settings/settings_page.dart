@@ -154,6 +154,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               },
                             ),
                           ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          _SettingSwitchRow(
+                            key: const ValueKey<String>(
+                              'settings-download-wifi-switch',
+                            ),
+                            icon: Icons.wifi_rounded,
+                            title: '仅 Wi-Fi 下载',
+                            subtitle: '歌单批量下载在移动网络下暂停，连上 Wi-Fi 后继续',
+                            value: settings.downloadWifiOnly,
+                            onChanged: notifier.setDownloadWifiOnly,
+                          ),
                         ],
                       ),
                     ),
@@ -500,6 +515,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   },
                 ),
               ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingSwitchRow(
+                key: const ValueKey<String>('settings-download-wifi-switch'),
+                icon: Icons.wifi_rounded,
+                title: '仅 Wi-Fi 下载',
+                subtitle: '歌单批量下载在移动网络下暂停，连上 Wi-Fi 后继续',
+                value: settings.downloadWifiOnly,
+                onChanged: notifier.setDownloadWifiOnly,
+              ),
             ],
           ),
         ),
@@ -817,7 +841,8 @@ class _SettingsNavItem extends StatelessWidget {
   }
 }
 
-/// 固定在顶部的设置页头：半透明毛玻璃底 + 底部分隔线，列表滚动到下方时内容在分隔线处被裁切，不会再直接贴在副标题下面。
+/// 固定在顶部的设置页头：半透明毛玻璃底 + 底部分隔线，
+/// 列表滚动到下方时内容在分隔线处被裁切，不会再直接贴在副标题下面。
 class _SettingsHeader extends StatelessWidget {
   const _SettingsHeader();
 
@@ -923,7 +948,8 @@ class _ControlHeader extends StatelessWidget {
   }
 }
 
-/// 统一的分段选择项：歌词字号、音质偏好、明暗模式共用同一种胶囊样式，触控高度不低于 44pt。
+/// 统一的分段选择项：歌词字号、音质偏好、明暗模式共用同一种胶囊样式，
+/// 触控高度不低于 44pt。
 class _SegmentOption extends StatelessWidget {
   const _SegmentOption({
     required this.title,

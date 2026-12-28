@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 import '../models/track.dart';
 
 /// 单个平台的适配信息：来源映射、公开标识、洛雪字段、展示信息。
+///
+/// 跨平台线路与洛雪平台映射都以这张表为唯一来源，不在业务代码里写死
+/// 「QQ → 酷狗」之类的对应关系；插件源等新平台可以通过 [register] 动态补充。
 @immutable
 class PlatformAdapter {
   const PlatformAdapter({
@@ -30,6 +33,7 @@ class PlatformAdapter {
   final String lxDisplayName;
 
   /// 洛雪 `musicInfo` 中需要写入曲目公开标识（`id`）的字段名列表。
+  /// 例如 QQ 填 `songmid/mid/strMediaMid`，酷狗填 `hash`，酷我填 `rid/musicrid`。
   final List<String> lxIdFields;
 
   /// 洛雪 `_types` 里是否把酷狗 128K 的 `hash` 填成曲目标识。

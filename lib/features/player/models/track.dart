@@ -78,6 +78,9 @@ class KugouAuthTicket {
 }
 
 /// 一首歌的元数据。纯数据、可序列化，便于队列持久化与测试。
+///
+/// 各音源私有的附加字段统一放进 [data]（宿主不解释其含义）；
+/// 迁移期保留 6 个酷狗字段的命名参数与兼容 getter，实际读写 [data]。
 @immutable
 class Track {
   Track({
@@ -204,6 +207,7 @@ class Track {
   }
 
   /// 同曲的其他音源镜像（合并搜索结果时生成，最多保留 3 个）。
+  /// 主源放不出来或只给试听片段时，按顺序换到这些源再试。
   final List<Track> alts;
 
   String get sourceLabel => source.label;
@@ -367,6 +371,7 @@ class PlayUrl {
   final bool partial;
 
   /// 插件/LX 自报的实际线路平台（如插件自搜返回 `viaSource: kugou`）。
+  /// 为空表示沿用解析命中的 Track 来源。
   final MusicSource? lineSource;
 
   /// 插件/LX 自报的线路展示文案（可选）。

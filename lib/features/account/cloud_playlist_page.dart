@@ -16,6 +16,7 @@ import '../../core/widgets/kesong_state_view.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/mini_player.dart';
+import '../library/widgets/download_batch_sheet.dart';
 import '../player/widgets/player_sheets.dart';
 import 'cloud_library_controller.dart';
 import 'models/account_models.dart';
@@ -36,8 +37,68 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
   CloudPlaylistSort _sort = CloudPlaylistSort.recent;
   bool _loading = true;
   String? _error;
+  bool _selecting = false;
+  final Set<String> _selectedTrackIds = <String>{};
 
   List<Track> get _visibleTracks => sortCloudPlaylistTracks(_tracks, _sort);
+
+  List<Track> _selectedTracks(List<Track> tracks) => <Track>[
+    for (final track in tracks)
+      if (_selectedTrackIds.contains(track.id)) track,
+  ];
+
+  void _toggleSelecting() {
+    setState(() {
+      _selecting = !_selecting;
+      if (!_selecting) _selectedTrackIds.clear();
+    });
+  }
+
+  void _exitSelecting() {
+    if (!_selecting) return;
+    setState(() {
+      _selecting = false;
+      _selectedTrackIds.clear();
+    });
+  }
+
+  void _toggleTrackSelection(String id) {
+    setState(() {
+      if (!_selectedTrackIds.remove(id)) _selectedTrackIds.add(id);
+    });
+  }
+
+  void _toggleSelectAll(List<Track> tracks) {
+    final ids = tracks.map((track) => track.id).toSet();
+    setState(() {
+      if (ids.isNotEmpty && _selectedTrackIds.containsAll(ids)) {
+        _selectedTrackIds.removeAll(ids);
+      } else {
+        _selectedTrackIds.addAll(ids);
+      }
+    });
+  }
+
+  Future<void> _downloadTracks(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
+    await showPlaylistDownloadFlow(
+      context,
+      tracks,
+      sourceName: widget.playlist.name,
+    );
+  }
+
+  Future<void> _downloadSelected(List<Track> tracks) async {
+    final selected = _selectedTracks(tracks);
+    if (selected.isEmpty) return;
+    final added = await showPlaylistDownloadFlow(
+      context,
+      selected,
+      sourceName: widget.playlist.name,
+    );
+    if (!mounted || !added) return;
+    _exitSelecting();
+  }
 
   @override
   void initState() {
@@ -106,12 +167,18 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
     );
     final playlist = widget.playlist;
     final tracks = _visibleTracks;
+    final selectedTracks = _selectedTracks(tracks);
+    final allSelected =
+        tracks.isNotEmpty &&
+        tracks.every((track) => _selectedTrackIds.contains(track.id));
     if (kesongIsCompactLandscape(context)) {
       return _buildLandscape(
         context,
         colors: colors,
         playlist: playlist,
         tracks: tracks,
+        selectedTracks: selectedTracks,
+        allSelected: allSelected,
       );
     }
     return Scaffold(
@@ -168,32 +235,84 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                             12,
                             KesongSpace.sm,
                             12,
-                            hasPlayer ? 214 : 120,
+                            _selecting
+                                ? (hasPlayer ? 286 : 148)
+                                : (hasPlayer ? 214 : 120),
                           ),
                           children: <Widget>[
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: KesongSpace.xs,
                               ),
-                              // 用 Wrap：窄屏或系统大字体时「播放全部」自动换行，不挤压排序标签。
+                              // 用 Wrap：窄屏或系统大字体时操作按钮自动换行，不挤压排序标签。
                               child: Wrap(
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 spacing: KesongSpace.sm,
                                 runSpacing: 6,
-                                children: <Widget>[
-                                  KesongPillChip(
-                                    label: '排序：${_sort.label}',
-                                    icon: Icons.swap_vert_rounded,
-                                    selected: false,
-                                    dense: true,
-                                    onTap: _openSortSheet,
-                                  ),
-                                  KesongGhostButton(
-                                    label: '播放全部',
-                                    icon: Icons.play_arrow_rounded,
-                                    onTap: () => _play(0),
-                                  ),
-                                ],
+                                children: _selecting
+                                    ? <Widget>[
+                                        KesongPillChip(
+                                          key: const Key('playlist-select-all'),
+                                          label: allSelected ? '取消全选' : '全选',
+                                          icon: allSelected
+                                              ? Icons.deselect_rounded
+                                              : Icons.select_all_rounded,
+                                          selected: allSelected,
+                                          dense: true,
+                                          onTap: () => _toggleSelectAll(tracks),
+                                        ),
+                                        Text(
+                                          '已选 ${selectedTracks.length} 首',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(color: colors.muted),
+                                        ),
+                                        KesongPillChip(
+                                          key: const Key(
+                                            'playlist-select-done',
+                                          ),
+                                          label: '完成',
+                                          icon: Icons.check_rounded,
+                                          selected: true,
+                                          dense: true,
+                                          onTap: _exitSelecting,
+                                        ),
+                                      ]
+                                    : <Widget>[
+                                        KesongPillChip(
+                                          label: '排序：${_sort.label}',
+                                          icon: Icons.swap_vert_rounded,
+                                          selected: false,
+                                          dense: true,
+                                          onTap: _openSortSheet,
+                                        ),
+                                        KesongGhostButton(
+                                          label: '播放全部',
+                                          icon: Icons.play_arrow_rounded,
+                                          onTap: () => _play(0),
+                                        ),
+                                        KesongGhostButton(
+                                          key: const Key(
+                                            'playlist-download-all',
+                                          ),
+                                          label: '下载全部',
+                                          icon: Icons.download_rounded,
+                                          onTap: tracks.isEmpty
+                                              ? null
+                                              : () => _downloadTracks(tracks),
+                                        ),
+                                        KesongPillChip(
+                                          key: const Key(
+                                            'playlist-select-toggle',
+                                          ),
+                                          label: '多选',
+                                          icon: Icons.checklist_rounded,
+                                          selected: false,
+                                          dense: true,
+                                          onTap: _toggleSelecting,
+                                        ),
+                                      ],
                               ),
                             ),
                             const SizedBox(height: KesongSpace.sm),
@@ -204,8 +323,21 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                                   for (var i = 0; i < tracks.length; i++)
                                     AccountTrackTile(
                                       track: tracks[i],
-                                      index: i,
-                                      onTap: () => _play(i),
+                                      index: _selecting ? null : i,
+                                      showMore: !_selecting,
+                                      leading: _selecting
+                                          ? _PlaylistSelectMark(
+                                              selected: _selectedTrackIds
+                                                  .contains(tracks[i].id),
+                                            )
+                                          : null,
+                                      onTap: () {
+                                        if (_selecting) {
+                                          _toggleTrackSelection(tracks[i].id);
+                                        } else {
+                                          _play(i);
+                                        }
+                                      },
                                     ),
                                 ],
                               ),
@@ -218,7 +350,27 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
           ),
         ),
       ),
-      bottomNavigationBar: hasPlayer
+      bottomNavigationBar: _selecting
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (hasPlayer)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 6),
+                    child: MiniPlayer(),
+                  ),
+                _PlaylistSelectionBar(
+                  selectedCount: selectedTracks.length,
+                  onToggleAll: tracks.isEmpty
+                      ? null
+                      : () => _toggleSelectAll(tracks),
+                  onDownload: selectedTracks.isEmpty
+                      ? null
+                      : () => _downloadSelected(tracks),
+                ),
+              ],
+            )
+          : hasPlayer
           ? const SafeArea(
               top: false,
               child: Padding(
@@ -235,6 +387,8 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
     required KesongColors colors,
     required CloudPlaylist playlist,
     required List<Track> tracks,
+    required List<Track> selectedTracks,
+    required bool allSelected,
   }) {
     final theme = Theme.of(context);
     final currentTrackId = ref.watch(
@@ -281,11 +435,25 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
           itemCount: tracks.length,
           itemBuilder: (context, index) {
             final track = tracks[index];
+            final selected = _selectedTrackIds.contains(track.id);
             return AccountLandscapeTrackTile(
               key: ValueKey<String>('playlist-landscape-track-$index'),
               track: track,
-              highlight: currentTrackId == track.id,
-              onTap: () => _play(index),
+              highlight: !_selecting && currentTrackId == track.id,
+              showMore: !_selecting,
+              trailing: _selecting
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _PlaylistSelectMark(selected: selected),
+                    )
+                  : null,
+              onTap: () {
+                if (_selecting) {
+                  _toggleTrackSelection(track.id);
+                } else {
+                  _play(index);
+                }
+              },
             );
           },
         ),
@@ -302,19 +470,45 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
           child: KesongLandscapeSecondaryScaffold(
             title: playlist.name,
             subtitle: subtitle,
-            actions: <Widget>[
-              KesongLandscapeActionPill(
-                key: const ValueKey<String>('playlist-landscape-sort'),
-                label: '排序：${_sort.label}',
-                icon: Icons.swap_vert_rounded,
-                onTap: _openSortSheet,
-              ),
-              KesongLandscapeIconAction(
-                icon: Icons.refresh_rounded,
-                tooltip: '刷新歌单',
-                onTap: _loading ? null : _load,
-              ),
-            ],
+            actions: _selecting
+                ? <Widget>[
+                    KesongLandscapeActionPill(
+                      key: const ValueKey<String>('playlist-select-all'),
+                      label: allSelected ? '取消全选' : '全选',
+                      icon: allSelected
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
+                      onTap: tracks.isEmpty
+                          ? null
+                          : () => _toggleSelectAll(tracks),
+                    ),
+                    KesongLandscapeActionPill(
+                      key: const ValueKey<String>('playlist-select-done'),
+                      label: '完成',
+                      icon: Icons.check_rounded,
+                      tone: KesongLandscapeActionTone.primary,
+                      onTap: _exitSelecting,
+                    ),
+                  ]
+                : <Widget>[
+                    KesongLandscapeActionPill(
+                      key: const ValueKey<String>('playlist-landscape-sort'),
+                      label: '排序：${_sort.label}',
+                      icon: Icons.swap_vert_rounded,
+                      onTap: _openSortSheet,
+                    ),
+                    KesongLandscapeActionPill(
+                      key: const ValueKey<String>('playlist-landscape-select'),
+                      label: '多选',
+                      icon: Icons.checklist_rounded,
+                      onTap: _toggleSelecting,
+                    ),
+                    KesongLandscapeIconAction(
+                      icon: Icons.refresh_rounded,
+                      tooltip: '刷新歌单',
+                      onTap: _loading ? null : _load,
+                    ),
+                  ],
             leftWidth: 210,
             left: SingleChildScrollView(
               child: KesongCard(
@@ -358,13 +552,149 @@ class _CloudPlaylistPageState extends ConsumerState<CloudPlaylistPage> {
                       ),
                       label: '播放全部',
                       icon: Icons.play_arrow_rounded,
-                      onTap: tracks.isEmpty ? null : () => _play(0),
+                      onTap: tracks.isEmpty || _selecting
+                          ? null
+                          : () => _play(0),
                     ),
+                    const SizedBox(height: 6),
+                    if (_selecting) ...<Widget>[
+                      Text(
+                        '已选 ${selectedTracks.length} 首',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      KesongGhostButton(
+                        key: const ValueKey<String>(
+                          'playlist-landscape-download-selected',
+                        ),
+                        label: '下载所选',
+                        icon: Icons.download_rounded,
+                        expand: true,
+                        onTap: selectedTracks.isEmpty
+                            ? null
+                            : () => _downloadSelected(tracks),
+                      ),
+                    ] else
+                      KesongGhostButton(
+                        key: const ValueKey<String>(
+                          'playlist-landscape-download-all',
+                        ),
+                        label: '下载全部',
+                        icon: Icons.download_rounded,
+                        expand: true,
+                        onTap: tracks.isEmpty
+                            ? null
+                            : () => _downloadTracks(tracks),
+                      ),
                   ],
                 ),
               ),
             ),
             child: right,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaylistSelectMark extends StatelessWidget {
+  const _PlaylistSelectMark({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return Icon(
+      selected
+          ? Icons.check_circle_rounded
+          : Icons.radio_button_unchecked_rounded,
+      size: 22,
+      color: selected ? colors.accentInk : colors.muted,
+    );
+  }
+}
+
+class _PlaylistSelectionBar extends StatelessWidget {
+  const _PlaylistSelectionBar({
+    required this.selectedCount,
+    required this.onToggleAll,
+    required this.onDownload,
+  });
+
+  final int selectedCount;
+  final VoidCallback? onToggleAll;
+  final VoidCallback? onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceSolid,
+        border: Border(top: BorderSide(color: colors.lineSoft, width: 1)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: colors.shadowSoft,
+            blurRadius: 18,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            KesongSpace.md,
+            KesongSpace.xs,
+            KesongSpace.md,
+            KesongSpace.xs,
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  '已选 $selectedCount 首',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onToggleAll,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    KesongTouch.minTarget,
+                    KesongTouch.minTarget,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text('全选'),
+              ),
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                key: const Key('playlist-selection-download'),
+                onPressed: onDownload,
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text('下载'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(
+                    KesongTouch.minTarget,
+                    KesongTouch.minTarget,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
           ),
         ),
       ),

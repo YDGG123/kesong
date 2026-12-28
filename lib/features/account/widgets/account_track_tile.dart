@@ -16,12 +16,16 @@ class AccountTrackTile extends ConsumerWidget {
     required this.onTap,
     this.index,
     this.trailing,
+    this.leading,
+    this.showMore = true,
   });
 
   final Track track;
   final VoidCallback onTap;
   final int? index;
   final Widget? trailing;
+  final Widget? leading;
+  final bool showMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,6 +52,10 @@ class AccountTrackTile extends ConsumerWidget {
           ),
           child: Row(
             children: <Widget>[
+              if (leading != null) ...<Widget>[
+                leading!,
+                const SizedBox(width: 6),
+              ],
               if (index != null)
                 SizedBox(
                   width: 26,
@@ -119,7 +127,7 @@ class AccountTrackTile extends ConsumerWidget {
                 ),
               ),
               ?trailing,
-              TrackMoreButton(track: track),
+              if (showMore) TrackMoreButton(track: track),
             ],
           ),
         ),
@@ -129,6 +137,9 @@ class AccountTrackTile extends ConsumerWidget {
 }
 
 /// 横屏二级页用的紧凑歌曲行：高 46pt、圆角浅底，右侧保留更多操作（44pt 热区）。
+///
+/// [highlight] 用于正在播放/当前选中行；[trailing] 传入时替代默认的更多按钮
+/// （例如最近播放的「加入歌单」、不喜欢的歌的「恢复推荐」）。
 class AccountLandscapeTrackTile extends ConsumerWidget {
   const AccountLandscapeTrackTile({
     super.key,

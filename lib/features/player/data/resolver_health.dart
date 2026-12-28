@@ -14,6 +14,9 @@ class ResolverHealth {
 }
 
 /// 记录社区解析器（插件 / 洛雪脚本）最近的成败，供取流排序短暂降权。
+///
+/// 失败不永久拉黑：冷却期间排到健康解析器之后；冷却结束后回到由优先级和
+/// 失败次数决定的位置，并且只要有一次成功就清零失败记录。
 class ResolverHealthTracker {
   ResolverHealthTracker({
     DateTime Function()? now,

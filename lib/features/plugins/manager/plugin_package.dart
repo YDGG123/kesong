@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart';
 
 import '../models/plugin_error.dart';
 
-/// `.mplugin` 包体限制。
+/// `.mplugin` 包体限制（§4.1）。
 abstract final class PluginPackageLimits {
   static const int maxPackageBytes = 32 * 1024 * 1024;
   static const int maxUnpackedBytes = 64 * 1024 * 1024;
@@ -25,7 +25,9 @@ class ParsedPluginPackage {
   Uint8List get manifestBytes => files['plugin.json']!;
 }
 
-/// 计算安装目录内容摘要：排除顶层 `kesong.sig.json`，按相对路径 UTF-8 字节序排序，拼接 `sha256hex(content) + " " + relPath + "\n"` 后再取 sha256。
+/// 计算安装目录内容摘要（§4.3）：
+/// 排除顶层 `kesong.sig.json`，按相对路径 UTF-8 字节序排序，拼接
+/// `sha256hex(content) + "  " + relPath + "\n"` 后再取 sha256。
 String contentDigestFromFiles(Map<String, Uint8List> files) {
   final keys = files.keys.where((path) => path != 'kesong.sig.json').toList()
     ..sort(compareUtf8Bytes);

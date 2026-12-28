@@ -1,4 +1,13 @@
 /// 注入每个插件 runtime 的 JS 胶水层（ES2020，无 require/import）。
+///
+/// 职责：把 `host.*` API 转成对宿主的 JSON-RPC 请求、维护 Promise 挂起表、
+/// 补足 QuickJS 缺少的 Web 内建（TextEncoder/TextDecoder、atob/btoa、URL、URLSearchParams），
+/// 并把插件注册与能力调用封装成宿主可驱动的入口函数（`__ks_*`）。
+///
+/// 与原生侧约定（Plan B）：
+/// - 原生注入全局函数 `__nativeSend(id, name, argsJson)`：把一次宿主调用放进待处理队列。
+/// - 原生调用 `__resolveHost(id, ok, payloadJson)` 回传结果（ok=false 时 payload 是 `{code,message,stack?}`）。
+/// - 插件代码在 `globalThis.module = { exports: {} }` 的 CJS 环境里执行。
 const String kPluginGlueJs = r'''
 (function () {
   'use strict';

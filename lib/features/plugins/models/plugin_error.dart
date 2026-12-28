@@ -1,4 +1,6 @@
 /// 插件相关的统一错误类型：`code` 是稳定的机器可读错误码，`message` 可直接给用户看。
+///
+/// 语义码（插件通过 `host.sources.error(code, message)` 抛出）与宿主自身错误码共用同一个类。
 class PluginException implements Exception {
   const PluginException(this.code, this.message, {this.stack});
 
@@ -32,7 +34,7 @@ class PluginException implements Exception {
   String toString() => 'PluginException($code): $message';
 }
 
-/// 错误码常量。
+/// 错误码常量（§7.7）。
 abstract final class PluginErrorCodes {
   // 宿主自身抛出的码
   static const String permissionDenied = 'permission-denied';

@@ -5,7 +5,9 @@ import '../models/quality_preference.dart';
 import '../models/track.dart';
 import 'player_sheets.dart';
 
-/// 把解析器名称压成顶部副标题可用的短名。
+/// 把解析器名称压成顶部副标题可用的短名：
+/// - 去掉 `·` 后的平台后缀（如 `拾光音源·QQ音乐解析` → `拾光音源`）
+/// - 去掉结尾多余的“解析”
 String compactResolverName(String? name) {
   var text = (name ?? '').trim();
   if (text.isEmpty || text == '离线缓存') return '';
@@ -26,6 +28,7 @@ Future<void> showPlayerSourceSheet(
   required AudioQualityPreference? preference,
   required bool loading,
   required bool buffering,
+  String? resolveNote,
 }) {
   return showKesongSheet<void>(
     context: context,
@@ -40,6 +43,7 @@ Future<void> showPlayerSourceSheet(
           ? '官方直连'
           : resolverName;
       final degrade = preference?.degradeHint(bitrate);
+      final trimmedNote = resolveNote?.trim();
       final rows = <(String, String)>[
         ('原曲平台', track.source.label),
         ('实际线路', actualSource.label),
@@ -52,7 +56,9 @@ Future<void> showPlayerSourceSheet(
         else if (buffering)
           ('状态', '缓冲中')
         else if (degrade != null && preference != null)
-          ('音质说明', '偏好${preference.label}，实际$quality（$degrade）'),
+          ('音质说明', '偏好${preference.label}，实际$quality（$degrade），已自动降级'),
+        if (trimmedNote != null && trimmedNote.isNotEmpty)
+          ('取流过程', trimmedNote),
       ];
       return Padding(
         padding: EdgeInsets.fromLTRB(

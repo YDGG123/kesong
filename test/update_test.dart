@@ -1569,7 +1569,8 @@ void main() {
       bool settle = true,
     }) async {
       var found = false;
-      for (var i = 0; i < 60; i++) {
+      // 全量测试并行跑时磁盘哈希/临时文件写入可能超过 1 秒，留足等待余量。
+      for (var i = 0; i < 200; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 15)),
         );

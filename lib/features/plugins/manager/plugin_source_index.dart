@@ -6,7 +6,7 @@ import '../../../core/artifacts/artifact_downloader.dart';
 import '../../../core/storage/key_value_store.dart';
 import '../models/plugin_manifest.dart';
 
-/// 插件源配置在 KV 里的键。
+/// 插件源配置在 KV 里的键（§11）。
 const String kPluginSourcesKey = 'kesong.plugins.sources.v1';
 
 /// 最近一次成功拉取的插件源索引缓存（离线/重启后仍可展示，减少请求）。
@@ -37,6 +37,26 @@ class PluginSourceException implements Exception {
 }
 
 /// 插件源 JSON 里的一个插件版本条目。
+///
+/// 来源 JSON 契约（M-B 冻结）：
+/// ```json
+/// {
+///   "schema": 1,
+///   "name": "可选源名称",
+///   "plugins": [
+///     {
+///       "id": "hello-music",
+///       "version": "1.0.1",
+///       "url": "https://example.com/hello-music-1.0.1.mplugin",
+///       "sha256": "<zip 的 packageSha256，64 位 hex>",
+///       "mirrors": ["https://mirror.example.com/hello-music-1.0.1.mplugin"],
+///       "name": "可选展示名",
+///       "author": "可选作者",
+///       "description": "可选简介"
+///     }
+///   ]
+/// }
+/// ```
 class PluginSourceEntry {
   const PluginSourceEntry({
     required this.id,

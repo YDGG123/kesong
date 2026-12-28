@@ -294,6 +294,9 @@ abstract final class PluginCrypto {
   );
 
   /// RSA 公钥加密。
+  ///
+  /// [keyOrPem] 可以是 PEM（SPKI 公钥）或十六进制模数（此时指数固定 65537）。
+  /// [padding] 为 `pkcs1`（默认）或 `none`（无填充模幂，长度不够左补零）。
   static Uint8List rsaEncrypt({
     required Uint8List data,
     required String keyOrPem,

@@ -273,6 +273,8 @@ final fmControllerProvider = NotifierProvider<FmController, FmState>(
 );
 
 /// 私人 FM：官方推荐 → 去重窗口 → 切歌回传 → 快放完自动补队列。
+///
+/// 换台/模式切换只是选频道，不偷偷开播；只有 [start] 才真正开始播放。
 class FmController extends Notifier<FmState> {
   final Set<String> _seen = <String>{};
   final Set<String> _exclude = <String>{};
@@ -420,7 +422,8 @@ class FmController extends Notifier<FmState> {
     return const FmState();
   }
 
-  /// 冷启动恢复的电台会话：只有当播放器恢复出的队列来源也是 fm、且当前账号与保存时的来源一致时，才接管为进行中的私人 FM / 猜你喜欢。
+  /// 冷启动恢复的电台会话：只有当播放器恢复出的队列来源也是 fm、且当前账号
+  /// 与保存时的来源一致时，才接管为进行中的私人 FM / 猜你喜欢。
   void _maybeRestoreSession() {
     if (!ref.mounted ||
         _sessionRestoreHandled ||
@@ -570,6 +573,9 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 从发现页的独立入口卡片进入频道。
+  ///
+  /// 只切到该频道并预加载可选项目录（如 QQ 音乐猜你喜欢会默认选中默认项），
+  /// 不再自动开播：统一等用户在页面上点「开始收听」或选一个玩法后再播。
   Future<void> openChannel(FmMode mode) async {
     if (state.mode.id != mode.id) {
       if (state.active) stop();
@@ -876,7 +882,8 @@ class FmController extends Notifier<FmState> {
     _pendingReport = null;
   }
 
-  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play，避免几秒内连续上报十几首触发酷狗风控。队列快放完需要补歌时会立刻冲刷。
+  /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play，
+  /// 避免几秒内连续上报十几首触发酷狗风控。队列快放完需要补歌时会立刻冲刷。
   void _scheduleReport(Track track) {
     if (_skipPlayReportFor == track.id) {
       _skipPlayReportFor = null;
@@ -1165,7 +1172,8 @@ class FmController extends Notifier<FmState> {
     state = state.copyWith(loaded: state.loaded + tracks.length);
   }
 
-  /// 电台 queue 放完后的续播：有些来源（网易云私人漫游）一次只返回一首，播到最后没有下一首可切时播放器停在结尾，这里补一首并接着播。
+  /// 电台 queue 放完后的续播：有些来源（网易云私人漫游）一次只返回一首，
+  /// 播到最后没有下一首可切时播放器停在结尾，这里补一首并接着播。
   Future<void> _continueAfterTrackEnded() async {
     if (!ref.mounted || !state.active || _starting || _pulling) return;
     // 等播放器完成收尾（此时会把进度落到结尾），再区分是播完还是用户手动暂停。
@@ -1234,6 +1242,14 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 用户把一首歌标成「不喜欢」时由不喜欢流程调用。
+  ///
+  /// - 正在私人 FM 里播这首：个人频道发官方 `action=garbage` 反馈（替代切歌的 play 上报），
+  ///   把这首记进去重/exclude，防止官方再推；
+  /// - 把还没播的同款曲从待补队列与播放队列清掉；正在播就切下一首；
+  /// - 队列里没有下一首时（网易云私人漫游常一次只给一首）用垃圾桶反馈返回的新歌
+  ///   （或重新拉一批）接上并立刻切过去，不让已标不喜欢的歌继续播。
+  ///
+  /// 返回垃圾桶反馈是否成功，供「不喜欢」提示文案区分成功与失败。
   Future<FmDislikeOutcome> onTrackDisliked(Track track) async {
     final player = ref.read(playerControllerProvider);
     final current = player.track;

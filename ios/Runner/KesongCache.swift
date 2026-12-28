@@ -1,4 +1,5 @@
 import Flutter
+import Network
 import UIKit
 
 /// 离线音频 / 封面缓存原生内核。
@@ -40,6 +41,14 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
   private var pendingResults: [Int: FlutterResult] = [:]
   private var taskKeys: [Int: String] = [:]
   private var taskTargets: [Int: URL] = [:]
+  private var tasksById: [Int: URLSessionDownloadTask] = [:]
+  private var taskIdsByKey: [String: Int] = [:]
+  private var canceledKeys = Set<String>()
+
+  private let pathMonitor = NWPathMonitor()
+  private let pathQueue = DispatchQueue(label: "com.yd.kesong.network")
+  private let netLock = NSLock()
+  private var networkType = "unknown"
 
   init(messenger: FlutterBinaryMessenger) {
     methodChannel = FlutterMethodChannel(name: "com.yd.kesong.music/cache", binaryMessenger: messenger)
@@ -49,6 +58,23 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
       self?.handle(call, result: result)
     }
     eventChannel.setStreamHandler(self)
+    pathMonitor.pathUpdateHandler = { [weak self] path in
+      let type: String
+      if path.status != .satisfied {
+        type = "none"
+      } else if path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet) {
+        type = "wifi"
+      } else if path.usesInterfaceType(.cellular) {
+        type = "mobile"
+      } else {
+        type = "unknown"
+      }
+      guard let self = self else { return }
+      self.netLock.lock()
+      self.networkType = type
+      self.netLock.unlock()
+    }
+    pathMonitor.start(queue: pathQueue)
   }
 
   // MARK: - FlutterStreamHandler
@@ -88,6 +114,12 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
       cacheClear(args, result: result)
     case "cacheStat":
       cacheStat(result: result)
+    case "cacheCancel":
+      cacheCancel(args, result: result)
+    case "cacheStorage":
+      cacheStorage(result: result)
+    case "cacheNetworkStatus":
+      cacheNetworkStatus(result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -138,12 +170,48 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
         request.setValue(value, forHTTPHeaderField: name)
       }
     }
+    canceledKeys.remove(key)
     let task = session.downloadTask(with: request)
     pendingResults[task.taskIdentifier] = result
     taskKeys[task.taskIdentifier] = key
     taskTargets[task.taskIdentifier] = dest
+    tasksById[task.taskIdentifier] = task
+    taskIdsByKey[key] = task.taskIdentifier
     emit(["key": key, "state": "start", "received": 0, "total": 0])
     task.resume()
+  }
+
+  private func cacheCancel(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard let key = args["key"] as? String, !key.isEmpty else {
+      result(FlutterError(code: "bad_args", message: "缺少 key", details: nil))
+      return
+    }
+    canceledKeys.insert(key)
+    if let id = taskIdsByKey[key], let task = tasksById[id] {
+      task.cancel()
+    }
+    result(["canceled": true])
+  }
+
+  private func cacheStorage(result: @escaping FlutterResult) {
+    do {
+      let values = try cacheDir.resourceValues(forKeys: [
+        .volumeAvailableCapacityForImportantUsageKey,
+        .volumeTotalCapacityKey,
+      ])
+      let free = values.volumeAvailableCapacityForImportantUsage ?? 0
+      let total = Int64(values.volumeTotalCapacity ?? 0)
+      result(["freeBytes": max(0, free), "totalBytes": total])
+    } catch {
+      result(FlutterError(code: "storage_failed", message: "读取存储空间失败", details: nil))
+    }
+  }
+
+  private func cacheNetworkStatus(result: @escaping FlutterResult) {
+    netLock.lock()
+    let type = networkType
+    netLock.unlock()
+    result(["type": type])
   }
 
   // MARK: - 封面下载
@@ -328,6 +396,14 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
   ) {
     let id = downloadTask.taskIdentifier
     guard let result = pendingResults[id], let key = taskKeys[id], let dest = taskTargets[id] else { return }
+    if canceledKeys.remove(key) != nil {
+      emit(["key": key, "state": "canceled", "message": "下载已取消"])
+      DispatchQueue.main.async {
+        result(FlutterError(code: "canceled", message: "下载已取消", details: nil))
+      }
+      cleanupTask(id)
+      return
+    }
     let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
     guard (200..<300).contains(status) else {
       emit(["key": key, "state": "error", "message": "HTTP \(status)"])
@@ -364,8 +440,21 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    guard let error = error else { return }
     let id = task.taskIdentifier
+    if let key = taskKeys[id], canceledKeys.remove(key) != nil {
+      emit(["key": key, "state": "canceled", "message": "下载已取消"])
+      if let result = pendingResults[id] {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "canceled", message: "下载已取消", details: nil))
+        }
+      }
+      cleanupTask(id)
+      return
+    }
+    guard let error = error else {
+      cleanupTask(id)
+      return
+    }
     if let key = taskKeys[id] {
       emit(["key": key, "state": "error", "message": error.localizedDescription])
     }
@@ -378,6 +467,10 @@ final class KesongCache: NSObject, FlutterStreamHandler, URLSessionDownloadDeleg
   }
 
   private func cleanupTask(_ id: Int) {
+    if let key = taskKeys[id] {
+      taskIdsByKey[key] = nil
+    }
+    tasksById[id] = nil
     pendingResults[id] = nil
     taskKeys[id] = nil
     taskTargets[id] = nil

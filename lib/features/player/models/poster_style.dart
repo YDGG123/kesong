@@ -1,6 +1,9 @@
 import 'lyric.dart';
 
 /// 歌词海报的三种风格与纯函数工具。
+///
+/// 风格只描述气质（颜色由海报组件按风格与封面色板计算），
+/// 方便单测覆盖字号、文件名与选句边界。
 enum PosterStyle {
   cream(label: '奶油手账', description: '暖奶油底 · 手账拼贴感'),
   midnight(label: '夜色黑胶', description: '暖黑底 · 黑胶唱片'),
@@ -28,6 +31,8 @@ double posterLyricFontSize(String text) {
 }
 
 /// 海报歌词的视觉断行：按行数尽量等分，避免长句最后一行只剩一两个字。
+///
+/// 只对以中文为主的歌词做处理，英文/数字句子保留系统自然断词。
 String posterBalancedLyric(String text) {
   final trimmed = text.trim();
   final runes = trimmed.runes.toList();

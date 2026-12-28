@@ -163,7 +163,11 @@ class LxPlatformSource {
     return out;
   }
 
-  /// 按可颂偏好生成候选洛雪音质顺序（同档位只取一个代表音质）。
+  /// 按可颂偏好生成候选洛雪音质顺序（同档位只取一个代表音质）：
+  /// - lossless：无损 → 320K → 128K；
+  /// - high：320K → 无损 → 128K（320K 拿不到先试真无损，不要先掉到 128K）；
+  /// - standard：128K → 320K（用户确认允许升到 320K，不冲到无损浪费流量；
+  ///   若脚本只声明了无损档则保底用无损代表，避免队列为空）。
   List<String> candidatesFor(String preference) {
     final byRank = <int, List<String>>{1: [], 2: [], 3: []};
     var anyKnown = false;
@@ -332,7 +336,10 @@ List<Map<String, Object?>> buildLxRuntimeConfigSources({
 PluginException lxError(String code, String message) =>
     PluginException(code, message);
 
-/// 把已安装的洛雪入口脚本按当前宿主的配置重新包装：旧版本导入的插件文件里仍保存着当时的 `__KS_LX_CONFIG`（例如每个无损别名都会单独请求一次），升级 App 后不能只靠重新导入才生效，这里从旧入口提取原脚本与平台音质声明，按当前候选规则重建。
+/// 把已安装的洛雪入口脚本按当前宿主的配置重新包装：
+/// 旧版本导入的插件文件里仍保存着当时的 `__KS_LX_CONFIG`（例如每个无损别名都会单独请求一次），
+/// 升级 App 后不能只靠重新导入才生效，这里从旧入口提取原脚本与平台音质声明，按当前候选规则重建。
+/// 解析失败时返回 null，调用方继续使用原入口，不影响旧脚本启动。
 String? rebuildLxRuntimeCodeForCurrentHost(
   String storedCode, {
   required String pluginId,

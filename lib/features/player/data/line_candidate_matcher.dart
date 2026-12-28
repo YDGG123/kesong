@@ -2,6 +2,10 @@ import '../models/song_match.dart';
 import '../models/track.dart';
 
 /// 跨平台线路候选的高置信匹配器。
+///
+/// 规则：歌名标准化一致 + 歌手匹配 + 双方都有时长且差值不超过容限；
+/// 版本噪声（Live / 伴奏 / 翻唱 / Remix 等）双方必须一致，缺时长或版本可疑时宁可不接，
+/// 避免把翻唱 / Live / 伴奏播错。
 class CrossPlatformMatchMatcher {
   const CrossPlatformMatchMatcher({this.maxDurationDiffSeconds = 8});
 
@@ -70,7 +74,9 @@ class CrossPlatformMatchMatcher {
     return true;
   }
 
-  /// 歌名主体：去掉版本噪声词与括号备注后再标准化，让「晴天 Remix」「晴天 (Live)」这类不同后缀写法能和主体歌名对上，版本差异再交给 [versionTokens] 严格校验。
+  /// 歌名主体：去掉版本噪声词与括号备注后再标准化，
+  /// 让「晴天 Remix」「晴天 (Live)」这类不同后缀写法能和主体歌名对上，
+  /// 版本差异再交给 [versionTokens] 严格校验。
   String _baseTitle(String title) =>
       normSongTitle(title.replaceAll(_versionToken, ''));
 }

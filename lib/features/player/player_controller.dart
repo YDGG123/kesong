@@ -125,7 +125,9 @@ class PlayerState {
   final AudioQualityPreference? playbackPreference;
   final SleepTimerState? sleep;
 
-  /// 当前队列来源：'normal' 普通列表、'fm' 私人 FM（由 FM 控制器续队列）、'daily' 每日推荐、'search' 搜索、'recent' 最近播放、'cache' 离线缓存、'liked' 我喜欢、'playlist' 歌单。
+  /// 当前队列来源：'normal' 普通列表、'fm' 私人 FM（由 FM 控制器续队列）、
+  /// 'daily' 每日推荐、'search' 搜索、'recent' 最近播放、'cache' 离线缓存、
+  /// 'liked' 我喜欢、'playlist' 歌单。
   final String queueOrigin;
 
   bool get hasTrack => track != null;
@@ -213,6 +215,7 @@ final playbackRetryDelayProvider = Provider<Duration>(
 );
 
 /// 当前曲剩余多少秒时开始提前预取下一首，保证 18 秒竞速预算在切歌前跑完。
+/// 原生 iOS/Android 后台补发预取提示事件也以 30 秒为阈值，修改时需同步。
 const Duration _kNextTrackPrefetchLead = Duration(seconds: 30);
 
 class _NextTrackPrefetch {
@@ -802,7 +805,9 @@ class PlayerController extends Notifier<PlayerState> {
     unawaited(_saveSession());
   }
 
-  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除。
+  /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除；
+  /// 如果正在播的就是它，自动切到下一首（按当前播放模式找下一首可播的）。
+  /// 返回是否发生了切歌。
   Future<bool> dismissTrack(Track track) async {
     if (state.queue.isEmpty) return false;
     bool matches(Track item) => sameTrack(item, track);
@@ -898,6 +903,8 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 下一首播放：已在本曲之后就不重复插；已在队列别处就挪到当前曲后面。
+  /// 还没有在播的歌时没有「下一首」可言，直接当「现在播放这首」。
+  /// 返回 true 表示队列或播放状态发生了调整。
   bool playNext(Track track) {
     if (state.track == null || state.index < 0) {
       state = state.copyWith(
@@ -938,6 +945,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 拖拽排序：把 oldIndex 的歌挪到最终位置 newIndex（0..length-1）。
+  /// 当前播放曲目跟着它自己的位置走，不打断正在播的歌。
   bool reorderQueue(int oldIndex, int newIndex) {
     final length = state.queue.length;
     if (oldIndex < 0 || oldIndex >= length) return false;
@@ -983,30 +991,70 @@ class PlayerController extends Notifier<PlayerState> {
     return removed;
   }
 
-  /// 下载并保留某首歌：已有自动缓存直接转为已下载，不重复下载。
-  Future<void> downloadTrackOffline(Track track) async {
+  /// 下载并保留某首歌：已有达标自动缓存直接转为已下载，不重复下载；
+  /// 已有低档自动缓存时尝试按 [preference] 在线升级，升级失败回退旧缓存；
+  /// [isCancelled] 用于批量队列暂停/取消时尽早中断，取消不按失败处理。
+  Future<void> downloadTrackOffline(
+    Track track, {
+    AudioQualityPreference? preference,
+    bool Function()? isCancelled,
+  }) async {
     await _cache.ensureReady();
+    if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
+    final pref = preference ?? ref.read(appSettingsProvider).qualityPreference;
     final existing = _cache.entryFor(track.id);
-    if (existing != null) {
-      if (!existing.downloaded) await _cache.markDownloaded(track.id);
+    final usable =
+        existing != null && existing.file.isNotEmpty && existing.size > 0;
+    if (usable) {
+      if (existing.downloaded) return;
+      if (existing.meetsPreference(pref)) {
+        await _cache.markDownloaded(track.id);
+        return;
+      }
+      try {
+        final resolved = await _resolveTrack(track, pref);
+        if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
+        await _cache.cachePlaybackResult(
+          track: track,
+          url: resolved.url,
+          via: _viaForCache(resolved),
+          resolverName: resolved.resolverName,
+          preference: pref,
+          downloaded: true,
+          isCancelled: isCancelled,
+        );
+      } on CacheDownloadCanceled {
+        rethrow;
+      } catch (_) {
+        final latest = _cache.entryFor(track.id);
+        if (latest != null &&
+            latest.file.isNotEmpty &&
+            latest.size > 0 &&
+            !latest.downloaded) {
+          await _cache.markDownloaded(track.id);
+        }
+        _cache.dismissProgress(track.id);
+      }
       return;
     }
-    final preference = ref.read(appSettingsProvider).qualityPreference;
-    final resolved = await _resolveTrack(track, preference);
+    final resolved = await _resolveTrack(track, pref);
+    if (isCancelled?.call() == true) throw const CacheDownloadCanceled();
     await _cache.cachePlaybackResult(
       track: track,
       url: resolved.url,
       via: _viaForCache(resolved),
       resolverName: resolved.resolverName,
-      preference: preference,
+      preference: pref,
       downloaded: true,
+      isCancelled: isCancelled,
     );
   }
 
   /// 兼容旧调用：离线缓存现已升级为下载保留。
   Future<void> cacheTrackOffline(Track track) => downloadTrackOffline(track);
 
-  /// 导出前准备：优先按用户音质偏好取流；已有达标缓存直接复用并转为下载保留。
+  /// 导出前准备：优先按用户音质偏好取流；已有达标缓存直接复用并转为下载保留；
+  /// 已有低档缓存在线获取失败时回退已有缓存并给出说明。
   Future<ExportPreparation> prepareExportEntry(
     Track track, {
     AudioQualityPreference? preference,
@@ -1065,7 +1113,8 @@ class PlayerController extends Notifier<PlayerState> {
         lifecycle == AppLifecycleState.detached;
   }
 
-  /// 本地缓存已经先起播成功后，后台再尝试在线升级；升级成功只更新缓存供下次播放，不阻塞本次出声；同档或失败则在 TTL 内记下跳过，避免每次冷启动重复取流。
+  /// 本地缓存已经先起播成功后，后台再尝试在线升级；升级成功只更新缓存供下次播放，
+  /// 不阻塞本次出声；同档或失败则在 TTL 内记下跳过，避免每次冷启动重复取流。
   void _startBackgroundCacheUpgrade({
     required Track track,
     required AudioQualityPreference preference,
@@ -1416,6 +1465,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 按来源会员预判选择取流策略：会员官方优先，非会员/未知官方与补源并发。
+  /// 会员官方源意外失败时，后台重检该来源账号，避免误判长期拖慢后续播放。
   Future<ResolvedPlay> _resolveTrack(
     Track track,
     AudioQualityPreference preference, {
@@ -1888,7 +1938,8 @@ class PlayerController extends Notifier<PlayerState> {
   int? _cachedBitrateOf(CacheEntry entry) =>
       entry.bitrate ?? (entry.kbps != null ? entry.kbps! * 1000 : null);
 
-  /// 缓存元数据记录实际线路平台：跨平台/插件自搜时 via 的原曲来源与真实线路不同，这里构造一个只带公开字段的线路 Track（缓存 key 仍按原曲 track.id 不重复存）。
+  /// 缓存元数据记录实际线路平台：跨平台/插件自搜时 via 的原曲来源与真实线路不同，
+  /// 这里构造一个只带公开字段的线路 Track（缓存 key 仍按原曲 track.id 不重复存）。
   Track _viaForCache(ResolvedPlay resolved) {
     final via = resolved.via;
     final lineSource = resolved.effectiveLineSource;
@@ -1966,7 +2017,7 @@ class PlayerController extends Notifier<PlayerState> {
       _library.touchRecent(track);
       final rawLrc = entry.lrc?.trim() ?? '';
       if (rawLrc.isNotEmpty) {
-        final doc = parseLyric(rawLrc);
+        final doc = parseLyricResilient(rawLrc, format: entry.lyricFormat);
         if (!doc.isEmpty) {
           state = state.copyWith(
             lyricStatus: LyricLoadStatus.ready,
@@ -2010,8 +2061,8 @@ class PlayerController extends Notifier<PlayerState> {
         await _syncLyricToNative();
         return;
       }
-      _cache.cacheLyric(track.id, fetch.raw);
-      final doc = parseLyric(fetch.raw);
+      _cache.cacheLyric(track.id, fetch.raw, format: fetch.format);
+      final doc = parseLyricResilient(fetch.raw, format: fetch.format);
       if (doc.isEmpty) {
         state = state.copyWith(lyricStatus: LyricLoadStatus.empty);
       } else {
@@ -2085,7 +2136,8 @@ class PlayerController extends Notifier<PlayerState> {
     return null;
   }
 
-  /// 上游已明确给出业务结论（会员墙、版权/无数据、脚本明确无可用地址等）：网络链路本身是通的，350ms 后原地整链重打大概率重复同一结论，不如直接换歌。
+  /// 上游已明确给出业务结论（会员墙、版权/无数据、脚本明确无可用地址等）：
+  /// 网络链路本身是通的，350ms 后原地整链重打大概率重复同一结论，不如直接换歌。
   bool _isDefinitiveUpstreamReject(String message, List<String> trace) {
     const markers = <String>[
       '会员',
@@ -2105,7 +2157,9 @@ class PlayerController extends Notifier<PlayerState> {
     return trace.take(8).any(hit);
   }
 
-  /// 取流/播放失败：队列里还有下一首时先原地重试一次，仍失败才自动跳过。
+  /// 取流/播放失败：队列里还有下一首时先原地重试一次，仍失败才自动跳过；
+  /// 上游风控冷却或已明确给出业务拒绝（会员/无版权/无数据等）时不做原地重试，直接换歌。
+  /// 全部失败停在错误态。单曲队列不自动重试，避免把用户留在反复等待里。
   Future<void> _handlePlaybackFailure(
     String message, {
     int? token,
@@ -2413,7 +2467,8 @@ class PlayerController extends Notifier<PlayerState> {
     await next();
   }
 
-  /// 原生播完当前曲后从头重播（循环场景）。seek 与 play 失败都要收口成错误态，否则异步异常会逃逸成未处理错误、界面还停在「播放中」。
+  /// 原生播完当前曲后从头重播（循环场景）。seek 与 play 失败都要收口成错误态，
+  /// 否则异步异常会逃逸成未处理错误、界面还停在「播放中」。
   Future<void> _restartCurrent() async {
     try {
       _clock.seekTo(0);

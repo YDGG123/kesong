@@ -1,4 +1,9 @@
 /// 洛雪脚本内候选链接流式探测的解析与判定辅助（纯函数，方便单测覆盖边界）。
+///
+/// 说明：
+/// - 所有 `bitrate` 统一使用可颂全链路一致的 **bps**（如 128000 / 320000 / 1660000）；
+/// - 优先看文件头魔数与 `Content-Range`，不盲信 CDN 的 `Content-Type` 或 URL 后缀；
+/// - 只有明确返回 `text/html` / `application/json` 且文件头不是音频时才判为非音频。
 library;
 
 int? probeTotalBytes(Map<String, String> headers) {
@@ -28,6 +33,7 @@ int? probeBitrateBps(int? totalBytes, double seconds) {
 }
 
 /// 从魔数识别音频容器格式；识别不出再退回 URL 后缀或 Content-Type。
+/// 魔数能证明是 MP3 时返回 `mp3`，能证明是 `fLaC` 时返回 `flac`。
 String probeAudioFormat({
   required String url,
   String contentType = '',
@@ -94,6 +100,7 @@ String probeAudioFormat({
 }
 
 /// 判断响应是否明显不是音频（错误页/JSON 报错）。
+/// 只要魔数能证明是音频就一律放行（兼容 `application/x-flac`、错标 `audio/x-ogg` 的 CDN）。
 bool isNonAudioStream({
   required String contentType,
   required List<int> headBytes,

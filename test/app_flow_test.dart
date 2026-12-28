@@ -916,6 +916,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('单源没结果时可一键搜全部音源并保留关键词', (tester) async {
+    final app = _AppHarness();
+    app.kugou.onSearch = (keyword) async =>
+        SearchResult(tracks: <Track>[], total: 0);
+    app.qq.onSearch = (keyword) async =>
+        SearchResult(tracks: <Track>[kQqTrackA], total: 1);
+    app.kuwo.onSearch = (keyword) async =>
+        SearchResult(tracks: <Track>[], total: 0);
+    await _pumpApp(tester, harness: app);
+    await _openSearch(tester);
+    await tester.tap(find.text('酷狗').first);
+    await tester.pump();
+    await tester.tap(find.text('稻香'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('没找到“稻香”'), findsOneWidget);
+    expect(find.text('换个关键词'), findsOneWidget);
+    await tester.tap(find.text('搜全部音源'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('“稻香” · 3 个源 · 1 首'), findsOneWidget);
+    expect(find.text('QQ 音乐 1'), findsOneWidget);
+    expect(find.text('周杰伦 · 魔杰座'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('单源搜索失败时可直接切到全部音源', (tester) async {
+    final app = _AppHarness();
+    app.kugou.onSearch = (keyword) async => throw const SourceException('酷狗挂了');
+    app.qq.onSearch = (keyword) async =>
+        SearchResult(tracks: <Track>[kQqTrackA], total: 1);
+    app.kuwo.onSearch = (keyword) async =>
+        SearchResult(tracks: <Track>[], total: 0);
+    await _pumpApp(tester, harness: app);
+    await _openSearch(tester);
+    await tester.tap(find.text('酷狗').first);
+    await tester.pump();
+    await tester.tap(find.text('稻香'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('搜索没成功'), findsOneWidget);
+    expect(find.text('再试一次'), findsOneWidget);
+    await tester.tap(find.text('搜全部音源'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('QQ 音乐 1'), findsOneWidget);
+    expect(find.text('周杰伦 · 魔杰座'), findsOneWidget);
+    expect(find.text('搜索没成功'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('一个音源失败时保留其他源结果，并可重试补齐', (tester) async {
     final app = _AppHarness();
     app.qq.onSearch = (keyword) async => throw const SourceException('QQ 超时');

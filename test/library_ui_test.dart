@@ -13,8 +13,11 @@ import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/library/cache_controller.dart';
 import 'package:kesong/features/library/data/audio_export.dart';
+import 'package:kesong/features/library/data/cache_native.dart';
+import 'package:kesong/features/library/download_queue_controller.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
+import 'package:kesong/features/library/models/download_queue_models.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
@@ -22,6 +25,7 @@ import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/models/disliked_track.dart';
 import 'package:kesong/features/settings/disliked_page.dart';
+import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
@@ -336,6 +340,19 @@ Future<void> _openDownloadsPage(WidgetTester tester, _UiHarness h) async {
   await h.scrollTo(tester, find.byKey(const Key('library-downloads-overview')));
   await tester.tap(find.byKey(const Key('library-downloads-overview')));
   await tester.pumpAndSettle();
+}
+
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  String? reason,
+  int maxTicks = 100,
+}) async {
+  for (var i = 0; i < maxTicks; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (condition()) return;
+  }
+  fail(reason ?? '等待界面状态超时');
 }
 
 Future<void> _openCacheEntryMenu(
@@ -2003,6 +2020,379 @@ void main() {
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.byType(DislikedPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置页播放分组：仅 Wi-Fi 下载开关可切换并反映到设置状态', (tester) async {
+    final h = _UiHarness();
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pumpAndSettle();
+
+    final switchKey = find.byKey(const Key('settings-download-wifi-switch'));
+    await h.scrollTo(tester, switchKey);
+    expect(find.text('仅 Wi-Fi 下载'), findsOneWidget);
+    expect(h.container.read(appSettingsProvider).downloadWifiOnly, isFalse);
+    final switchFinder = find.descendant(
+      of: switchKey,
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(switchFinder);
+    await tester.pumpAndSettle();
+    expect(switchFinder, findsOneWidget);
+
+    await tester.tap(switchFinder);
+    await tester.pump();
+    expect(h.container.read(appSettingsProvider).downloadWifiOnly, isTrue);
+    expect(tester.widget<Switch>(switchFinder).value, isTrue);
+
+    await tester.tap(switchFinder);
+    await tester.pump();
+    expect(h.container.read(appSettingsProvider).downloadWifiOnly, isFalse);
+    expect(tester.widget<Switch>(switchFinder).value, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('我喜欢的音乐：下载全部弹层可选音质与仅 Wi-Fi，入队后等待 Wi-Fi，连上后继续完成', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    h.native
+      ..freeBytes = 1024
+      ..networkTypeValue = DownloadNetworkType.mobile;
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我喜欢的音乐'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('我喜欢的歌 · 2 首'), findsOneWidget);
+    expect(find.byKey(const Key('playlist-download-all')), findsOneWidget);
+    expect(find.byKey(const Key('playlist-select-toggle')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('playlist-download-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+    expect(find.text('下载《我喜欢的音乐》'), findsOneWidget);
+    expect(find.text('共 2 首 · 本次下载 2 首'), findsOneWidget);
+    expect(find.byKey(const Key('download-batch-space')), findsOneWidget);
+    expect(find.textContaining('空间可能不够'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('download-quality-standard')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('download-wifi-only-switch')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('download-batch-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已加入下载队列 2 首'), findsOneWidget);
+    expect(h.container.read(appSettingsProvider).downloadWifiOnly, isTrue);
+    final queue = h.container.read(downloadQueueProvider);
+    expect(queue.jobs.map((job) => job.id), <String>[kTrackA.id, kTrackB.id]);
+    expect(
+      queue.jobs.every((job) => job.status == DownloadJobStatus.waitingWifi),
+      isTrue,
+    );
+    expect(
+      queue.jobs.every(
+        (job) => job.preference == AudioQualityPreference.standard,
+      ),
+      isTrue,
+    );
+    expect(h.native.cacheCalls, isEmpty);
+    expect(h.container.read(cacheControllerProvider).entries, isEmpty);
+
+    await tester.tap(find.text('查看队列'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-queue-panel')), findsOneWidget);
+    expect(find.byKey(const Key('download-queue-wifi-banner')), findsOneWidget);
+    expect(find.text('等待 Wi-Fi · 标准省流'), findsNWidgets(2));
+    expect(find.byKey(const Key('download-queue-resume')), findsOneWidget);
+
+    h.native.networkTypeValue = DownloadNetworkType.wifi;
+    await tester.tap(find.byKey(const Key('download-queue-resume')));
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () =>
+          h.container.read(downloadQueueProvider).jobs.isEmpty &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackA.id]
+                  ?.downloaded ==
+              true &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackB.id]
+                  ?.downloaded ==
+              true,
+      reason: '连上 Wi-Fi 后队列没有下载完成',
+    );
+    await tester.pumpAndSettle();
+    final cache = h.container.read(cacheControllerProvider);
+    expect(cache.entries[kTrackA.id]!.qualityLabel, '标准');
+    expect(cache.entries[kTrackB.id]!.qualityLabel, '标准');
+    expect(find.byKey(const Key('download-queue-panel')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('我喜欢的音乐多选：只下载勾选的歌，完成后退出多选', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我喜欢的音乐'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('playlist-select-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 0 首'), findsWidgets);
+    expect(
+      find.byKey(const Key('playlist-selection-download')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('晴天'));
+    await tester.pump();
+    expect(find.text('已选 1 首'), findsWidgets);
+    await tester.tap(find.byKey(const Key('playlist-selection-download')));
+    await tester.pumpAndSettle();
+    expect(find.text('共 1 首 · 本次下载 1 首'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('download-batch-confirm')));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () =>
+          h.container.read(downloadQueueProvider).jobs.isEmpty &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackB.id]
+                  ?.downloaded ==
+              true,
+      reason: '多选下载没有完成',
+    );
+    await tester.pumpAndSettle();
+
+    final cache = h.container.read(cacheControllerProvider);
+    expect(cache.entries[kTrackB.id]!.downloaded, isTrue);
+    expect(cache.entries[kTrackA.id], isNull);
+    expect(h.native.cacheCalls.single.split('|').first, kTrackB.id);
+    // 下载成功回到普通模式，不再停留在多选操作条。
+    expect(find.byKey(const Key('playlist-selection-download')), findsNothing);
+    expect(find.byKey(const Key('playlist-download-all')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('缓存页下载队列面板：显示进度、暂停继续、失败重试与移除失败', (tester) async {
+    final h = _UiHarness();
+    await h.pump(tester);
+    await _openDownloadsPage(tester, h);
+    final queue = h.container.read(downloadQueueProvider.notifier);
+    expect(find.byKey(const Key('download-queue-panel')), findsNothing);
+
+    h.native.gate = Completer<void>();
+    await queue.enqueueTracks(<Track>[
+      kTrackA,
+      kTrackB,
+    ], preference: AudioQualityPreference.high);
+    await _pumpUntil(
+      tester,
+      () => h.container.read(downloadQueueProvider).activeJob?.id == kTrackA.id,
+      reason: '队列没有进入第一首下载中',
+    );
+    await tester.ensureVisible(find.byKey(const Key('download-queue-panel')));
+    await tester.pump();
+    expect(find.byKey(const Key('download-queue-panel')), findsOneWidget);
+    expect(find.byKey(const Key('download-queue-pause')), findsOneWidget);
+    expect(find.text('准备下载 · 高品优先'), findsOneWidget);
+
+    h.native.emitProgress(kTrackA.id, 512 * 1024, 1024 * 1024);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('下载中 50% · 高品优先'), findsOneWidget);
+    expect(find.byKey(Key('download-job-${kTrackA.id}')), findsOneWidget);
+    expect(find.byKey(Key('download-job-${kTrackB.id}')), findsOneWidget);
+    expect(find.text('排队中 · 高品优先'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('download-queue-pause')));
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () =>
+          h.container.read(downloadQueueProvider).paused &&
+          h.container.read(cacheControllerProvider).progress.isEmpty,
+      reason: '点击暂停后没有停住当前下载',
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const Key('download-queue-paused-banner')),
+      findsOneWidget,
+    );
+    expect(find.text('已暂停 · 高品优先'), findsNWidgets(2));
+    expect(find.byKey(const Key('download-queue-pause')), findsNothing);
+    expect(find.byKey(const Key('download-queue-resume')), findsOneWidget);
+
+    h.native.gate = null;
+    await tester.tap(find.byKey(const Key('download-queue-resume')));
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () =>
+          h.container.read(downloadQueueProvider).jobs.isEmpty &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackA.id]
+                  ?.downloaded ==
+              true &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackB.id]
+                  ?.downloaded ==
+              true,
+      reason: '点击继续后队列没有完成',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-queue-panel')), findsNothing);
+
+    // 失败后单条重试。
+    // 单曲在缓存中不存在：先换成新歌避免命中已下载。
+    final retryTrack = Track(
+      id: 'kugou:retry1',
+      source: MusicSource.kugou,
+      title: '夜曲',
+      artist: '周杰伦',
+      ref: 'retry1',
+      duration: 226,
+    );
+    h.native.onFail = (url, key) => key == retryTrack.id;
+    await queue.enqueueTracks(<Track>[
+      retryTrack,
+    ], preference: AudioQualityPreference.lossless);
+    await _pumpUntil(
+      tester,
+      () => h.container.read(downloadQueueProvider).failedCount == 1,
+      reason: '失败任务没有进入队列面板',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('download-queue-panel')));
+    await tester.pump();
+    expect(find.text('1 首失败，可以重试或移除'), findsOneWidget);
+    expect(find.text('模拟下载失败'), findsOneWidget);
+    expect(
+      h.container.read(downloadQueueProvider).jobs.single.preference,
+      AudioQualityPreference.lossless,
+    );
+    expect(
+      find.byKey(Key('download-job-retry-${retryTrack.id}')),
+      findsOneWidget,
+    );
+
+    h.native.onFail = null;
+    await tester.tap(find.byKey(Key('download-job-retry-${retryTrack.id}')));
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () =>
+          h.container.read(downloadQueueProvider).jobs.isEmpty &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[retryTrack.id]
+                  ?.downloaded ==
+              true,
+      reason: '单条重试没有完成下载',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-queue-panel')), findsNothing);
+
+    // 再次失败：整批移除失败记录并清掉缓存页错误提示。
+    final failTrack = Track(
+      id: 'kugou:fail1',
+      source: MusicSource.kugou,
+      title: '青花瓷',
+      artist: '周杰伦',
+      ref: 'fail1',
+      duration: 239,
+    );
+    h.native.onFail = (url, key) => key == failTrack.id;
+    await queue.enqueueTracks(<Track>[
+      failTrack,
+    ], preference: AudioQualityPreference.high);
+    await _pumpUntil(
+      tester,
+      () => h.container.read(downloadQueueProvider).failedCount == 1,
+      reason: '第二个失败任务没有进入队列',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('download-queue-panel')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('download-queue-clear-failed')));
+    await tester.pumpAndSettle();
+    expect(h.container.read(downloadQueueProvider).jobs, isEmpty);
+    expect(
+      h.container.read(cacheControllerProvider).progress[failTrack.id],
+      isNull,
+    );
+    expect(find.byKey(const Key('download-queue-panel')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏账号歌单：下载全部、多选全选与下载所选可用且不溢出', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    await h.pump(tester, logicalSize: const Size(926, 428));
+    final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+    router.push('/playlist', extra: h.api.playlists.first);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('playlist-landscape-download-all')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('playlist-landscape-select')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('playlist-landscape-select')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('playlist-select-all')), findsOneWidget);
+    expect(
+      find.byKey(const Key('playlist-landscape-download-selected')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('playlist-select-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 2 首'), findsWidgets);
+    await tester.tap(
+      find.byKey(const Key('playlist-landscape-download-selected')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+    expect(find.text('共 2 首 · 本次下载 2 首'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('download-batch-confirm')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('download-batch-confirm')));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () =>
+          h.container.read(downloadQueueProvider).jobs.isEmpty &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackA.id]
+                  ?.downloaded ==
+              true &&
+          h.container
+                  .read(cacheControllerProvider)
+                  .entries[kTrackB.id]
+                  ?.downloaded ==
+              true,
+      reason: '横屏下载所选没有完成',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('playlist-landscape-download-all')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -208,7 +208,8 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
   );
 }
 
-/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute），供 AppShell 在弹层出现时暂时隐藏迷你播放条，避免盖住弹层操作。
+/// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute），
+/// 供 AppShell 在弹层出现时暂时隐藏迷你播放条，避免盖住弹层操作。
 class _ShellPopupObserver extends NavigatorObserver {
   _ShellPopupObserver(this.popupCount);
 

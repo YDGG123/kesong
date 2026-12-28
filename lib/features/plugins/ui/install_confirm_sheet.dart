@@ -34,7 +34,9 @@ Future<InstalledPluginRecord?> showInstallConfirmSheet(
   );
 }
 
-/// 安装确认弹层：解析中 → 解析失败（错误码/原因）→ 可确认（清单 + 权限 + 域名 + 固定风险文案）→ 安装中 → 安装失败（保留在弹层，可重试/关闭）。
+/// 安装确认弹层（§10.4）：
+/// 解析中 → 解析失败（错误码/原因）→ 可确认（清单 + 权限 + 域名 + 固定风险文案）
+/// → 安装中 → 安装失败（保留在弹层，可重试/关闭）。
 class InstallConfirmSheet extends ConsumerStatefulWidget {
   const InstallConfirmSheet({
     super.key,
