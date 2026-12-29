@@ -43,6 +43,7 @@ String pluginCapabilityLabel(String capability) {
     'library' => '音乐库',
     'recommendations' => '推荐',
     'mutations' => '收藏与歌单',
+    'comments' => '评论',
     _ => capability,
   };
 }
@@ -147,6 +148,7 @@ const Map<String, String> _kPluginIconAssets = <String, String>{
   'kuwo': 'assets/branding/plugins/kuwo.webp',
   'haitang': 'assets/branding/plugins/haitang.webp',
   'vkeys': 'assets/branding/plugins/vkeys.webp',
+  'qqbackup': 'assets/branding/plugins/qqbackup.webp',
   'jbsou': 'assets/branding/plugins/jbsou.webp',
   'buguyy': 'assets/branding/plugins/buguyy.webp',
   'mitu': 'assets/branding/plugins/mitu.webp',
@@ -159,6 +161,7 @@ const Map<String, String> _kPluginLibraryLabels = <String, String>{
   'kuwo': '酷我',
   'haitang': '酷我',
   'vkeys': 'QQ 音乐',
+  'qqbackup': 'QQ 音乐',
   'jbsou': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
   'buguyy': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
   'mitu': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',

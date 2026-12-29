@@ -136,9 +136,6 @@ class LoadRequest {
 }
 
 /// 后台静音预加载并无缝换流（crossfade）的结果。
-///
-/// 未就绪、超时、时长不一致或用户在原生侧干预时，主播放流不会被触碰，
-/// 返回 `switched == false` 与对应 `reason`。
 class SeamlessSwitchResult {
   const SeamlessSwitchResult({
     required this.switched,

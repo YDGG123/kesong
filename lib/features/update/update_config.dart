@@ -18,10 +18,6 @@ const String kDevUpdateManifestUrlsRaw =
     'https://gitee.com/DsgGyida/kesong-dev/raw/master/update-dev.json';
 
 /// 更新清单地址，支持用英文逗号分隔多个：
-/// 第一个是主清单，其余是回退清单。正式版只读发布仓，开发版只读开发清单。
-///
-/// 可以用 `--dart-define=KESONG_UPDATE_MANIFEST_URL=https://.../update.json`
-/// 覆盖成单个地址或自定义列表；传空值可以关闭检查更新。
 const String kUpdateManifestUrlsRaw = String.fromEnvironment(
   'KESONG_UPDATE_MANIFEST_URL',
   defaultValue: kIsDevUpdateChannel

@@ -30,9 +30,6 @@ String formatSearchPlaylistMetric(int value) {
 }
 
 /// 搜索结果「歌曲 / 歌单」分段切换。
-///
-/// 竖屏按设计稿整行铺满、两个 tab 各占一半；横屏固定 182pt 与来源胶囊同一行。
-/// 选中态用主色实心胶囊 + onAccent 前景，未选中文字/图标用 muted。
 class SearchKindSegment extends StatelessWidget {
   const SearchKindSegment({
     super.key,

@@ -353,6 +353,18 @@ final musicCatalogProvider = Provider<MusicCatalog>((ref) {
   );
 });
 
+/// 后台缓存升级专用宽限：缓存已经在本地出声，不用 6 秒低品宽限急着收尾，
+/// 多等一会儿拿达标档位（320K/无损）来替换缓存；普通在线起播不受影响。
+final backgroundCacheUpgradeGraceProvider = Provider<Duration>(
+  (_) => const Duration(seconds: 15),
+);
+
+/// 下一首预取专用宽限：预取不阻塞当前播放，给补源和酷狗 VIP 线路更长时间
+/// 拿达标档位（320K/无损）；切歌时若还没完成，仍按原有等待/兜底逻辑处理。
+final nextTrackPrefetchGraceProvider = Provider<Duration>(
+  (_) => const Duration(seconds: 15),
+);
+
 final playerControllerProvider =
     NotifierProvider<PlayerController, PlayerState>(PlayerController.new);
 
@@ -1128,12 +1140,14 @@ class PlayerController extends Notifier<PlayerState> {
       fields: <String, Object?>{'preference': preference.name},
       attemptId: attemptId,
     );
+    final upgradeGrace = ref.read(backgroundCacheUpgradeGraceProvider);
     unawaited(() async {
       try {
         final resolved = await _resolveTrack(
           track,
           preference,
           attemptId: attemptId,
+          fallbackGraceOverride: upgradeGrace,
         );
         if (!ref.mounted) return;
         final existing = _cache.entryFor(track.id);
@@ -1185,11 +1199,11 @@ class PlayerController extends Notifier<PlayerState> {
         );
       } catch (error) {
         if (!ref.mounted) return;
-        await _cache.markUpgradeSkipped(track.id, preference);
+        // 网络抖动/超时不算「无改善」：不写跳过标记，下次播放继续尝试升级。
         KesongLog.instance.warn(
           'playback',
           'playback.cache.upgrade.failed',
-          message: '后台缓存升级失败，继续使用现有缓存',
+          message: '后台缓存升级失败，保留现有缓存，下次播放再试',
           fields: <String, Object?>{'error': '$error'},
           attemptId: attemptId,
         );
@@ -1279,6 +1293,7 @@ class PlayerController extends Notifier<PlayerState> {
         target,
         preference,
         attemptId: attemptId,
+        fallbackGraceOverride: ref.read(nextTrackPrefetchGraceProvider),
         onOfficialFallback: job.noteOfficialFallback,
       ),
     );
@@ -1470,6 +1485,7 @@ class PlayerController extends Notifier<PlayerState> {
     Track track,
     AudioQualityPreference preference, {
     String? attemptId,
+    Duration? fallbackGraceOverride,
     void Function(ResolvedPlay play)? onOfficialFallback,
   }) {
     final memberships = ref.read(sourceMembershipSnapshotProvider);
@@ -1485,9 +1501,11 @@ class PlayerController extends Notifier<PlayerState> {
             unawaited(refreshMembership(source.id).catchError((Object _) {}));
           },
           attemptId: attemptId,
+          fallbackGraceOverride: fallbackGraceOverride,
           onOfficialFallback: onOfficialFallback,
-          // 跨源酷狗 FLAC 来自酷狗官方插件会员权益：仅酷狗会员有效才启用跨源首发窗口，
-          // 未登录/非会员直接走同源链原逻辑，不白搜酷狗也不白等窗口。
+          // 跨源酷狗 VIP 官方线路来自酷狗官方插件会员权益：仅酷狗会员有效才启用跨源首发
+          // （无损走无损优先窗口，高品/标准同样让酷狗官方线路参与竞速）；未登录/非会员
+          // 不白搜酷狗，也不白等窗口。
           enableCrossSourceLossless: memberships.forSource('kugou').isActive,
         );
   }
@@ -1562,10 +1580,10 @@ class PlayerController extends Notifier<PlayerState> {
         cachedBitrate,
         format: cached.file.toLowerCase().endsWith('.flac') ? 'flac' : null,
       );
-      // 已主动下载保留的歌曲直接本地播放，不再联网升级；
-      // 只有未下载的自动缓存且低于偏好时，才在本地起播成功后再后台试升级。
+      // 无论自动缓存还是主动下载，都先本地直接播放；只要缓存低于当前偏好且
+      // 近期没有「升级无改善」标记，就在本地起播成功后再后台试升级，
+      // 拿到更高档位替换缓存（已下载标记会保留）。
       final shouldUpgrade =
-          !cached.downloaded &&
           preference != AudioQualityPreference.standard &&
           cachedRank < preference.expectedRank &&
           !cached.isUpgradeSkippedRecently(preference);

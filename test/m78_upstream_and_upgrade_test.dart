@@ -580,12 +580,12 @@ void main() {
   });
 
   group('M78 冷却中的补源跳过与 PluginCommunityResolver 冷却感知', () {
-    test('内置 vkeys 在 api.vkeys.cn 冷却中返回 true，洛雪混合脚本不误杀', () async {
+    test('内置 QQ 补源双上游都在冷却才跳过，单边冷却继续走另一边；洛雪混合脚本不误杀', () async {
       final throttle = PluginUpstreamThrottle(
         minStartIntervalOverride: Duration.zero,
       );
       final builtIn = _pluginCommunityResolver(
-        'kesong-vkeys',
+        'kesong-qqbackup',
         upstreamThrottle: throttle,
       );
       final lxScript = _pluginCommunityResolver(
@@ -594,10 +594,22 @@ void main() {
       );
       expect(builtIn.isUpstreamCoolingDown, isFalse);
 
-      final uri = Uri.parse(_kVkeysBase);
+      final cyapi = Uri.parse('https://cyapi.top/API/qq_music.php');
+      final xunhuisi = Uri.parse(
+        'https://api.xunhuisi.store/API/QQMusic/Song.php',
+      );
       await throttle.sendGuarded(
-        uri,
-        () async => _httpJson('{"code":110001,"message":"cookie异常：账号被风控"}'),
+        cyapi,
+        () async => _httpJson('rate limited', status: 429),
+      );
+      expect(
+        builtIn.isUpstreamCoolingDown,
+        isFalse,
+        reason: '只有 cyapi 冷却时仍可由插件回退巡回寺，不能整路跳过',
+      );
+      await throttle.sendGuarded(
+        xunhuisi,
+        () async => _httpJson('rate limited', status: 429),
       );
       expect(builtIn.isUpstreamCoolingDown, isTrue);
       expect(
@@ -606,8 +618,7 @@ void main() {
         reason: '洛雪脚本除 vkeys 外还有其他后端，不能整脚本跳过',
       );
 
-      // 冷却结束后恢复可用。
-      final cool = throttle.cooldownRemaining(uri)!;
+      final cool = throttle.cooldownRemaining(cyapi)!;
       expect(cool.inSeconds, greaterThan(0));
     });
 

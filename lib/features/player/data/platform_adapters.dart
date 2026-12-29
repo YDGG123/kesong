@@ -3,9 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../models/track.dart';
 
 /// 单个平台的适配信息：来源映射、公开标识、洛雪字段、展示信息。
-///
-/// 跨平台线路与洛雪平台映射都以这张表为唯一来源，不在业务代码里写死
-/// 「QQ → 酷狗」之类的对应关系；插件源等新平台可以通过 [register] 动态补充。
 @immutable
 class PlatformAdapter {
   const PlatformAdapter({

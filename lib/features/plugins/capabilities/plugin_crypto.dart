@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:cryptography/cryptography.dart' as cg;
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:pointycastle/export.dart' as pc;
 
@@ -33,6 +34,43 @@ abstract final class PluginCrypto {
   static Uint8List hmacBytes(String algorithm, Uint8List key, Uint8List data) {
     final hmac = crypto.Hmac(_hash(algorithm), key);
     return Uint8List.fromList(hmac.convert(data).bytes);
+  }
+
+  static void _checkX25519Key(Uint8List key, String what) {
+    if (key.length != 32) {
+      throw PluginException(
+        PluginErrorCodes.invalidArgument,
+        '$what 必须是 32 字节',
+      );
+    }
+  }
+
+  /// X25519 公钥：私钥为任意 32 字节，返回原始 32 字节公钥。
+  static Future<Uint8List> x25519PublicKey(Uint8List privateKey) async {
+    _checkX25519Key(privateKey, 'X25519 私钥');
+    final algorithm = cg.X25519();
+    final keyPair = await algorithm.newKeyPairFromSeed(privateKey);
+    final publicKey = await keyPair.extractPublicKey();
+    return Uint8List.fromList(publicKey.bytes);
+  }
+
+  /// X25519 ECDH：返回 32 字节共享密钥。
+  static Future<Uint8List> x25519SharedSecret(
+    Uint8List privateKey,
+    Uint8List peerPublicKey,
+  ) async {
+    _checkX25519Key(privateKey, 'X25519 私钥');
+    _checkX25519Key(peerPublicKey, 'X25519 公钥');
+    final algorithm = cg.X25519();
+    final keyPair = await algorithm.newKeyPairFromSeed(privateKey);
+    final secret = await algorithm.sharedSecretKey(
+      keyPair: keyPair,
+      remotePublicKey: cg.SimplePublicKey(
+        peerPublicKey,
+        type: cg.KeyPairType.x25519,
+      ),
+    );
+    return Uint8List.fromList(await secret.extractBytes());
   }
 
   static Uint8List _normalizeAesKey(Uint8List key) {
@@ -189,6 +227,82 @@ abstract final class PluginCrypto {
     }
   }
 
+  static Future<Uint8List> aesGcmEncrypt({
+    required Uint8List data,
+    required Uint8List key,
+    required Uint8List iv,
+  }) async {
+    final algorithm = _aesGcmFor(key);
+    if (iv.length != 12) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        'AES-GCM 的 iv 必须是 12 字节',
+      );
+    }
+    final box = await algorithm.encrypt(
+      data,
+      secretKey: cg.SecretKey(key),
+      nonce: iv,
+    );
+    final out = Uint8List(box.cipherText.length + box.mac.bytes.length);
+    out.setRange(0, box.cipherText.length, box.cipherText);
+    out.setRange(box.cipherText.length, out.length, box.mac.bytes);
+    return out;
+  }
+
+  static Future<Uint8List> aesGcmDecrypt({
+    required Uint8List data,
+    required Uint8List key,
+    required Uint8List iv,
+  }) async {
+    final algorithm = _aesGcmFor(key);
+    if (iv.length != 12) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        'AES-GCM 的 iv 必须是 12 字节',
+      );
+    }
+    if (data.length < 16) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        'AES-GCM 密文长度不对',
+      );
+    }
+    final split = data.length - 16;
+    try {
+      final clear = await algorithm.decrypt(
+        cg.SecretBox(
+          data.sublist(0, split),
+          nonce: iv,
+          mac: cg.Mac(data.sublist(split)),
+        ),
+        secretKey: cg.SecretKey(key),
+      );
+      return Uint8List.fromList(clear);
+    } catch (_) {
+      throw const PluginException(
+        PluginErrorCodes.invalidArgument,
+        'AES-GCM 解密失败（密钥、IV 或密文可能不对）',
+      );
+    }
+  }
+
+  static cg.AesGcm _aesGcmFor(Uint8List key) {
+    _normalizeAesKey(key);
+    switch (key.length) {
+      case 16:
+        return cg.AesGcm.with128bits();
+      case 24:
+        return cg.AesGcm.with192bits();
+      case 32:
+        return cg.AesGcm.with256bits();
+    }
+    throw const PluginException(
+      PluginErrorCodes.invalidArgument,
+      'AES 密钥长度必须是 16、24 或 32 字节',
+    );
+  }
+
   static Uint8List _resolveIv(Uint8List? iv, String mode) {
     if (iv == null || iv.isEmpty) {
       if (mode == 'gcm') {
@@ -294,9 +408,6 @@ abstract final class PluginCrypto {
   );
 
   /// RSA 公钥加密。
-  ///
-  /// [keyOrPem] 可以是 PEM（SPKI 公钥）或十六进制模数（此时指数固定 65537）。
-  /// [padding] 为 `pkcs1`（默认）或 `none`（无填充模幂，长度不够左补零）。
   static Uint8List rsaEncrypt({
     required Uint8List data,
     required String keyOrPem,

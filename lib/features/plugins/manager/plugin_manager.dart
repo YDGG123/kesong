@@ -258,7 +258,10 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       final toStart = <String>[];
       for (final record in records) {
         final dir = await repo.pluginDir(record.id);
-        final manifest = await repo.tryReadManifest(dir);
+        final rawManifest = await repo.tryReadManifest(dir);
+        final manifest = rawManifest == null
+            ? null
+            : normalizeLxScriptManifest(rawManifest);
         if (manifest == null) {
           final updated = record.copyWith(
             enabled: false,
@@ -436,6 +439,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     InstalledPluginRecord record,
     PluginManifest manifest,
   ) async {
+    final normalizedManifest = normalizeLxScriptManifest(manifest);
     final id = record.id;
     final repo = _repo;
     final existing = _running.remove(id);
@@ -456,7 +460,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         );
         _entries[id] = PluginEntryState(
           record: updated,
-          manifest: manifest,
+          manifest: normalizedManifest,
           status: PluginStatus.error,
           error: '文件已变化，需重新确认',
           digestMismatch: true,
@@ -472,7 +476,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       );
       _entries[id] = PluginEntryState(
         record: current,
-        manifest: manifest,
+        manifest: normalizedManifest,
         status: PluginStatus.starting,
         error: null,
       );
@@ -487,12 +491,12 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       );
       final storage = await repo.readStorage(id);
       final deviceId = await repo.deviceId(id);
-      final strings = await _loadLocaleStrings(manifest, dir);
+      final strings = await _loadLocaleStrings(normalizedManifest, dir);
       final runtime = ref.read(pluginRuntimeFactoryProvider)();
 
       late final _RunningPlugin running;
       final bridge = HostBridge(
-        manifest: manifest,
+        manifest: normalizedManifest,
         appVersion: device.appVersion,
         platform: device.platform,
         osVersion: device.osVersion,
@@ -520,7 +524,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
                 .catchError((_) {}),
           );
           if (!shouldMirrorPluginLogToKesongLog(
-            isLxScript: manifest.isLxScript,
+            isLxScript: normalizedManifest.isLxScript,
             level: level,
           )) {
             return;
@@ -538,13 +542,13 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
             message: message,
             fields: <String, Object?>{
               'pluginId': id,
-              'pluginName': manifest.name,
+              'pluginName': normalizedManifest.name,
             },
           );
         },
         onToast: (text) {
           try {
-            ref.read(pluginToastSinkProvider)(manifest.name, text);
+            ref.read(pluginToastSinkProvider)(normalizedManifest.name, text);
           } catch (_) {}
         },
         secrets: ref.read(pluginSecretsStoreProvider),
@@ -552,7 +556,9 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
             ref.read(pluginWebSessionProvider).open(options),
         riskVerify: (txAppId) => ref.read(pluginRiskVerifyProvider)(txAppId),
         isLoginFlowActive: () => _loginFlows.contains(id),
-        lxAllowHttp: manifest.isLxScript ? current.lxAllowHttp : false,
+        lxAllowHttp: normalizedManifest.isLxScript
+            ? current.lxAllowHttp
+            : false,
         lxNetworkGuard: ref.read(pluginLxNetworkGuardProvider),
       );
 
@@ -562,7 +568,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       );
       running = _RunningPlugin(
         id: id,
-        manifest: manifest,
+        manifest: normalizedManifest,
         runtime: guarded,
         repo: repo,
         storageMirror: Map<String, Object?>.of(storage),
@@ -572,18 +578,18 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
 
       late final List<String> playbackQualities;
       try {
-        final storedCode = await repo.readCode(manifest, dir);
+        final storedCode = await repo.readCode(normalizedManifest, dir);
         // 洛雪脚本入口是导入时按当时候选规则生成的；升级后按当前配置重建，
         // 避免旧安装继续逐个尝试 flac24bit/hires/master 等重复别名。
-        final code = manifest.isLxScript
+        final code = normalizedManifest.isLxScript
             ? (rebuildLxRuntimeCodeForCurrentHost(storedCode, pluginId: id) ??
                   storedCode)
             : storedCode;
         final environment = PluginRuntimeEnvironment(
           pluginId: id,
-          pluginVersion: manifest.version,
+          pluginVersion: normalizedManifest.version,
           code: code,
-          filename: manifest.main,
+          filename: normalizedManifest.main,
           appVersion: device.appVersion,
           platform: device.platform,
           osVersion: device.osVersion,
@@ -597,7 +603,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
           onHostRequest: bridge.handle,
           timeout: const Duration(seconds: 5),
         );
-        _validateActivation(manifest, activation);
+        _validateActivation(normalizedManifest, activation);
         _registerSources(running, activation);
         playbackQualities = _collectPlaybackQualities(activation);
       } catch (error) {
@@ -609,7 +615,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         final updated = current.copyWith(starting: false, lastError: message);
         _entries[id] = PluginEntryState(
           record: updated,
-          manifest: manifest,
+          manifest: normalizedManifest,
           status: PluginStatus.error,
           error: message,
         );
@@ -619,9 +625,9 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
           message: message,
           fields: <String, Object?>{
             'pluginId': id,
-            'pluginName': manifest.name,
-            'version': manifest.version,
-            'kind': manifest.kind,
+            'pluginName': normalizedManifest.name,
+            'version': normalizedManifest.version,
+            'kind': normalizedManifest.kind,
           },
         );
         await _saveRecord(updated);
@@ -637,18 +643,18 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       );
       _entries[id] = PluginEntryState(
         record: done,
-        manifest: manifest,
+        manifest: normalizedManifest,
         status: PluginStatus.running,
       );
       KesongLog.instance.info(
         'plugin',
         'plugin.start.ok',
-        message: '${manifest.name} 已启动',
+        message: '${normalizedManifest.name} 已启动',
         fields: <String, Object?>{
           'pluginId': id,
-          'pluginName': manifest.name,
-          'version': manifest.version,
-          'kind': manifest.kind,
+          'pluginName': normalizedManifest.name,
+          'version': normalizedManifest.version,
+          'kind': normalizedManifest.kind,
           'qualities': playbackQualities,
           'lxPriority': current.lxPriority,
         },
@@ -664,7 +670,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       final updated = current.copyWith(starting: false, lastError: message);
       _entries[id] = PluginEntryState(
         record: updated,
-        manifest: manifest,
+        manifest: normalizedManifest,
         status: PluginStatus.error,
         error: message,
       );
@@ -674,8 +680,8 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         message: message,
         fields: <String, Object?>{
           'pluginId': id,
-          'pluginName': manifest.name,
-          'version': manifest.version,
+          'pluginName': normalizedManifest.name,
+          'version': normalizedManifest.version,
         },
       );
       try {
@@ -924,7 +930,8 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     if (entry == null) return;
     final repo = _repo;
     final dir = await repo.pluginDir(id);
-    final manifest = entry.manifest ?? await repo.tryReadManifest(dir);
+    final stored = entry.manifest ?? await repo.tryReadManifest(dir);
+    final manifest = stored == null ? null : normalizeLxScriptManifest(stored);
     if (manifest == null) {
       final updated = entry.record.copyWith(
         enabled: false,

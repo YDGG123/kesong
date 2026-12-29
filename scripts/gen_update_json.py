@@ -117,7 +117,7 @@ def main() -> int:
     parser.add_argument(
         "--no-mirrors",
         action="store_true",
-        help="不生成 mirrors 镜像字段（仅生成单一下载源清单）",
+        help="不生成 mirrors 镜像字段（开发通道清单只走单个下载源，例如备份仓 Release）",
     )
     args = parser.parse_args()
     include_mirrors = not args.no_mirrors

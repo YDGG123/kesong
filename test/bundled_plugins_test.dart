@@ -107,8 +107,8 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized();
       const expected = <String, String>{
         'kesong-qq': '1.4.5',
-        'kesong-netease': '0.5.8',
-        'kesong-vkeys': '1.0.2',
+        'kesong-netease': '0.8.2',
+        'kesong-qqbackup': '1.0.0',
         'kesong-kugou': '1.2.0',
         'kesong-jbsou': '1.0.3',
         'kesong-buguyy': '1.0.2',
@@ -200,7 +200,11 @@ void main() {
     });
 
     test('升级启动时自动卸载旧的内置酷我/海棠插件，非内置来源保留', () async {
-      for (final retiredId in <String>['kesong-kuwo', 'kesong-haitang']) {
+      for (final retiredId in <String>[
+        'kesong-kuwo',
+        'kesong-haitang',
+        'kesong-vkeys',
+      ]) {
         final bytes = packTestPlugin(
           samplePluginFiles(
             manifest: sampleManifestMap(id: retiredId, version: '1.0.1'),

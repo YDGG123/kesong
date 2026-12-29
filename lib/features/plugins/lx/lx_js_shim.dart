@@ -1,9 +1,6 @@
 import 'dart:convert';
 
 /// 注入到洛雪兼容脚本前面的 `lx` 兼容层。
-///
-/// 运行在插件 glue 之后、原脚本之前：原脚本在顶层就会解构 `globalThis.lx`，
-/// 所以这里先建立 shim，等 glue 调 `module.exports.activate(host)` 时再绑定宿主通道。
 const String kLxShimJs = r'''
 (function () {
   'use strict';
@@ -315,10 +312,6 @@ const String kLxShimJs = r'''
     var typesHash = item.musicInfoTypesHash === true;
 
     // 字段语义对齐洛雪规范：
-    // - 每个平台只填写适配表声明的标识字段（如酷狗 hash、QQ songmid/strMediaMid、酷我 rid/musicrid，
-    //   网易云 songmid/mid/songId），其它平台字段保持空串，避免跨平台匹配因字段串台失败；
-    // - source 填洛雪平台号（tx/kg/kw/wy）而非可颂源 id；
-    // - types 给出声明音质列表；_types 只在适配表标记 typesHash 的平台（酷狗）128K 填 hash。
     var declared = [];
     var rawQualities = Array.isArray(item.sourceQualities) && item.sourceQualities.length
       ? item.sourceQualities : item.qualities;
@@ -395,14 +388,6 @@ const String kLxShimJs = r'''
   }
 
   // 取链策略（M73）：不再「见到第一个合法 URL 就收工」。
-  // 按候选顺序逐个请脚本取链 → lx.probeUrl 实测真实码率与格式魔数：
-  // - 实测达到当前偏好目标立即返回（附 bitrateVerified，宿主不重复探测）；
-  // - 没达到偏好先留作最佳兜底，继续试队列下一档（解决 high 先试 128K、或接口把 128K 冒充 320K 就停的问题）；
-  // - 队列耗尽或总预算用尽仍未达标，返回已验证的最好候选。
-  // 取链策略（M73 + M77 错峰并发）：
-  // - 按偏好候选顺序取链 → lx.probeUrl 实测真实码率与魔数，达到偏好立即返回；
-  // - 首选档慢未出结果时按缩放错峰间隔并发补下一档（最多同时 2 档），避免 flac 卡满超时饿死 320k/128k 预算；
-  // - 前档快速失败且手里无可播候选时立即补下一档；已有 best 后只向上补更高档，并给有限宽限等高分，到点先交付。
   async function __ksLxResolve(item, song, preference) {
     item = item || {};
     var handler = state.handlers['request'];
@@ -710,21 +695,58 @@ const String kLxShimJs = r'''
     __ksLxBind(host);
     var cfg = root.__KS_LX_CONFIG || { sources: [] };
     var sources = Array.isArray(cfg.sources) ? cfg.sources : [];
-    for (var i = 0; i < sources.length; i++) {
-      (function (item) {
-        var cap = {
-          qualities: Array.isArray(item.qualities) ? item.qualities : ['standard', 'high'],
-          foreignSongs: true,
-          dynamicQuality: true,
-          timeoutMs: item.timeoutMs || 16000,
-          getAudioSource: function (song, preference) { return __ksLxResolve(item, song, preference); }
-        };
-        if (Array.isArray(item.foreignSources) && item.foreignSources.length) {
-          cap.foreignSources = item.foreignSources;
-        }
-        host.sources.register({ id: item.id, capabilities: { 'playback.audio@1': cap } });
-      })(sources[i]);
+    if (!sources.length) return;
+    // 一个洛雪脚本只注册一个来源/解析器，内部按歌曲平台分发到对应的平台配置；
+    // 对齐洛雪官方「一个脚本声明多个平台源、由 request 的 source 分发」的模型。
+    var first = sources[0] || {};
+    var foreignSources = [];
+    var qualities = [];
+    var totalTimeout = 0;
+    function pushUnique(list, value) {
+      if (value === null || value === undefined) return;
+      var text = String(value || '').trim();
+      if (text && list.indexOf(text) < 0) list.push(text);
     }
+    for (var i = 0; i < sources.length; i++) {
+      var item = sources[i] || {};
+      if (Array.isArray(item.foreignSources)) {
+        for (var fi = 0; fi < item.foreignSources.length; fi++) pushUnique(foreignSources, item.foreignSources[fi]);
+      }
+      if (Array.isArray(item.qualities)) {
+        for (var qi = 0; qi < item.qualities.length; qi++) pushUnique(qualities, item.qualities[qi]);
+      }
+      var itemTimeout = Number(item.timeoutMs) || 16000;
+      if (itemTimeout > totalTimeout) totalTimeout = itemTimeout;
+    }
+    function findPlatformItem(song) {
+      var source = song && song.source !== null && song.source !== undefined ? String(song.source) : '';
+      for (var i = 0; i < sources.length; i++) {
+        var item = sources[i] || {};
+        if (Array.isArray(item.foreignSources) && item.foreignSources.indexOf(source) >= 0) return item;
+      }
+      for (var j = 0; j < sources.length; j++) {
+        var byPlatform = sources[j] || {};
+        if (String(byPlatform.platform || '') === source) return byPlatform;
+      }
+      if (sources.length === 1) return sources[0];
+      return null;
+    }
+    var cap = {
+      qualities: qualities.length ? qualities : ['standard', 'high'],
+      foreignSongs: true,
+      dynamicQuality: true,
+      timeoutMs: totalTimeout || 16000,
+      getAudioSource: function (song, preference) {
+        var item = findPlatformItem(song);
+        if (!item) {
+          var source = song && song.source !== null && song.source !== undefined ? String(song.source) : '未知';
+          return Promise.reject(new Error('当前洛雪脚本不支持该平台来源：' + source));
+        }
+        return __ksLxResolve(item, song, preference);
+      }
+    };
+    if (foreignSources.length) cap.foreignSources = foreignSources;
+    host.sources.register({ id: first.id, capabilities: { 'playback.audio@1': cap } });
   }
 
   function __ksLxStartProbe(host) {

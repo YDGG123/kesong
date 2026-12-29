@@ -30,10 +30,6 @@ class CoverPalette {
 }
 
 /// 纯函数：从 RGBA 像素字节里提取封面主色。
-///
-/// 做法：按色相分成 12 个桶，过滤接近黑白/透明的像素，用「饱和度 × 明度居中程度」
-/// 加权；取权重最高的桶作为主色，其次再找一个色相明显不同的桶作为辅助色。
-/// 最后把饱和度/明度收进柔和区间，既保留专辑气质又不会抢文字的戏。
 CoverPalette? extractCoverPalette(
   Uint8List rgba, {
   required int width,

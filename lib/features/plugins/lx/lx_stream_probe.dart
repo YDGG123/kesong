@@ -1,9 +1,4 @@
 /// 洛雪脚本内候选链接流式探测的解析与判定辅助（纯函数，方便单测覆盖边界）。
-///
-/// 说明：
-/// - 所有 `bitrate` 统一使用可颂全链路一致的 **bps**（如 128000 / 320000 / 1660000）；
-/// - 优先看文件头魔数与 `Content-Range`，不盲信 CDN 的 `Content-Type` 或 URL 后缀；
-/// - 只有明确返回 `text/html` / `application/json` 且文件头不是音频时才判为非音频。
 library;
 
 int? probeTotalBytes(Map<String, String> headers) {

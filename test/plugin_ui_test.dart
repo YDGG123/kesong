@@ -100,6 +100,8 @@ Map<String, dynamic> _pluginManifestMap({
           'name': name,
           'shortName': sourceId.endsWith('haitang')
               ? '海棠'
+              : sourceId.endsWith('qqbackup')
+              ? 'QQ备源'
               : sourceId.split('-').last,
           'requires': requires,
         },
@@ -450,6 +452,7 @@ void main() {
       'kesong-qq': 'QQ 音乐',
       'kesong-haitang': '酷我',
       'kesong-vkeys': 'QQ 音乐',
+      'kesong-qqbackup': 'QQ 音乐',
       'kesong-jbsou': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
       'kesong-buguyy': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
       'kesong-mitu': 'QQ 音乐 / 网易云 / 酷狗 / 酷我',
@@ -509,6 +512,12 @@ void main() {
         'vkeys',
         <String>['playback.audio@1'],
         'assets/branding/plugins/vkeys.webp',
+      ),
+      (
+        'kesong-qqbackup',
+        'qqbackup',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/qqbackup.webp',
       ),
       (
         'kesong-jbsou',
@@ -582,6 +591,13 @@ void main() {
         'demo-vkeys',
         <String>['playback.audio@1'],
         'assets/branding/plugins/vkeys.webp',
+      ),
+      (
+        'kesong-qqbackup',
+        'QQ 音乐补源',
+        'demo-qqbackup',
+        <String>['playback.audio@1'],
+        'assets/branding/plugins/qqbackup.webp',
       ),
       (
         'kesong-jbsou',

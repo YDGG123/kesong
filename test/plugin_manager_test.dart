@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/features/plugins/capabilities/plugin_http_transport.dart';
 import 'package:kesong/features/plugins/capabilities/plugin_secrets.dart';
 import 'package:kesong/features/plugins/capabilities/plugin_source_adapter.dart';
+import 'package:kesong/features/plugins/lx/lx_js_shim.dart';
 import 'package:kesong/features/plugins/manager/plugin_manager.dart';
 import 'package:kesong/features/plugins/manager/plugin_package.dart';
 import 'package:kesong/features/plugins/manager/plugin_repository.dart';
@@ -1102,6 +1103,136 @@ void main() {
       );
       await h2.manager.reapprovePlugin(_pluginId);
       expect(h2.state.entry(_pluginId)!.status, PluginStatus.error);
+    });
+  });
+
+  group('洛雪脚本单解析器迁移', () {
+    test('旧版按平台拆分的已安装洛雪脚本启动后收敛为单来源，旧入口重建为统一来源 ID', () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      const pluginId = 'lx-legacy';
+      final legacyManifest = <String, dynamic>{
+        'plugin': 1,
+        'kind': 'lx-script',
+        'id': pluginId,
+        'name': '拾光旧脚本',
+        'version': '1.0.0',
+        'main': 'index.js',
+        'permissions': <String>['net'],
+        'hosts': <String>['*'],
+        'sources': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': '$pluginId-tx',
+            'name': '拾光旧脚本·QQ音乐',
+            'shortName': '拾光QQ',
+            'requires': <String>['playback.audio@1'],
+          },
+          <String, dynamic>{
+            'id': '$pluginId-wy',
+            'name': '拾光旧脚本·网易云音乐',
+            'shortName': '拾光网易云',
+            'requires': <String>['playback.audio@1'],
+          },
+        ],
+      };
+      final legacyCode = buildLxRuntimeCode(
+        scriptCode: 'globalThis.__legacyScript = 1;',
+        configSources: <Map<String, Object?>>[
+          <String, Object?>{
+            'platform': 'tx',
+            'id': '$pluginId-tx',
+            'qualities': <String>['standard', 'high'],
+            'sourceQualities': <String>['128k', '320k'],
+            'foreignSources': <String>['qq'],
+            'candidates': <String, Object?>{
+              'standard': <String>['128k'],
+              'high': <String>['320k'],
+            },
+            'tierOfQuality': <String, String>{
+              '128k': 'standard',
+              '320k': 'high',
+            },
+          },
+          <String, Object?>{
+            'platform': 'wy',
+            'id': '$pluginId-wy',
+            'qualities': <String>['standard', 'high'],
+            'sourceQualities': <String>['128k', '320k'],
+            'foreignSources': <String>['netease'],
+            'candidates': <String, Object?>{
+              'standard': <String>['128k'],
+              'high': <String>['320k'],
+            },
+            'tierOfQuality': <String, String>{
+              '128k': 'standard',
+              '320k': 'high',
+            },
+          },
+        ],
+      );
+      // 模拟旧版本已安装的目录：磁盘上还是按平台拆分来源的 plugin.json 与旧入口。
+      final dir = await h.repo.pluginDir(pluginId);
+      await h.fs.writeBytes(
+        '$dir/plugin.json',
+        utf8.encode(jsonEncode(legacyManifest)),
+      );
+      await h.fs.writeBytes('$dir/index.js', utf8.encode(legacyCode));
+      final diskManifest = (await h.repo.tryReadManifest(dir))!;
+      expect(diskManifest.sources, hasLength(2));
+      final digest = await h.repo.computeDirDigest(dir);
+      await h.repo.saveRecords(<InstalledPluginRecord>[
+        InstalledPluginRecord(
+          id: pluginId,
+          version: '1.0.0',
+          enabled: false,
+          digest: digest,
+          approvedDigest: digest,
+          approved: PluginApprovalSnapshot.fromManifest(diskManifest),
+          origin: const PluginOrigin.file(),
+          installedAt: 1,
+          approvedAt: 1,
+        ),
+      ]);
+      await h.manager.bootstrap();
+      expect(h.state.entry(pluginId)!.manifest!.sources, hasLength(1));
+      expect(h.state.entry(pluginId)!.manifest!.sources.single.id, pluginId);
+      // 启动前不改写磁盘清单，否则安装目录摘要会变化触发「文件已变化」。
+      expect((await h.repo.tryReadManifest(dir))!.sources, hasLength(2));
+
+      final runtime = FakePluginRuntime(
+        activation: const PluginActivation(
+          sources: <RegisteredSource>[
+            RegisteredSource(
+              id: pluginId,
+              capabilities: <String, RegisteredCapability>{
+                'playback.audio@1': RegisteredCapability(
+                  methods: <String>{'getAudioSource'},
+                  constants: <String, Object?>{
+                    'foreignSongs': true,
+                    'foreignSources': <String>['qq', 'netease'],
+                    'qualities': <String>['standard', 'high'],
+                  },
+                ),
+              },
+            ),
+          ],
+        ),
+      );
+      h.runtimeQueue.add(runtime);
+      await h.manager.enablePlugin(pluginId);
+
+      final entry = h.state.entry(pluginId)!;
+      expect(entry.status, PluginStatus.running, reason: entry.error);
+      expect(entry.manifest!.sources, hasLength(1));
+      expect(entry.manifest!.sources.single.id, pluginId);
+      expect(entry.manifest!.sources.single.name, '拾光旧脚本');
+      expect(entry.manifest!.sources.single.requires, <String>[
+        'playback.audio@1',
+      ]);
+      expect(runtime.environment!.code, contains('"id":"$pluginId"'));
+      expect(runtime.environment!.code, isNot(contains('$pluginId-tx')));
+      await h.manager.bootstrap();
+      expect(h.state.entry(pluginId)!.manifest!.sources.single.id, pluginId);
     });
   });
 }

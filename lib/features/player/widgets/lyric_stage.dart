@@ -8,14 +8,6 @@ import '../engine/playback_clock.dart';
 import '../models/lyric.dart';
 
 /// 自绘逐字歌词舞台（CustomPainter）。
-///
-/// 设计要点：
-/// - 不依赖任何 WebView / 文本渐变裁切，逐字高亮用「底色 + 裁切后的高亮字」两遍绘制，
-///   在 iOS 16.4 等老系统上也不会出现当前字不可见。
-/// - 帧时钟由播放页统一驱动（[PlaybackClock]），只在播放时按帧重绘，暂停后不空转。
-/// - 当前句带轻微放大，自动居中滚动；歌词按整个舞台宽度居中。
-/// - 交互：上下拖拽进入预览（不直接跳转），松手后选中行旁出现箭头，点箭头才跳转；
-///   没有拖动过时轻点歌词返回封面（[onShowCover]）。
 class LyricStage extends StatefulWidget {
   const LyricStage({
     super.key,

@@ -9,9 +9,6 @@ import 'cover_art.dart';
 import 'cover_palette.dart';
 
 /// 3:4 歌词海报画布（360×480 逻辑设计稿等比缩放）。
-///
-/// 同一份组件既用于弹层预览，也用于 RepaintBoundary 导出 1080×1440 PNG，
-/// 所见即所得；三种风格都使用自包含配色，不依赖当前 App 亮暗主题。
 class LyricPoster extends StatelessWidget {
   const LyricPoster({
     super.key,

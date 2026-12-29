@@ -3,9 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/tokens.dart';
 
 /// 基础卡片。
-///
-/// - 奶油烘焙：白底/深色面、细描边、柔和阴影。
-/// - 琉璃果冻：半透明玻璃卡片，顶部斜向反光 + 亮边 + 柔光落影。
 class KesongCard extends StatelessWidget {
   const KesongCard({
     super.key,

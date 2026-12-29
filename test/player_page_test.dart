@@ -15,6 +15,7 @@ import 'package:kesong/features/player/dislike_controller.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
 import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/lyric.dart';
+import 'package:kesong/features/player/models/song_comment.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/library/cache_controller.dart';
@@ -23,7 +24,9 @@ import 'package:kesong/features/player/player_page.dart';
 import 'package:kesong/features/player/widgets/lyric_stage.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
 import 'package:kesong/features/player/widgets/player_source_sheet.dart';
+import 'package:kesong/features/plugins/capabilities/plugin_comments_adapter.dart';
 
+import 'support/comments_fakes.dart';
 import 'support/fakes.dart';
 import 'support/plugin_account_fakes.dart';
 
@@ -32,6 +35,7 @@ class _PageHarness {
     void Function(FakeKugouClient client)? configure,
     bool loggedIn = false,
     List<CommunityResolver> resolvers = const <CommunityResolver>[],
+    PluginCommentsGateway? commentsGateway,
   }) : store = MemoryKeyValueStore(),
        engine = FakePlayerEngine(),
        kugou = FakeKugouClient() {
@@ -49,6 +53,8 @@ class _PageHarness {
         ),
         sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
         ...pluginAccountOverrides(loggedIn: loggedIn),
+        if (commentsGateway != null)
+          pluginCommentsGatewayProvider.overrideWithValue(commentsGateway),
       ],
     );
   }
@@ -987,19 +993,154 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('歌词页顶栏打开歌词海报并带入当前播放句', (tester) async {
+  testWidgets('播放页右上角评论入口：支持评论的来源显示并替换原歌词按钮，不支持的来源留空', (tester) async {
+    final gateway = FakeCommentsGateway(
+      supportedSources: const <String>{'kugou'},
+      onGetComments: (sort, cursor, limit) async => SongCommentPage(
+        items: <SongComment>[
+          sampleComment('c1', content: '第一条评论', likedCount: 22),
+        ],
+        total: 1,
+      ),
+    );
+    final h = _PageHarness(commentsGateway: gateway);
+    _cleanup(tester, h);
+    await h.pump(tester);
+
+    expect(find.byTooltip('显示歌词'), findsNothing);
+    final entry = find.byKey(const ValueKey<String>('player-comments-entry'));
+    expect(entry, findsOneWidget);
+    await tester.tap(entry);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    expect(find.text('评论'), findsOneWidget);
+    expect(find.text('第一条评论'), findsOneWidget);
+    expect(find.text('网易云'), findsNothing);
+    expect(find.text('酷狗'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('comments-close')),
+      findsOneWidget,
+    );
+    expect(
+      gateway.calls.where(
+        (call) =>
+            call.method == 'getComments' &&
+            call.sort == CommentSort.hot &&
+            call.limit == 20,
+      ),
+      isNotEmpty,
+      reason: '打开评论弹层时按 20 条加载首屏',
+    );
+    expect(
+      gateway.calls.where(
+        (call) =>
+            call.method == 'getComments' &&
+            call.sort == CommentSort.latest &&
+            call.limit == 1,
+      ),
+      isNotEmpty,
+      reason: '播放页角标用 limit=1 静默取 total',
+    );
+
+    await tester.tap(find.byKey(const ValueKey<String>('comments-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    expect(find.text('第一条评论'), findsNothing);
+
+    // 曲目来源未声明评论能力：右上角留空，不灰显、不发请求。
+    final plain = _PageHarness();
+    _cleanup(tester, plain);
+    await plain.pump(tester);
+    expect(
+      find.byKey(const ValueKey<String>('player-comments-entry')),
+      findsNothing,
+    );
+    expect(find.byTooltip('显示歌词'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页评论数角标：有总数显示紧凑角标，0 与失败隐藏', (tester) async {
+    final gateway = FakeCommentsGateway(
+      supportedSources: const <String>{'kugou'},
+      onGetComments: (sort, cursor, limit) async => SongCommentPage(
+        items: <SongComment>[sampleComment('c1')],
+        total: 70750,
+      ),
+    );
+    final h = _PageHarness(commentsGateway: gateway);
+    _cleanup(tester, h);
+    await h.pump(tester);
+    expect(
+      find.byKey(const ValueKey<String>('player-comments-count')),
+      findsNothing,
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('player-comments-count')),
+      findsOneWidget,
+    );
+    expect(find.text('7.1万'), findsOneWidget);
+    expect(
+      gateway.calls.where(
+        (call) =>
+            call.method == 'getComments' &&
+            call.sort == CommentSort.latest &&
+            call.limit == 1,
+      ),
+      hasLength(1),
+    );
+
+    final zero = FakeCommentsGateway(
+      supportedSources: const <String>{'kugou'},
+      onGetComments: (sort, cursor, limit) async =>
+          const SongCommentPage(items: <SongComment>[], total: 0),
+    );
+    final zeroHarness = _PageHarness(commentsGateway: zero);
+    _cleanup(tester, zeroHarness);
+    await zeroHarness.pump(tester);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('player-comments-count')),
+      findsNothing,
+    );
+
+    final failing = FakeCommentsGateway(
+      supportedSources: const <String>{'kugou'},
+      onGetComments: (sort, cursor, limit) async =>
+          throw const CommentFailure('network', 'offline'),
+    );
+    final failHarness = _PageHarness(commentsGateway: failing);
+    _cleanup(tester, failHarness);
+    await failHarness.pump(tester);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('player-comments-count')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('歌词页局部操作行打开歌词海报并带入当前播放句', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);
     await h.pump(tester);
 
-    // 封面页没有海报入口，切到歌词页后才出现。
-    expect(find.byTooltip('歌词海报'), findsNothing);
+    // 封面页没有海报入口，右上角也不再放歌词按钮；切到歌词页后才出现海报胶囊。
+    expect(
+      find.byKey(const ValueKey<String>('lyric-poster-entry')),
+      findsNothing,
+    );
+    expect(find.byTooltip('显示歌词'), findsNothing);
     await tester.tap(find.bySemanticsLabel('封面，点一下切换到歌词'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.byTooltip('歌词海报'), findsOneWidget);
-    await tester.tap(find.byTooltip('歌词海报'));
+    expect(
+      find.byKey(const ValueKey<String>('lyric-poster-entry')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('lyric-poster-entry')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 420));
 
@@ -1267,6 +1408,117 @@ void main() {
     expect(compactResolverName('离线缓存'), '');
     expect(compactResolverName(null), '');
     expect(compactResolverName('  '), '');
+  });
+
+  test('取流过程展示：每个解析器只留一行摘要，折叠重复前缀与后端明细', () {
+    const verbose =
+        '煎饼搜解析：成功 · 米兔解析：成功 · '
+        '拾光音源·酷狗音乐解析：所有后端均失败（耗时 521ms，已尝试音质：flac, 320k, 128k）\n'
+        'flac 酷狗v5签名：酷狗v5：需要会员/付费（无登录态仅试听）\n'
+        'flac 酷狗官方：酷狗官方：无数据\n'
+        'flac HYWmusic：未配置 @hyw_key（HYW 卡密），已跳过\n'
+        '320k 酷狗v5签名：酷狗v5：需要会员/付费（无登录态仅试听）\n'
+        '320k 酷狗官方：酷狗官方：无数据\n'
+        '128k HYWmusic：未配置 @hyw_key（HYW 卡密），已跳过\n'
+        '布谷解析：布谷没找到匹配的歌曲';
+    final formatted = formatResolveTraceForDisplay(verbose);
+    expect(
+      formatted,
+      '煎饼搜解析：成功\n'
+      '米兔解析：成功\n'
+      '拾光音源·酷狗音乐解析：所有后端均失败\n'
+      '布谷解析：没找到匹配的歌曲',
+    );
+    expect(formatted.contains('flac'), isFalse);
+    expect(formatted.contains('酷狗官方：酷狗官方'), isFalse);
+  });
+
+  test('取流过程展示：脚本各音质失败按原因压成一行，连续冒号收干净', () {
+    const trace =
+        'QQ 音乐 取流失败：QQ 音乐这边要会员，放不了整首\n'
+        '煎饼搜解析：成功\n'
+        '布谷解析：没找到匹配的歌曲\n'
+        '拾光音源·QQ音乐解析：音质 320k 链接探测不可播（HTTP 404）；'
+        '音质 flac 链接探测不可播（HTTP 404）；'
+        '音质 128k 链接探测不可播（HTTP 404）\n'
+        'vkeys解析： ：HTTP 500';
+    expect(
+      formatResolveTraceForDisplay(trace),
+      'QQ 音乐 取流失败：QQ 音乐这边要会员，放不了整首\n'
+      '煎饼搜解析：成功\n'
+      '布谷解析：没找到匹配的歌曲\n'
+      '拾光音源·QQ音乐解析：音质 320k/flac/128k 不可播（HTTP 404）\n'
+      'vkeys解析：HTTP 500',
+    );
+    expect(
+      formatResolveTraceForDisplay(
+        '拾光音源：音质 320k 取流超时；音质 flac 链接探测不可播（HTTP 404）；'
+        '音质 128k 链接探测不可播（HTTP 404）',
+      ),
+      '拾光音源：音质 320k 取流超时；flac/128k 不可播（HTTP 404）',
+    );
+    // 单个音质失败保持原样；非「音质」分段的消息不被误改。
+    expect(
+      formatResolveTraceForDisplay('拾光音源：音质 128k 取流超时'),
+      '拾光音源：音质 128k 取流超时',
+    );
+    expect(formatResolveTraceForDisplay('布谷解析：结果A；结果B'), '布谷解析：结果A；结果B');
+  });
+
+  test('取流过程展示：换行拼接的错误链路同样只留摘要并去重', () {
+    const trace =
+        '酷狗官方：酷狗官方：无数据\n'
+        '布谷解析：布谷没找到匹配的歌曲\n'
+        '128k 酷狗官方：酷狗官方：无数据\n'
+        '酷狗官方：酷狗官方：无数据';
+    expect(formatResolveTraceForDisplay(trace), '酷狗官方：无数据\n布谷解析：没找到匹配的歌曲');
+    expect(formatResolveTraceForDisplay('  '), '');
+    expect(formatResolveTraceForDisplay(null), '');
+  });
+
+  testWidgets('播放音源弹层不把脚本的后端×音质明细铺给用户', (tester) async {
+    final track = Track(
+      id: 'kugou:hashA',
+      source: MusicSource.kugou,
+      title: '晴天',
+      artist: '周杰伦',
+      ref: 'hashA',
+      quality: 'flac',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: kesongLightTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showPlayerSourceSheet(
+                context,
+                track: track,
+                actualSource: MusicSource.kugou,
+                resolverName: '拾光音源·酷狗音乐解析',
+                qualityLabel: '无损',
+                bitrate: 931000,
+                preference: AudioQualityPreference.lossless,
+                loading: false,
+                buffering: false,
+                resolveNote:
+                    '煎饼搜解析：成功 · 米兔解析：成功 · '
+                    '拾光音源·酷狗音乐解析：所有后端均失败（耗时 521ms，已尝试音质：flac, 320k, 128k）\n'
+                    'flac 酷狗官方：酷狗官方：无数据\n'
+                    '320k 酷狗官方：酷狗官方：无数据',
+              ),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.text('取流过程'), findsOneWidget);
+    expect(find.text('煎饼搜解析：成功\n米兔解析：成功\n拾光音源·酷狗音乐解析：所有后端均失败'), findsOneWidget);
+    expect(find.textContaining('flac 酷狗官方'), findsNothing);
+    expect(find.textContaining('酷狗官方：酷狗官方'), findsNothing);
   });
 
   testWidgets('播放页顶部音源信息保持精简：平台 · 音质 · 短解析器', (tester) async {

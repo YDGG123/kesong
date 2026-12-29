@@ -40,11 +40,6 @@ class DownloadEnqueueResult {
 }
 
 /// 账号歌单 /「我喜欢」的批量离线下载队列。
-///
-/// - 一次只下载一首，避免和多选/单曲下载抢并发与磁盘；
-/// - 状态持久化，重启后恢复队列（失败项保留、未完成项回到排队）；
-/// - 暂停/取消会中断正在进行的原生下载，不写入「没能完成」；
-/// - 开启「仅 Wi-Fi 下载」时，非 Wi-Fi 环境停在等待 Wi-Fi，联网后继续。
 class DownloadQueueController extends Notifier<DownloadQueueState> {
   late KeyValueStore _store;
   late Future<void> _restoreFuture;

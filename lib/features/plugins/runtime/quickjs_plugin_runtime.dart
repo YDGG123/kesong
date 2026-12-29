@@ -10,14 +10,6 @@ import 'plugin_js_glue.dart';
 import 'plugin_runtime.dart';
 
 /// 低层 JS 引擎通道（Plan B：原生 quickjs-ng）。每次 create 返回一个独立 runtime id。
-///
-/// 原生方法约定（全部返回 JSON 字符串，除 create/resolve/interrupt/destroy）：
-/// - `create({memoryLimitMb})` → `int` runtimeId
-/// - `eval(rtId, code, filename)` → `{"ok":true,"value":...}` / `{"ok":false,"error":{name,message,stack}}`
-/// - `pump(rtId)` → `{"error":null|{name,message,stack}}`
-/// - `takeRequests(rtId)` → `[{"id":1,"name":"net.fetch","args":"<json string>"}]`
-/// - `resolve(rtId, id, ok, payload)`
-/// - `interrupt(rtId)`、`destroy(rtId)`
 abstract interface class JsEngine {
   Future<int> create({int memoryLimitMb = 64});
   Future<String> eval(int runtimeId, String code, String filename);

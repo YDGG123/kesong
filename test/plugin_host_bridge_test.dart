@@ -681,6 +681,72 @@ void main() {
       expect(desBack, '0123456789abcdef');
     });
 
+    test('AES-128-GCM 输出密文+16 字节标签（与标准实现一致）', () async {
+      final h = _Harness();
+      final out = await h.call('crypto.aes.encrypt', [
+        'hello world',
+        {'hex': '000102030405060708090a0b0c0d0e0f'},
+        {
+          'mode': 'gcm',
+          'iv': {'hex': '101112131415161718191a1b'},
+          'output': 'hex',
+        },
+      ]);
+      expect(out, 'ac4b6fc3606fc18065b13942b975e8c514dd004c46fd9f2bae7933');
+    });
+
+    test('X25519 RFC 7748 公钥与共享密钥向量', () async {
+      final h = _Harness();
+      final alicePriv = await h.call('crypto.randomBytes', [32]);
+      expect(alicePriv, isA<Uint8List>());
+      final alicePub = await h.call('crypto.x25519.publicKey', [
+        {
+          'hex': '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a',
+        },
+      ]) as Uint8List;
+      expect(
+        alicePub,
+        Uint8List.fromList(
+          _hex(
+            '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a',
+          ),
+        ),
+      );
+      final bobPub = await h.call('crypto.x25519.publicKey', [
+        {
+          'hex': '5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb',
+        },
+      ]) as Uint8List;
+      expect(
+        bobPub,
+        Uint8List.fromList(
+          _hex(
+            'de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f',
+          ),
+        ),
+      );
+      final shared = await h.call('crypto.x25519.sharedSecret', [
+        {
+          'hex': '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a',
+        },
+        {
+          'hex': 'de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f',
+        },
+      ]) as Uint8List;
+      expect(
+        shared,
+        Uint8List.fromList(
+          _hex(
+            '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742',
+          ),
+        ),
+      );
+      expect(
+        () => h.call('crypto.x25519.sharedSecret', ['short', 'short']),
+        _throwsPlugin('invalid-argument'),
+      );
+    });
+
     test('randomBytes / uuid 格式与长度', () async {
       final h = _Harness();
       final random = await h.call('crypto.randomBytes', [16]) as Uint8List;
@@ -814,4 +880,12 @@ void main() {
       );
     });
   });
+}
+
+List<int> _hex(String text) {
+  final out = <int>[];
+  for (var i = 0; i < text.length; i += 2) {
+    out.add(int.parse(text.substring(i, i + 2), radix: 16));
+  }
+  return out;
 }

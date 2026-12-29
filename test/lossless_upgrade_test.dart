@@ -477,15 +477,82 @@ void main() {
       expect(env.engine.loads.any((l) => l.url == _flacUrl.url), isFalse);
     });
 
-    test('非无损偏好（高品优先）：不启动跨源酷狗快探，直接按原链路取流', () async {
-      final kugouFlac = _FakeResolver('kgFlacH', '酷狗音乐官方', <MusicSource>{
-        MusicSource.kugou,
-      }, (_) async => _flacUrl);
+    test('高品偏好+酷狗会员：QQ 官方失败时跨源走酷狗 VIP 官方线路拿到 320K', () async {
+      var kugouSearches = 0;
+      var kugouResolves = 0;
+      final env = await setupController(
+        preference: AudioQualityPreference.high,
+        resolvers: const <CommunityResolver>[],
+        configureClients: (qq, kugou) {
+          qq.onResolve = (_) async => throw StateError('QQ 要会员');
+          kugou.onSearch = (_) async {
+            kugouSearches++;
+            return SearchResult(tracks: <Track>[kTrackA], total: 1);
+          };
+          kugou.onResolve = (_) async {
+            kugouResolves++;
+            return _mp3Url;
+          };
+        },
+      );
+      addTearDown(env.container.dispose);
+
+      await env.container
+          .read(playerControllerProvider.notifier)
+          .playTrack(qqTrack);
+
+      final state = env.container.read(playerControllerProvider);
+      expect(env.engine.loads.single.url, _mp3Url.url);
+      expect(state.playbackBitrate, 320000);
+      expect(state.playbackSource, MusicSource.kugou);
+      expect(state.track?.source, MusicSource.qq);
+      expect(kugouSearches, 1);
+      expect(kugouResolves, 1);
+      expect(env.engine.preloadSwitches, isEmpty);
+    });
+
+    test('高品偏好+酷狗会员：同源补源先回 128K 时，宽限内等酷狗 VIP 320K 胜出', () async {
+      final fast128 = _FakeResolver(
+        'qq128',
+        '快补源',
+        <MusicSource>{MusicSource.qq},
+        (_) async => const PlayUrl(
+          url: 'https://example.test/song-128.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final env = await setupController(
+        preference: AudioQualityPreference.high,
+        resolvers: <CommunityResolver>[fast128],
+        configureClients: (qq, kugou) {
+          qq.onResolve = (_) async => throw StateError('QQ 要会员');
+          kugou.onResolve = (_) async {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+            return _mp3Url;
+          };
+        },
+      );
+      addTearDown(env.container.dispose);
+
+      await env.container
+          .read(playerControllerProvider.notifier)
+          .playTrack(qqTrack);
+
+      final state = env.container.read(playerControllerProvider);
+      expect(env.engine.loads.single.url, _mp3Url.url);
+      expect(state.playbackBitrate, 320000);
+      expect(state.playbackSource, MusicSource.kugou);
+      expect(env.engine.preloadSwitches, isEmpty);
+    });
+
+    test('酷狗非会员（inactive）：高品偏好也不跨源搜酷狗', () async {
       var kugouSearches = 0;
       final env = await setupController(
         preference: AudioQualityPreference.high,
-        resolvers: <CommunityResolver>[kugouFlac],
-        configureClients: (_, kugou) {
+        kugouMembership: SourceMembership.inactive,
+        resolvers: const <CommunityResolver>[],
+        configureClients: (qq, kugou) {
           kugou.onSearch = (_) async {
             kugouSearches++;
             return SearchResult(tracks: <Track>[kTrackA], total: 1);
@@ -500,8 +567,39 @@ void main() {
 
       expect(env.engine.loads.single.url, _mp3Url.url);
       expect(kugouSearches, 0);
-      expect(kugouFlac.calls, 0);
-      expect(env.engine.preloadSwitches, isEmpty);
+    });
+
+    test('低品宽限默认 6 秒：3 秒后才回来的 320K 补源不再被提前掐掉', () async {
+      final fast128 = _FakeResolver(
+        'fast128',
+        '快补源',
+        <MusicSource>{MusicSource.qq},
+        (_) async => const PlayUrl(
+          url: 'https://example.test/song-128.mp3',
+          format: 'mp3',
+          bitrate: 128000,
+        ),
+      );
+      final slow320 = _FakeResolver(
+        'slow320',
+        '慢补源',
+        <MusicSource>{MusicSource.qq},
+        (_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 3300));
+          return _mp3Url;
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: const <MusicSource, MusicSourceClient>{},
+        resolvers: <CommunityResolver>[fast128, slow320],
+      );
+      final sw = Stopwatch()..start();
+      final result = await catalog.resolve(
+        qqTrack,
+        preference: AudioQualityPreference.high,
+      );
+      expect(result.url.bitrate, 320000);
+      expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(3000));
     });
 
     test('losslessFirstWindow 传 Duration.zero：关闭首发窗口，退回原同源串行链', () async {

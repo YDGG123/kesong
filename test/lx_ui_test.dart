@@ -139,16 +139,19 @@ class _LxHarness {
               }
               return PluginActivation(
                 sources: <RegisteredSource>[
-                  for (final platform in <String>['tx', 'wy'])
-                    RegisteredSource(
-                      id: lxSourceIdFor(id, platform),
-                      capabilities: <String, RegisteredCapability>{
-                        'playback.audio@1': const RegisteredCapability(
-                          methods: <String>{'getAudioSource'},
-                          constants: <String, Object?>{'foreignSongs': true},
-                        ),
-                      },
-                    ),
+                  RegisteredSource(
+                    id: lxSourceIdFor(id),
+                    capabilities: <String, RegisteredCapability>{
+                      'playback.audio@1': const RegisteredCapability(
+                        methods: <String>{'getAudioSource'},
+                        constants: <String, Object?>{
+                          'foreignSongs': true,
+                          'foreignSources': <String>['qq', 'netease'],
+                          'qualities': <String>['standard', 'high', 'lossless'],
+                        },
+                      ),
+                    },
+                  ),
                 ],
               );
             },
@@ -460,13 +463,23 @@ void main() {
     await _tapVisible(tester, priorityChip);
     expect(harness.state.entry(record.id)?.record.lxPriority, 1);
     expect(find.text('已设为优先优先级'), findsOneWidget);
+    expect(harness.state.entry(record.id)!.manifest!.sources, hasLength(1));
+    expect(
+      harness.state.entry(record.id)!.manifest!.sources.single.id,
+      record.id,
+    );
     final resolvers = harness.container
         .read(pluginCommunityResolversProvider)
         .whereType<PluginCommunityResolver>()
         .where((resolver) => resolver.pluginId == record.id)
         .toList();
-    expect(resolvers, isNotEmpty);
-    expect(resolvers.every((resolver) => resolver.priority == 1), isTrue);
+    expect(resolvers, hasLength(1));
+    expect(resolvers.single.name, _lxName);
+    expect(resolvers.single.priority, 1);
+    expect(
+      resolvers.single.supports.map((source) => source.id).toSet(),
+      <String>{'qq', 'netease'},
+    );
 
     // 权限与域名卡片不把 hosts:['*'] 渲染成「全部域名」警告。
     await _scrollTo(

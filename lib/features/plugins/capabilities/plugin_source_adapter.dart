@@ -680,11 +680,13 @@ class PluginCommunityResolver
   bool get isUpstreamCoolingDown {
     final probe = upstreamCooldownProbe;
     if (probe != null) return probe();
-    // 内置 vkeys 补源只依赖 api.vkeys.cn；多后端的洛雪脚本不能只因为含 vkeys 线路就整体跳过。
-    if (pluginId != 'kesong-vkeys') return false;
+    // 内置 QQ 补源有两个上游：只有两个都在冷却时才整路跳过，单边冷却时仍交给插件走另一边。
+    // 多后端的洛雪脚本不能只因为含 vkeys 线路就整体跳过。
+    if (pluginId != 'kesong-qqbackup') return false;
     final throttle = upstreamThrottle ?? PluginUpstreamThrottle.shared;
-    return throttle.cooldownRemaining(Uri.parse('https://api.vkeys.cn')) !=
-        null;
+    return throttle.cooldownRemaining(Uri.parse('https://cyapi.top')) != null &&
+        throttle.cooldownRemaining(Uri.parse('https://api.xunhuisi.store')) !=
+            null;
   }
 
   /// 1 优先 / 0 普通 / -1 后置，由用户在该脚本详情页设置。

@@ -454,7 +454,7 @@ class _AvailableView extends ConsumerWidget {
         ],
         _NoticeBox(
           message: platform == UpdatePlatform.ios
-              ? '下载完成后会弹出系统分享，选择 TrollStore 覆盖安装；不用卸载，数据会保留。'
+              ? '下载完成后会弹出系统分享，用你常用的签名安装工具覆盖安装；不用卸载，数据会保留。'
               : '下载完成后会打开系统安装器覆盖安装；不用卸载，数据会保留。',
         ),
         const SizedBox(height: KesongSpace.lg),
@@ -523,7 +523,7 @@ class _DownloadingView extends ConsumerWidget {
         const SizedBox(height: KesongSpace.md),
         _NoticeBox(
           message: platform == UpdatePlatform.ios
-              ? '下载完成后会弹出系统分享，选择 TrollStore 覆盖安装；数据会保留。'
+              ? '下载完成后会弹出系统分享，用你常用的签名安装工具覆盖安装；数据会保留。'
               : '下载完成后会打开系统安装器覆盖安装；数据会保留。',
         ),
         const SizedBox(height: KesongSpace.lg),
@@ -626,7 +626,7 @@ class _DownloadedView extends ConsumerWidget {
         const SizedBox(height: KesongSpace.md),
         _NoticeBox(
           message: isIos
-              ? '在系统分享里选择 TrollStore，覆盖安装即可；不用卸载，数据会保留。'
+              ? '点「分享安装包」，在系统分享里选择你常用的签名安装工具，覆盖安装即可；不用卸载，数据会保留。'
               : '打开系统安装器后点「更新」即可覆盖安装；不用卸载，数据会保留。',
         ),
         if (state.installError != null) ...<Widget>[
@@ -653,7 +653,7 @@ class _DownloadedView extends ConsumerWidget {
           label: state.installBusy
               ? '正在打开…'
               : isIos
-              ? '分享到 TrollStore'
+              ? '分享安装包'
               : state.needsInstallPermission
               ? '重试安装'
               : '打开系统安装器',

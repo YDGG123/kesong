@@ -119,9 +119,6 @@ class PluginAuthSession {
 }
 
 /// 插件 `auth@1.sendSmsCode` 的返回结果。
-///
-/// `captchaUrl` 非空表示平台要求先完成官方人机/安全验证；
-/// 此时短信尚未发送，宿主应引导用户打开官方页面完成验证后再重新获取。
 @immutable
 class PluginSmsCodeResult {
   const PluginSmsCodeResult({this.retryAfterMs = 60000, this.captchaUrl});

@@ -78,9 +78,6 @@ class KugouAuthTicket {
 }
 
 /// 一首歌的元数据。纯数据、可序列化，便于队列持久化与测试。
-///
-/// 各音源私有的附加字段统一放进 [data]（宿主不解释其含义）；
-/// 迁移期保留 6 个酷狗字段的命名参数与兼容 getter，实际读写 [data]。
 @immutable
 class Track {
   Track({

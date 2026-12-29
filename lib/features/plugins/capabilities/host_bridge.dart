@@ -1435,6 +1435,27 @@ class HostBridge {
           padding: padding,
         );
         return _formatBytes(bytes, opts['output'], defaultFormat: 'hex');
+      case 'crypto.x25519.publicKey':
+        if (args.isEmpty) {
+          throw const PluginException(
+            PluginErrorCodes.invalidArgument,
+            'x25519.publicKey 需要 (privateKey)',
+          );
+        }
+        return PluginCrypto.x25519PublicKey(
+          _asBytes(args[0], what: 'privateKey'),
+        );
+      case 'crypto.x25519.sharedSecret':
+        if (args.length < 2) {
+          throw const PluginException(
+            PluginErrorCodes.invalidArgument,
+            'x25519.sharedSecret 需要 (privateKey, peerPublicKey)',
+          );
+        }
+        return PluginCrypto.x25519SharedSecret(
+          _asBytes(args[0], what: 'privateKey'),
+          _asBytes(args[1], what: 'peerPublicKey'),
+        );
       case 'crypto.randomBytes':
         final rawLength = args.isEmpty ? 16 : args.first;
         if (rawLength is! num) {
@@ -1450,7 +1471,7 @@ class HostBridge {
     throw PluginException(PluginErrorCodes.invalidArgument, '未知的宿主调用：$name');
   }
 
-  Object? _symmetric(String name, List<Object?> args) {
+  Future<Object?> _symmetric(String name, List<Object?> args) async {
     final isDes = name.startsWith('crypto.des.');
     final encrypt = name.endsWith('.encrypt');
     final label = isDes ? 'DES' : 'AES';
@@ -1468,6 +1489,20 @@ class HostBridge {
         : 'cbc';
     final iv = opts['iv'] == null ? null : _asBytes(opts['iv'], what: 'iv');
     final padding = opts['padding'] != false;
+    if (!isDes && mode == 'gcm') {
+      final ivBytes = iv ?? Uint8List(0);
+      final bytes = encrypt
+          ? await PluginCrypto.aesGcmEncrypt(data: data, key: key, iv: ivBytes)
+          : await PluginCrypto.aesGcmDecrypt(data: data, key: key, iv: ivBytes);
+      if (encrypt) {
+        return _formatBytes(bytes, opts['output'], defaultFormat: 'base64');
+      }
+      final output =
+          opts['output'] is String && (opts['output'] as String).isNotEmpty
+          ? opts['output']
+          : 'utf8';
+      return _formatBytes(bytes, output, defaultFormat: 'utf8');
+    }
     final Uint8List result;
     if (isDes) {
       result = encrypt

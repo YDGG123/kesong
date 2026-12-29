@@ -1,9 +1,6 @@
 import 'lyric.dart';
 
 /// 歌词海报的三种风格与纯函数工具。
-///
-/// 风格只描述气质（颜色由海报组件按风格与封面色板计算），
-/// 方便单测覆盖字号、文件名与选句边界。
 enum PosterStyle {
   cream(label: '奶油手账', description: '暖奶油底 · 手账拼贴感'),
   midnight(label: '夜色黑胶', description: '暖黑底 · 黑胶唱片'),

@@ -1,37 +1,41 @@
 {
-  "version": "1.0.10",
-  "notes": "可颂音乐 1.0.10 正式版：账号歌单支持多选或「下载全部」批量离线下载，可选无损 / 高品 / 标准音质并预估占用，已下载歌曲自动跳过；下载队列支持暂停、继续、取消与杀进程恢复，失败任务显示原因并可重试或移除。QQ 音乐与网易云音乐支持逐字歌词（QRC / YRC），优化逐字歌词质量与取流降级；搜索支持单源结果一键切换搜索全部来源。网易云音乐官方插件升级至 0.5.8，扫码登录改走新版 PC 协议，修复扫码确认后登录失败的问题并改进登录稳定性；已下载歌曲与自动缓存分开统计，不参与自动淘汰。",
-  "publishedAt": "2026-12-28T22:21:42+08:00",
+  "version": "1.0.14",
+  "notes": "可颂音乐 1.0.14 正式版：网易云音乐新增歌曲评论，支持查看最热 / 最新评论和楼中楼、发评论、回复、删除自己的评论、点赞，主楼草稿自动保存，播放页新增评论入口与评论数角标；播放页右上角改为评论按钮，歌词海报入口移到歌词页顶部。新增跨源酷狗会员官方线路，优化下一首预取、后台高音质升级和缓存失败重试，音源详情「取流过程」展示更简洁。洛雪音源脚本改为一个脚本一个解析器并兼容旧安装；vkeys 补源下线，替换为新的「QQ 音乐补源」，320K MP3 优先、M4A AAC 兜底；网易云音乐插件升级至 0.8.2，修复评论发送失败、输入栏高度和键盘遮挡问题。",
+  "publishedAt": "2026-12-29T21:57:59+08:00",
   "ios": {
-    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.10/kesong-1.0.10-unsigned.ipa",
-    "sha256": "6e4a26a4ed168e9bbaa843c418c8e64d4777251072e8ee645351bb577810846b",
-    "size": 14148560,
-    "fileName": "kesong-1.0.10-unsigned.ipa",
+    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-unsigned.ipa",
+    "sha256": "38cc5b206626fa3ded92d7e72ba2885578bc80ad81c730b6c1954c784f0d1f04",
+    "size": 14298688,
+    "fileName": "kesong-1.0.14-unsigned.ipa",
     "mirrors": [
-      "https://github.com/YDGG123/kesong/releases/download/v1.0.10/kesong-1.0.10-unsigned.ipa"
+      "https://github.com/YDGG123/kesong/releases/download/v1.0.14/kesong-1.0.14-unsigned.ipa"
     ]
   },
   "android": {
     "arm64-v8a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.10/kesong-1.0.10-arm64-v8a.apk",
-      "sha256": "2e268b30885a30dbf7469b2185bb307ce225eba8b2855f48b862e6f7993e7d02",
-      "size": 13614520,
-      "fileName": "kesong-1.0.10-arm64-v8a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-arm64-v8a.apk",
+      "sha256": "edcca6503aa3f3ae02dd5212ffbad0bdc44df4300249384ecb408684efe49596",
+      "size": 13760996,
+      "fileName": "kesong-1.0.14-arm64-v8a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.10/kesong-1.0.10-arm64-v8a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.14/kesong-1.0.14-arm64-v8a.apk"
       ]
     },
     "armeabi-v7a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.10/kesong-1.0.10-armeabi-v7a.apk",
-      "sha256": "b1c2eb6a49fc920100530093a46175c9a494aee7a315bbd320f838cc8752feec",
-      "size": 13361842,
-      "fileName": "kesong-1.0.10-armeabi-v7a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-armeabi-v7a.apk",
+      "sha256": "b5d8c481177845b10877559c469aa707df6fa09b301ed6de5110c42c65f7806b",
+      "size": 13524742,
+      "fileName": "kesong-1.0.14-armeabi-v7a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.10/kesong-1.0.10-armeabi-v7a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.14/kesong-1.0.14-armeabi-v7a.apk"
       ]
     }
   },
   "history": [
+    {
+      "version": "1.0.10",
+      "notes": "可颂音乐 1.0.10 正式版：账号歌单支持多选或「下载全部」批量离线下载，可选无损 / 高品 / 标准音质并预估占用，已下载歌曲自动跳过；下载队列支持暂停、继续、取消与杀进程恢复，失败任务显示原因并可重试或移除。QQ 音乐与网易云音乐支持逐字歌词（QRC / YRC），优化逐字歌词质量与取流降级；搜索支持单源结果一键切换搜索全部来源。网易云音乐官方插件升级至 0.5.8，扫码登录改走新版 PC 协议，修复扫码确认后登录失败的问题并改进登录稳定性；已下载歌曲与自动缓存分开统计，不参与自动淘汰。"
+    },
     {
       "version": "1.0.9",
       "notes": "可颂音乐 1.0.9 正式版：Android 安装包体积约减半；发现页搜索支持跨平台搜歌单，可查看公开歌单详情并一键播放；新增跨平台取流与补源，主音源不可用时自动尝试其他平台线路，并过滤异常低码率语音片段；网易云音乐官方插件上线，支持扫码（网易云音乐 App / 微信扫一扫）与官方网页手机号登录、歌单、每日推荐、私人漫游听歌模式与场景、喜欢与歌单写入，QQ 音乐与酷狗同步支持搜歌单；播放页顶部音源信息精简，点开可看完整音源详情；离线缓存优先本地起播，后台静默升级更高音质，已缓存 / 已下载区分更清楚；修复杀进程重开断点续播位置、私人漫游冷启动续播与补歌；手机横屏补齐二级页双栏布局，账号切换改为「当前账号」列表面板。"

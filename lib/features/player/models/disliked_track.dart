@@ -7,11 +7,6 @@ import 'track.dart';
 const String kLegacyDislikeSourceId = 'kugou';
 
 /// 取一首歌在当前来源官方「不喜欢」接口里的条目标识（保留原始大小写，
-/// 写官方接口时原样传递；入库和比较时再统一转小写）。
-///
-/// 约定：插件在歌曲 DTO 的 `data.dislikeRef` 里给出官方条目 id（例如 QQ 音乐的
-/// 数字歌曲 id）时优先使用；QQ 音乐旧数据回退 `data.qqSongId`；其余来源回退
-/// `track.ref`（酷狗 FileHash 等）。没有可用标识时返回空串。
 String trackOfficialDislikeRef(Track track) {
   final explicit = track.data['dislikeRef'];
   if (explicit != null) {
@@ -29,10 +24,6 @@ String trackOfficialDislikeRef(Track track) {
 }
 
 /// 一首被标为「不喜欢」的歌。
-///
-/// 列表按账号来源隔离：`sourceId` 记录这条属于哪个平台账号（`kugou` / `qq` / …），
-/// 只会同步到该平台自己的官方账号黑名单。`ref` 是官方接口里的条目标识
-/// （酷狗 FileHash、QQ 音乐数字歌曲 id 等，小写），跨源没匹配到时为空，只在本机生效。
 @immutable
 class DislikedTrack {
   const DislikedTrack({

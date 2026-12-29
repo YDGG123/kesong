@@ -59,9 +59,6 @@ abstract interface class UpstreamCooldownAwareResolver {
 }
 
 /// 跨平台线路提供者标记：只有插件/LX 解析器实现它。
-///
-/// 宿主官方源客户端（宿主账号链路）不实现这个接口，因此跨平台补源阶段
-/// 只会把目标平台候选交给插件/LX 解析器，不会调用宿主官方 clients。
 abstract interface class CrossPlatformLineResolver {}
 
 /// 可选能力（模式 B）：插件/LX 内部自带跨平台搜索。

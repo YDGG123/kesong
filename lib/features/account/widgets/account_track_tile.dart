@@ -137,9 +137,6 @@ class AccountTrackTile extends ConsumerWidget {
 }
 
 /// 横屏二级页用的紧凑歌曲行：高 46pt、圆角浅底，右侧保留更多操作（44pt 热区）。
-///
-/// [highlight] 用于正在播放/当前选中行；[trailing] 传入时替代默认的更多按钮
-/// （例如最近播放的「加入歌单」、不喜欢的歌的「恢复推荐」）。
 class AccountLandscapeTrackTile extends ConsumerWidget {
   const AccountLandscapeTrackTile({
     super.key,

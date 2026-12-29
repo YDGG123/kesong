@@ -290,7 +290,7 @@ class PluginFmFeedback {
   };
 }
 
-/// 宿主侧对 M-C 能力的统一调用入口。冻结契约见插件系统协议约定。
+/// 宿主侧对 M-C 能力的统一调用入口。冻结契约见 `docs/plugin-system-plan.md` §6.6。
 class PluginCloudGateway {
   PluginCloudGateway(this._manager);
 

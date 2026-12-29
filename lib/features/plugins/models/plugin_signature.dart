@@ -18,9 +18,6 @@ const int kPluginSignatureMaxBytes = 4096;
 const String kOfficialPluginKeyId = 'kesong-official-v1';
 
 /// 官方插件签名公钥（Ed25519 原始 32 字节，标准 Base64）。
-///
-/// 对应私钥种子只保存在开发机 `~/Desktop/KesongSigning/kesong-plugin-signing.seed`
-/// 与离线备份中，绝不入库；丢失后只能通过发版轮换内置公钥。
 const String kOfficialPluginPublicKey =
     'twoob0AnTI+OBr1vb/LHRNfk+HWPpJfZBhTjMp4rYHI=';
 
@@ -76,9 +73,6 @@ class PluginSignerInfo {
 }
 
 /// 解析后的 `kesong.sig.json`。
-///
-/// 签名对象是 `signedDigest`（即 §10.3 的 `contentDigest`）的 UTF-8 字节；
-/// `publicKey` / `signature` 为标准 Base64；`signedDigest` 为小写 64 位十六进制。
 class PluginSignatureFile {
   const PluginSignatureFile({
     required this.algorithm,

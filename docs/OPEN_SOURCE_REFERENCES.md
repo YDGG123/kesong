@@ -36,7 +36,7 @@
 
 | 参考项目 | 仓库地址 | 许可证 | 对应能力 |
 | --- | --- | --- | --- |
-| NeteaseCloudMusicApi（`MFC-Creations` 社区维护分支） | <https://github.com/MFC-Creations/NeteaseCloudMusicApi> | MIT | 私人漫游 `module/radio_fm_personal_mode.js` 的协议参数：`/api/v1/radio/get` 通过 `mode`（`DEFAULT` / `FAMILIAR` / `EXPLORE` / `SCENE_RCMD`）与 `subMode`（`EXERCISE` / `FOCUS` / `NIGHT_EMO`）切换听歌模式与场景；歌曲与歌单搜索对应 `cloudsearch` 的 `type:1000`（返回 `result.playlists[]` 与 `playlistCount`），公开歌单详情走 `/api/v6/playlist/detail`；经真实账号核对返回后独立实现，未复制源码 |
+| NeteaseCloudMusicApi（`MFC-Creations` 社区维护分支） | <https://github.com/MFC-Creations/NeteaseCloudMusicApi> | MIT | 私人漫游 `module/radio_fm_personal_mode.js` 的协议参数：`/api/v1/radio/get` 通过 `mode`（`DEFAULT` / `FAMILIAR` / `EXPLORE` / `SCENE_RCMD`）与 `subMode`（`EXERCISE` / `FOCUS` / `NIGHT_EMO`）切换听歌模式与场景；歌曲与歌单搜索对应 `cloudsearch` 的 `type:1000`（返回 `result.playlists[]` 与 `playlistCount`），公开歌单详情走 `/api/v6/playlist/detail`；歌曲评论读取/写入/点赞（`comments@1`）：`module/comment_add.js` / `comment_reply.js` / `comment_delete.js` / `comment_like.js` 的评论增删与 weapi 点赞协议字段，`weapi` `/api/v1/comment/like` 与 `/unlike` 参数经核对后独立实现，未复制源码 |
 
 ## 四、第三方补源与洛雪（LX Music）脚本兼容
 
@@ -44,8 +44,10 @@
 | --- | --- | --- | --- |
 | LX Music 桌面版 | <https://github.com/lyswhut/lx-music-desktop> | Apache-2.0 | 洛雪自定义音源 `.js` 脚本接口规范（`lx.on/send`、`inited`、`request`、`musicUrl` 等）；可颂兼容层 `lx_js_shim` 按规范独立实现，未复用源码 |
 | LX Music 移动版 | <https://github.com/lyswhut/lx-music-mobile> | Apache-2.0 | 移动端洛雪脚本行为与平台语义对照 |
-| musicdl | <https://github.com/CharlesPikachu/musicdl> | PolyForm Noncommercial 1.0.0 | 多平台聚合搜索架构调研与第三方解析源清单实测（煎饼搜、布谷、米兔）；仅调研架构与筛选源站，未复用代码 |
-| vkeys | <https://api.vkeys.cn/> | 非开源第三方服务 | QQ 音乐社区备用音源接口 |
+| musicdl | <https://github.com/CharlesPikachu/musicdl> | PolyForm Noncommercial 1.0.0 | 多平台聚合搜索架构调研与第三方解析源清单实测（煎饼搜、布谷、米兔、cyapi、巡回寺 API）；QQ 备源的 cyapi 公共 apikey 与请求参数沿用该公开源码，仅作协议对接与实测筛选，未复制解析逻辑 |
+| cyapi | <https://cyapi.top/> | 非开源第三方服务 | QQ 音乐社区备用音源接口（`/API/qq_music.php`，320K MP3） |
+| 巡回寺 API | <https://api.xunhuisi.store/> | 非开源第三方服务 | QQ 音乐社区备用音源接口（`/API/QQMusic/Song.php`，M4A AAC） |
+| vkeys | <https://api.vkeys.cn/> | 非开源第三方服务 | 旧 QQ 补源接口；上游长期异常，已于 2026-12-29 从内置插件下线 |
 | 煎饼搜 | <https://www.jbsou.cn/> | 非开源第三方服务 | QQ / 酷狗 / 酷我 / 网易云社区备用音源解析 |
 | 布谷音乐 | <https://buguyy.top/> | 非开源第三方服务 | QQ / 酷狗 / 酷我 / 网易云社区备用音源解析 |
 | 米兔音乐 | <https://www.qqmp3.vip/> | 非开源第三方服务 | QQ / 酷狗 / 酷我 / 网易云社区备用音源解析 |
@@ -70,5 +72,5 @@
 
 - 本文档列出的 MIT、Apache-2.0、GPL-3.0 许可证均与可颂的 GPL-3.0 兼容。
 - **MoeKoeMusic（GPL-2.0）与 musicdl（PolyForm Noncommercial 1.0.0）仅作产品形态、接口协议与架构调研，未复用其源代码**；如后续需要直接复用其代码，需先重新评估许可证兼容性并补充署名与许可说明。
-- 第三方补源服务（vkeys、煎饼搜、布谷、米兔）为非开源第三方服务，可颂仅通过其公开接口获取解析结果，未使用其代码或项目仓库。
+- 第三方补源服务（cyapi、巡回寺 API、煎饼搜、布谷、米兔；已下线的 vkeys）为非开源第三方服务，可颂仅通过其公开接口获取解析结果，未使用其代码或项目仓库。
 - 如权利人认为本文档的归属、参考范围或许可证描述存在遗漏或错误，请通过项目仓库 Issue 联系，我们会及时更正。

@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 
 import '../../player/data/platform_adapters.dart';
 import '../models/plugin_error.dart';
+import '../models/plugin_manifest.dart';
 import 'lx_js_shim.dart';
 
 /// 脚本头注释里能识别的作者信息。
@@ -164,10 +165,6 @@ class LxPlatformSource {
   }
 
   /// 按可颂偏好生成候选洛雪音质顺序（同档位只取一个代表音质）：
-  /// - lossless：无损 → 320K → 128K；
-  /// - high：320K → 无损 → 128K（320K 拿不到先试真无损，不要先掉到 128K）；
-  /// - standard：128K → 320K（用户确认允许升到 320K，不冲到无损浪费流量；
-  ///   若脚本只声明了无损档则保底用无损代表，避免队列为空）。
   List<String> candidatesFor(String preference) {
     final byRank = <int, List<String>>{1: [], 2: [], 3: []};
     var anyKnown = false;
@@ -240,21 +237,17 @@ String lxPluginIdForName(String name) {
   return 'lx-${digest.substring(0, 8)}';
 }
 
-String lxSourceIdFor(String pluginId, String platform) => '$pluginId-$platform';
+/// 一个洛雪脚本在宿主里只对应一个来源/解析器，来源 id 直接复用稳定的插件 id。
+String lxSourceIdFor(String pluginId) => pluginId;
 
-String lxSourceDisplayName(String scriptName, String platform) {
-  final label = kLxPlatformLabels[platform] ?? platform.toUpperCase();
-  final full = '$scriptName·$label';
-  return _clipRunes(full, 32)!;
+String lxSourceDisplayName(String scriptName) {
+  final trimmed = scriptName.trim();
+  return _clipRunes(trimmed.isEmpty ? '洛雪音源' : trimmed, 32)!;
 }
 
-String lxSourceShortName(String scriptName, String platform) {
-  final scriptRunes = scriptName.trim().runes.toList();
-  final prefix = scriptRunes.isEmpty
-      ? '洛雪'
-      : String.fromCharCodes(scriptRunes.take(2));
-  final suffix = kLxPlatformShort[platform] ?? platform.toUpperCase();
-  return _clipRunes('$prefix$suffix', 6)!;
+String lxSourceShortName(String scriptName) {
+  final trimmed = scriptName.trim();
+  return _clipRunes(trimmed.isEmpty ? '洛雪' : trimmed, 4)!;
 }
 
 String? _clipRunes(String value, int maxRunes) {
@@ -286,13 +279,12 @@ Map<String, Object?> buildLxManifestJson({
     'permissions': <String>['net'],
     'hosts': <String>['*'],
     'sources': <Map<String, Object?>>[
-      for (final platform in platforms)
-        <String, Object?>{
-          'id': lxSourceIdFor(pluginId, platform.platform),
-          'name': lxSourceDisplayName(name, platform.platform),
-          'shortName': lxSourceShortName(name, platform.platform),
-          'requires': <String>['playback.audio@1'],
-        },
+      <String, Object?>{
+        'id': lxSourceIdFor(pluginId),
+        'name': lxSourceDisplayName(name),
+        'shortName': lxSourceShortName(name),
+        'requires': <String>['playback.audio@1'],
+      },
     ],
   };
 }
@@ -310,7 +302,7 @@ List<Map<String, Object?>> buildLxRuntimeConfigSources({
         final adapter = platformAdapters.byLxPlatform(platform.platform);
         return <String, Object?>{
           'platform': platform.platform,
-          'id': lxSourceIdFor(pluginId, platform.platform),
+          'id': lxSourceIdFor(pluginId),
           'qualities': platform.tiers,
           'sourceQualities': platform.qualities,
           'foreignSources': <String>[platform.sourceId],
@@ -336,10 +328,30 @@ List<Map<String, Object?>> buildLxRuntimeConfigSources({
 PluginException lxError(String code, String message) =>
     PluginException(code, message);
 
+/// 把旧版按平台拆分来源的洛雪清单收敛为「一个脚本一个来源」。
+/// 只改内存中的清单模型，不改磁盘上的已安装文件，旧脚本无需重新导入即可继续启动。
+PluginManifest normalizeLxScriptManifest(PluginManifest manifest) {
+  if (!manifest.isLxScript) return manifest;
+  final sourceId = lxSourceIdFor(manifest.id);
+  if (manifest.sources.length == 1 && manifest.sources.single.id == sourceId) {
+    return manifest;
+  }
+  final requires = <String>{};
+  for (final source in manifest.sources) {
+    requires.addAll(source.requires);
+  }
+  if (requires.isEmpty) requires.add('playback.audio@1');
+  return manifest.copyWithSources(<PluginSourceDecl>[
+    PluginSourceDecl(
+      id: sourceId,
+      name: lxSourceDisplayName(manifest.name),
+      shortName: lxSourceShortName(manifest.name),
+      requires: List<String>.unmodifiable(requires),
+    ),
+  ]);
+}
+
 /// 把已安装的洛雪入口脚本按当前宿主的配置重新包装：
-/// 旧版本导入的插件文件里仍保存着当时的 `__KS_LX_CONFIG`（例如每个无损别名都会单独请求一次），
-/// 升级 App 后不能只靠重新导入才生效，这里从旧入口提取原脚本与平台音质声明，按当前候选规则重建。
-/// 解析失败时返回 null，调用方继续使用原入口，不影响旧脚本启动。
 String? rebuildLxRuntimeCodeForCurrentHost(
   String storedCode, {
   required String pluginId,

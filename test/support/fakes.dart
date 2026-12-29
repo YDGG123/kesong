@@ -371,6 +371,7 @@ MusicCatalog buildTestCatalog({
   MusicSourceClient? kuwo,
   MusicSourceClient? netease,
   List<CommunityResolver> resolvers = const <CommunityResolver>[],
+  Duration? lowFallbackGrace,
 }) {
   return MusicCatalog(
     clients: <MusicSource, MusicSourceClient>{
@@ -380,6 +381,7 @@ MusicCatalog buildTestCatalog({
       MusicSource.netease: ?netease,
     },
     resolvers: resolvers,
+    lowFallbackGrace: lowFallbackGrace ?? const Duration(seconds: 6),
   );
 }
 

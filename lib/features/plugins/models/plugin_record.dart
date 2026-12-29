@@ -151,6 +151,7 @@ List<String> normalizePlaybackQualities(Iterable<Object?> values) {
 const Set<String> kRetiredBundledPluginIds = <String>{
   'kesong-kuwo',
   'kesong-haitang',
+  'kesong-vkeys',
 };
 
 int normalizeLxPriority(Object? raw) {

@@ -132,9 +132,6 @@ LyricDocument parseLyricResilient(String raw, {String? format}) {
 }
 
 /// 解析解密后的 KRC 文本。
-///
-/// 行头 `[行起点ms,行时长ms]`，正文每个字前 `偏移ms,字时长ms,0>`（偏移相对行首）。
-/// 没带时间标记的行（翻译/音译等附加信息）跳过，避免混进主歌词。
 LyricDocument parseKrc(String raw) {
   final out = <LyricLine>[];
   for (final rawLine in _normalizeLyric(raw).split(RegExp(r'\r?\n'))) {

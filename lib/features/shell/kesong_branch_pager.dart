@@ -9,13 +9,6 @@ import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
 
 /// 底部双 Tab 分支容器：在「发现」与「我的」之间支持整页跟手左右滑动，
-/// 两页常驻（Offstage + TickerMode 保活，切走再回来搜索词、滚动位置都在）。
-///
-/// 手势边界：
-/// - 屏幕最左/最右 20dp 不响应切页，把系统边缘返回手势留给系统；
-/// - 页内横向列表（音源筛选、猜你喜欢、账号切换器）会优先赢得手势，不触发切页；
-/// - 「减弱动效」开启时不跟手，松手后直接切换；
-/// - 「左右滑动切换页面」关闭时只保留底部导航点按切换。
 class KesongBranchPager extends ConsumerStatefulWidget {
   const KesongBranchPager({
     super.key,

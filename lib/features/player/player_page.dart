@@ -26,6 +26,7 @@ import '../account/cloud_library_controller.dart';
 import '../library/cache_controller.dart';
 import '../library/models/cache_models.dart';
 import '../library/widgets/library_sheets.dart';
+import '../plugins/capabilities/plugin_comments_adapter.dart';
 import 'engine/playback_clock.dart';
 import 'dislike_actions.dart';
 import 'dislike_controller.dart';
@@ -33,6 +34,8 @@ import 'models/lyric.dart';
 import 'models/track.dart';
 import 'models/quality_preference.dart';
 import 'player_controller.dart';
+import 'comment_count_cache.dart';
+import 'widgets/comments_sheet.dart';
 import 'widgets/cover_art.dart';
 import 'widgets/cover_palette.dart';
 import 'widgets/lyric_poster_sheet.dart';
@@ -294,6 +297,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final track = state.track!;
     final compactLandscape = kesongIsCompactLandscape(context);
     final container = ProviderScope.containerOf(context, listen: false);
+    final commentsGateway = ref.watch(pluginCommentsGatewayProvider);
+    final canOpenComments = commentsGateway.supports(track.source.id);
     final isFavorite = ref.watch(
       cloudLibraryControllerProvider.select(
         (value) => value.isLikedTrack(track),
@@ -357,6 +362,28 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       messenger: ScaffoldMessenger.maybeOf(context),
     );
     void onOpenCacheAction() => context.push('/cache');
+    void onOpenCommentsAction() {
+      KesongHaptics.tap();
+      showCommentsSheet(context, track);
+    }
+
+    void onOpenPosterAction() {
+      if (state.lyricStatus != LyricLoadStatus.ready || state.lyric.isEmpty) {
+        return;
+      }
+      showLyricPosterSheet(
+        context,
+        track: track,
+        lyric: state.lyric,
+        initialIndex: state.lyric.activeIndexAt(
+          clock.position,
+          offset: state.lyricOffset,
+        ),
+        palette: _palette,
+        localCoverPath: cacheEntry?.coverPath,
+      );
+    }
+
     return PopScope(
       canPop: !_showLyrics,
       onPopInvokedWithResult: (didPop, _) {
@@ -390,29 +417,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     qualityPreference: state.playbackPreference,
                     buffering: state.buffering,
                     status: state.status,
-                    trailing: _showLyrics
-                        ? (state.lyricStatus == LyricLoadStatus.ready &&
-                                  !state.lyric.isEmpty
-                              ? KesongIconButton(
-                                  icon: Icons.auto_awesome_rounded,
-                                  tooltip: '歌词海报',
-                                  onTap: () => showLyricPosterSheet(
-                                    context,
-                                    track: track,
-                                    lyric: state.lyric,
-                                    initialIndex: state.lyric.activeIndexAt(
-                                      clock.position,
-                                      offset: state.lyricOffset,
-                                    ),
-                                    palette: _palette,
-                                    localCoverPath: cacheEntry?.coverPath,
-                                  ),
-                                )
-                              : const SizedBox(width: KesongTouch.minTarget))
-                        : KesongIconButton(
-                            icon: Icons.lyrics_rounded,
-                            tooltip: '显示歌词',
-                            onTap: _toggleLyrics,
+                    trailing: canOpenComments
+                        ? _CommentEntryButton(
+                            track: track,
+                            gateway: commentsGateway,
+                            cache: ref.watch(commentCountCacheProvider),
+                            onTap: onOpenCommentsAction,
+                          )
+                        : SizedBox(
+                            width: compactLandscape
+                                ? 38
+                                : KesongTouch.minTarget,
                           ),
                     onClose: _closePlayer,
                     compact: compactLandscape,
@@ -493,6 +508,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                     onToggleLyrics: _toggleLyrics,
                                     onCalibrateLyric: () =>
                                         showLyricOffsetSheet(context),
+                                    onOpenPoster: onOpenPosterAction,
                                     onSeek: (seconds) {
                                       controller.seek(seconds);
                                       _kickFrames();
@@ -568,6 +584,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                             onShowCover: _toggleLyrics,
                                             onCalibrate: () =>
                                                 showLyricOffsetSheet(context),
+                                            onPoster: onOpenPosterAction,
                                             onSeek: (seconds) {
                                               controller.seek(seconds);
                                               _kickFrames();
@@ -679,9 +696,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 }
 
 /// 手机横屏播放页双栏舞台：左侧封面（歌词态附歌名艺人），右侧控制面板或完整歌词。
-///
-/// 参考 Harmony-Music 等开源播放器的横屏 Row 分栏做法；两栏内部都用固定尺寸子项 +
-/// 有界最小高度 Column 包在 SingleChildScrollView 里，矮屏、分屏或大字体下自动可滚不溢出。
 class _LandscapePlayerStage extends StatelessWidget {
   const _LandscapePlayerStage({
     required this.state,
@@ -697,6 +711,7 @@ class _LandscapePlayerStage extends StatelessWidget {
     required this.showLyrics,
     required this.onToggleLyrics,
     required this.onCalibrateLyric,
+    required this.onOpenPoster,
     required this.onSeek,
     required this.onRetryLyric,
     required this.onRetryPlay,
@@ -727,6 +742,7 @@ class _LandscapePlayerStage extends StatelessWidget {
   final bool showLyrics;
   final VoidCallback onToggleLyrics;
   final VoidCallback onCalibrateLyric;
+  final VoidCallback onOpenPoster;
   final ValueChanged<double> onSeek;
   final VoidCallback onRetryLyric;
   final VoidCallback onRetryPlay;
@@ -825,6 +841,7 @@ class _LandscapePlayerStage extends StatelessWidget {
       lyricFontScale: lyricFontScale,
       onShowCover: onToggleLyrics,
       onCalibrate: onCalibrateLyric,
+      onPoster: onOpenPoster,
       onSeek: onSeek,
       onRetryLyric: onRetryLyric,
     );
@@ -1960,6 +1977,148 @@ class _TopBar extends StatelessWidget {
   }
 }
 
+/// 播放页右上角评论入口：圆钮 + 右上角评论数角标。
+class _CommentEntryButton extends StatefulWidget {
+  const _CommentEntryButton({
+    required this.track,
+    required this.gateway,
+    required this.cache,
+    required this.onTap,
+  });
+
+  final Track track;
+  final PluginCommentsGateway gateway;
+  final CommentCountCache cache;
+  final VoidCallback onTap;
+
+  @override
+  State<_CommentEntryButton> createState() => _CommentEntryButtonState();
+}
+
+class _CommentEntryButtonState extends State<_CommentEntryButton> {
+  Timer? _debounce;
+  int _generation = 0;
+
+  String get _ref =>
+      widget.track.ref.isEmpty ? widget.track.id : widget.track.ref;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CommentEntryButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track.source.id != widget.track.source.id ||
+        _refOf(oldWidget.track) != _ref ||
+        oldWidget.gateway != widget.gateway) {
+      _schedule();
+    }
+  }
+
+  String _refOf(Track track) => track.ref.isEmpty ? track.id : track.ref;
+
+  void _schedule() {
+    _debounce?.cancel();
+    final generation = ++_generation;
+    final sourceId = widget.track.source.id;
+    if (!widget.gateway.supports(sourceId)) return;
+    if (widget.cache.read(sourceId, _ref) != null) return;
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final page = await widget.gateway.getComments(
+          widget.track,
+          CommentSort.latest,
+          cursor: '',
+          limit: 1,
+        );
+        if (!mounted || generation != _generation) return;
+        widget.cache.write(sourceId, _ref, page.total);
+      } catch (_) {
+        // 角标静默失败：不阻塞播放，也不干扰页面。
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _generation++;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    return AnimatedBuilder(
+      animation: widget.cache,
+      builder: (context, _) {
+        final sourceId = widget.track.source.id;
+        final label = formatCommentCountBadge(
+          widget.cache.read(sourceId, _ref),
+        );
+        return Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            KesongIconButton(
+              key: const ValueKey<String>('player-comments-entry'),
+              icon: Icons.chat_bubble_outline_rounded,
+              tooltip: label == null ? '查看评论' : '查看评论，约 $label 条',
+              onTap: widget.onTap,
+            ),
+            if (label != null)
+              Positioned(
+                top: -3,
+                right: -7,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: Container(
+                      key: const ValueKey<String>('player-comments-count'),
+                      constraints: const BoxConstraints(
+                        minWidth: 18,
+                        minHeight: 18,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.accent,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: colors.surfaceSolid,
+                          width: 1.5,
+                        ),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: colors.shadowSoft,
+                            blurRadius: 5,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          height: 1.0,
+                          fontWeight: FontWeight.w900,
+                          color: colors.onAccent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _PlayerPanel extends StatelessWidget {
   const _PlayerPanel({
     super.key,
@@ -2081,9 +2240,6 @@ class _PlayerPanel extends StatelessWidget {
 }
 
 /// 播放页封面下方的两行歌词预览：当前句 + 下一句。
-///
-/// 只监听播放时钟，并且只在「当前句」变化时才通知局部重建，
-/// 不会因为每帧进度更新触发整页 setState。
 class _PlayerLyricPreview extends StatefulWidget {
   const _PlayerLyricPreview({
     required this.lyric,
@@ -2606,6 +2762,7 @@ class _LyricsPanel extends StatelessWidget {
     required this.lyricFontScale,
     required this.onShowCover,
     required this.onCalibrate,
+    required this.onPoster,
     required this.onSeek,
     required this.onRetryLyric,
   });
@@ -2616,6 +2773,7 @@ class _LyricsPanel extends StatelessWidget {
   final double lyricFontScale;
   final VoidCallback onShowCover;
   final VoidCallback onCalibrate;
+  final VoidCallback onPoster;
   final ValueChanged<double> onSeek;
   final VoidCallback onRetryLyric;
 
@@ -2628,7 +2786,11 @@ class _LyricsPanel extends StatelessWidget {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 2),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: KesongSpace.xs,
+            runSpacing: 2,
             children: <Widget>[
               KesongPillChip(
                 label: '封面',
@@ -2637,33 +2799,47 @@ class _LyricsPanel extends StatelessWidget {
                 dense: true,
                 onTap: onShowCover,
               ),
-              const Spacer(),
-              if (offset.abs() > 0.001) ...<Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.accentSoft,
-                    borderRadius: BorderRadius.circular(KesongRadius.pill),
-                  ),
-                  child: Text(
-                    '已校准 ${offset > 0 ? '+' : ''}${offset.toStringAsFixed(1)}s',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.accentInk,
-                      fontSize: 11,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: KesongSpace.xs,
+                runSpacing: 2,
+                children: <Widget>[
+                  if (offset.abs() > 0.001)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.accentSoft,
+                        borderRadius: BorderRadius.circular(KesongRadius.pill),
+                      ),
+                      child: Text(
+                        '已校准 ${offset > 0 ? '+' : ''}${offset.toStringAsFixed(1)}s',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.accentInk,
+                          fontSize: 11,
+                        ),
+                      ),
                     ),
+                  if (state.lyricStatus == LyricLoadStatus.ready &&
+                      !state.lyric.isEmpty)
+                    KesongPillChip(
+                      key: const ValueKey<String>('lyric-poster-entry'),
+                      label: '歌词海报',
+                      icon: Icons.auto_awesome_rounded,
+                      selected: false,
+                      dense: true,
+                      onTap: onPoster,
+                    ),
+                  KesongPillChip(
+                    label: '校准',
+                    icon: Icons.tune_rounded,
+                    selected: false,
+                    dense: true,
+                    onTap: onCalibrate,
                   ),
-                ),
-                const SizedBox(width: KesongSpace.xs),
-              ],
-              KesongPillChip(
-                label: '校准',
-                icon: Icons.tune_rounded,
-                selected: false,
-                dense: true,
-                onTap: onCalibrate,
+                ],
               ),
             ],
           ),
@@ -2820,7 +2996,7 @@ class _ErrorPanel extends StatelessWidget {
                   border: Border.all(color: colors.lineSoft),
                 ),
                 child: Text(
-                  detail!.trim(),
+                  formatResolveTraceForDisplay(detail),
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -2980,9 +3156,6 @@ class _ControlsRow extends StatelessWidget {
                             child: Transform.translate(
                               key: ValueKey<bool>(playing),
                               // play_arrow_rounded 字形包围盒实测比 38dp 图标框
-                              // 偏右约 1.6dp、纵向基本居中；这里只向左补 1dp，
-                              // 保留约 0.6dp 视觉右偏（旧代码额外下沉 2.5dp，
-                              // 让播放图标整体偏低）。暂停图标左右对称不补偿。
                               offset: playing
                                   ? Offset.zero
                                   : const Offset(-1, 0),

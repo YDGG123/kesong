@@ -6,11 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 /// 支持覆盖请求头的网络图片 Provider。
-///
-/// Flutter 自带 `NetworkImage` 写入自定义请求头时用的是 `headers.add()`，而
-/// dart:io 的 `HttpClient` 已经预置了 `User-Agent: Dart/x (dart:io)`，结果实际
-/// 发出两个 User-Agent；按 UA 拦截图床的 CDN（如网易云 `*.music.126.net`）仍会
-/// 判定为 Dart 客户端并返回 403。这里统一用 `headers.set()`，只发出浏览器 UA。
 @immutable
 class KesongNetworkImageProvider
     extends ImageProvider<KesongNetworkImageProvider> {

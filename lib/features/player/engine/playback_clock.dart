@@ -1,9 +1,6 @@
 import 'package:flutter/foundation.dart';
 
 /// 播放时钟：原生每 0.05s 给一次基准，Dart 侧按帧插值到当前位置。
-///
-/// 歌词自绘和进度条都读它，避免每个帧都跨平台取时间，也避免为了进度
-/// 频繁刷新 Riverpod 整页状态。
 class PlaybackClock extends ChangeNotifier {
   PlaybackClock({int Function()? nowMicros})
     : _nowMicros = nowMicros ?? _defaultNow;

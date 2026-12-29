@@ -573,9 +573,6 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 从发现页的独立入口卡片进入频道。
-  ///
-  /// 只切到该频道并预加载可选项目录（如 QQ 音乐猜你喜欢会默认选中默认项），
-  /// 不再自动开播：统一等用户在页面上点「开始收听」或选一个玩法后再播。
   Future<void> openChannel(FmMode mode) async {
     if (state.mode.id != mode.id) {
       if (state.active) stop();
@@ -1242,14 +1239,6 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 用户把一首歌标成「不喜欢」时由不喜欢流程调用。
-  ///
-  /// - 正在私人 FM 里播这首：个人频道发官方 `action=garbage` 反馈（替代切歌的 play 上报），
-  ///   把这首记进去重/exclude，防止官方再推；
-  /// - 把还没播的同款曲从待补队列与播放队列清掉；正在播就切下一首；
-  /// - 队列里没有下一首时（网易云私人漫游常一次只给一首）用垃圾桶反馈返回的新歌
-  ///   （或重新拉一批）接上并立刻切过去，不让已标不喜欢的歌继续播。
-  ///
-  /// 返回垃圾桶反馈是否成功，供「不喜欢」提示文案区分成功与失败。
   Future<FmDislikeOutcome> onTrackDisliked(Track track) async {
     final player = ref.read(playerControllerProvider);
     final current = player.track;

@@ -8,9 +8,6 @@ import '../../app/theme/tokens.dart';
 import 'kesong_pressable.dart';
 
 /// 吉祥物「酥酥」的姿态。
-///
-/// 设计约定：只出现在空态 / 引导 / 加载语境与封面卡探头里，不叠加在正文上；
-/// 同一页最多一处大插画。
 enum KesongMascotPose {
   /// 主形象：举着黑胶、戴奶油白耳机。
   hero('主形象'),

@@ -801,7 +801,7 @@ void main() {
       expect(bridge.calls, hasLength(1));
     });
 
-    test('iOS 下载后走系统分享交给 TrollStore，不调用 Android 安装', () async {
+    test('iOS 下载后走系统分享交给签名安装工具，不调用 Android 安装', () async {
       final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
       final network = _FakeNetwork()
         ..manifestText = _manifestText(
@@ -1638,7 +1638,8 @@ void main() {
       expect(find.text('v2.1.0'), findsOneWidget);
       expect(find.text('最新版：新增应用内更新。'), findsOneWidget);
       expect(find.textContaining('旧版：双主题上线'), findsNothing);
-      expect(find.textContaining('TrollStore'), findsWidgets);
+      expect(find.textContaining('签名安装工具'), findsWidgets);
+      expect(find.textContaining('TrollStore'), findsNothing);
 
       await tester.tap(find.text('查看更新历史'));
       await tester.pumpAndSettle();
@@ -1651,7 +1652,7 @@ void main() {
       expect(find.text('发现新版本'), findsOneWidget);
     });
 
-    testWidgets('iOS 下载完成后展示分享到 TrollStore 并调用分享通道', (tester) async {
+    testWidgets('iOS 下载完成后展示分享安装包并调用分享通道', (tester) async {
       final bytes = Uint8List.fromList(<int>[1, 2, 3, 4, 5]);
       final network = _FakeNetwork()
         ..manifestText = _manifestText(
@@ -1678,7 +1679,8 @@ void main() {
       await pumpUntilFound(tester, find.text('安装包已准备好'));
 
       expect(find.text('安装包已准备好'), findsOneWidget);
-      expect(find.text('分享到 TrollStore'), findsOneWidget);
+      expect(find.text('分享安装包'), findsOneWidget);
+      expect(find.textContaining('TrollStore'), findsNothing);
       expect(bridge.sharedPath, isNotNull);
       expect(bridge.sharedPath, endsWith('.ipa'));
       expect(bridge.installedPath, isNull);

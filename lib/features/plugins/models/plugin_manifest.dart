@@ -28,6 +28,7 @@ const Set<String> kKnownHostCapabilities = <String>{
   'library@1',
   'recommendations@1',
   'mutations@1',
+  'comments@1',
 };
 
 /// 已知权限（M-B 起全部开放）。
@@ -52,6 +53,7 @@ const Set<String> kHostCapabilitiesMc = <String>{
   'library@1',
   'recommendations@1',
   'mutations@1',
+  'comments@1',
 };
 
 /// 当前宿主支持的全部能力。
@@ -70,6 +72,7 @@ const Set<String> kReservedSourceIds = <String>{
   'qq',
   'kuwo',
   'vkeys',
+  'qqbackup',
   'haitang',
   'jbsou',
   'buguyy',
@@ -175,6 +178,29 @@ class PluginManifest {
 
   Iterable<String> get allSourceIds =>
       sources.map((source) => source.id).toList(growable: false);
+
+  /// 保留全部清单信息，仅替换来源声明（供旧洛雪脚本内存迁移使用）。
+  PluginManifest copyWithSources(List<PluginSourceDecl> nextSources) {
+    return PluginManifest(
+      id: id,
+      name: name,
+      version: version,
+      main: main,
+      hostRange: hostRange,
+      author: author,
+      description: description,
+      homepage: homepage,
+      repository: repository,
+      bugs: bugs,
+      updateURL: updateURL,
+      locales: locales,
+      permissions: permissions,
+      hosts: hosts,
+      secrets: secrets,
+      sources: List<PluginSourceDecl>.unmodifiable(nextSources),
+      kind: kind,
+    );
+  }
 
   bool hasPermission(String permission) => permissions.contains(permission);
 

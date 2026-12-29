@@ -17,9 +17,6 @@ import '../player/dislike_controller.dart';
 import '../player/models/disliked_track.dart';
 
 /// 「不喜欢的歌」管理页：查看、单首恢复推荐、清空。
-///
-/// 每个平台账号各自一份列表：登录哪个平台的账号，这份列表就是该平台官方
-/// 「不喜欢」的镜像，增删只会同步到当前账号，不会写到其他平台。
 class DislikedPage extends ConsumerStatefulWidget {
   const DislikedPage({super.key});
 

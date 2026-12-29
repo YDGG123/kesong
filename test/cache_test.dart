@@ -10,8 +10,10 @@ import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/cache_limit.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
 import 'package:kesong/features/library/models/library_models.dart';
+import 'package:kesong/features/player/data/community_resolvers.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/engine/player_engine.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
@@ -148,6 +150,10 @@ class _PlayerCacheHarness {
     FakeCacheNative? native,
     void Function(FakeKugouClient client)? configure,
     int? limit,
+    Duration? lowFallbackGrace,
+    List<CommunityResolver> resolvers = const <CommunityResolver>[],
+    Duration? backgroundUpgradeGrace,
+    Duration? nextTrackPrefetchGrace,
   }) : store = store ?? MemoryKeyValueStore(),
        native = native ?? FakeCacheNative(),
        engine = FakePlayerEngine(),
@@ -163,7 +169,21 @@ class _PlayerCacheHarness {
         playbackClockProvider.overrideWithValue(clock),
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
-        musicCatalogProvider.overrideWithValue(buildTestCatalog(kugou: kugou)),
+        if (backgroundUpgradeGrace != null)
+          backgroundCacheUpgradeGraceProvider.overrideWithValue(
+            backgroundUpgradeGrace,
+          ),
+        if (nextTrackPrefetchGrace != null)
+          nextTrackPrefetchGraceProvider.overrideWithValue(
+            nextTrackPrefetchGrace,
+          ),
+        musicCatalogProvider.overrideWithValue(
+          buildTestCatalog(
+            kugou: kugou,
+            resolvers: resolvers,
+            lowFallbackGrace: lowFallbackGrace,
+          ),
+        ),
         sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
       ],
     );
@@ -1470,7 +1490,7 @@ void main() {
       expect(h.state.status, PlaybackStatus.playing);
     });
 
-    test('已下载保留的标准缓存：无损偏好直接本地播放，不再在线升级', () async {
+    test('已下载保留的标准缓存：无损偏好先本地播放，后台升级后替换缓存且保持已下载', () async {
       final store = MemoryKeyValueStore();
       final native = FakeCacheNative();
       native.putFile(kTrackA.id, 1000000);
@@ -1494,7 +1514,7 @@ void main() {
           kugou.onResolve = (track) async {
             resolves++;
             return const PlayUrl(
-              url: 'https://example.test/should-not.flac',
+              url: 'https://example.test/upgraded.flac',
               format: 'flac',
               bitrate: 999000,
             );
@@ -1507,13 +1527,77 @@ void main() {
           .setQualityPreference(AudioQualityPreference.lossless);
 
       await h.controller.playTrack(kTrackA);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await _waitFor(
+        () => h.cache.entries[kTrackA.id]?.bitrate == 999000,
+        reason: '已下载的低档缓存也应按偏好后台升级',
+      );
 
-      expect(resolves, 0);
+      expect(resolves, 1);
       expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
       expect(h.state.status, PlaybackStatus.playing);
       expect(h.state.resolverName, '离线缓存');
       expect(h.cache.entries[kTrackA.id]!.downloaded, isTrue);
+    });
+
+    test('后台升级使用专用长宽限：不被普通 6 秒低品宽限提前截断', () async {
+      final store = MemoryKeyValueStore();
+      final native = FakeCacheNative();
+      native.putFile(kTrackA.id, 1000000);
+      await store.setString(
+        kCacheIndexKey,
+        jsonEncode(<String, Object?>{
+          kTrackA.id: _entry(
+            kTrackA,
+            file: '/fake/audio/kugou_hashA.m4a',
+            kbps: 128,
+            bitrate: 128000,
+          ).toJson(),
+        }),
+      );
+      final h = _PlayerCacheHarness(
+        store: store,
+        native: native,
+        // 普通播放的低品宽限故意设得很短；后台升级应走自己的长宽限。
+        lowFallbackGrace: const Duration(milliseconds: 100),
+        backgroundUpgradeGrace: const Duration(milliseconds: 700),
+        resolvers: <CommunityResolver>[
+          _DelayedResolver(
+            name: '慢补源',
+            delay: const Duration(milliseconds: 260),
+            url: const PlayUrl(
+              url: 'https://example.test/slow-320.mp3',
+              format: 'mp3',
+              bitrate: 320000,
+            ),
+          ),
+        ],
+        configure: (kugou) {
+          kugou.onResolve = (track) async => const PlayUrl(
+            url: 'https://example.test/official-128.mp3',
+            format: 'mp3',
+            bitrate: 128000,
+          );
+        },
+      );
+      await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.high);
+
+      await h.controller.playTrack(kTrackA);
+      expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
+      expect(h.state.status, PlaybackStatus.playing);
+      await _waitFor(
+        () => h.cache.entries[kTrackA.id]?.bitrate == 320000,
+        reason: '后台升级长宽限内等到的 320K 应替换 128K 缓存',
+      );
+      expect(
+        h.cache.entries[kTrackA.id]!.isUpgradeSkippedRecently(
+          AudioQualityPreference.high,
+        ),
+        isFalse,
+      );
+      expect(h.engine.loads.length, 1, reason: '后台升级不应打断当前本地播放');
     });
 
     test('后台升级只返回同档：保留本地缓存并记下跳过 TTL，第二次播放不再取流', () async {
@@ -1567,7 +1651,63 @@ void main() {
       expect(h.engine.loads.last.url, 'file:///fake/audio/kugou_hashA.m4a');
     });
 
-    test('后台升级失败或超时也写跳过 TTL：本地继续播，第二次播放不再取流', () async {
+    test('下一首预取也走专用长宽限：不被普通 100ms 低品宽限截断拿到 320K', () async {
+      final h = _PlayerCacheHarness(
+        store: MemoryKeyValueStore(),
+        native: FakeCacheNative(),
+        lowFallbackGrace: const Duration(milliseconds: 100),
+        nextTrackPrefetchGrace: const Duration(milliseconds: 700),
+        resolvers: <CommunityResolver>[
+          _DelayedResolver(
+            name: '慢补源',
+            delay: const Duration(milliseconds: 260),
+            url: const PlayUrl(
+              url: 'https://example.test/prefetch-320.mp3',
+              format: 'mp3',
+              bitrate: 320000,
+            ),
+          ),
+        ],
+        configure: (kugou) {
+          kugou.onResolve = (track) async => const PlayUrl(
+            url: 'https://example.test/official-128.mp3',
+            format: 'mp3',
+            bitrate: 128000,
+          );
+        },
+      );
+      await h.boot();
+      h.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.high);
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+      );
+      expect(
+        h.engine.loads.single.url,
+        'https://example.test/official-128.mp3',
+      );
+
+      // 剩余 23 秒触发预取下一首。
+      h.engine.emit(
+        const EngineTimeEvent(position: 200, duration: 223, playing: true),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 420));
+      h.engine.emit(const EngineEndedEvent());
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(h.state.track, kTrackB);
+      expect(h.state.status, PlaybackStatus.playing);
+      expect(
+        h.engine.loads.last.url,
+        'https://example.test/prefetch-320.mp3',
+        reason: '预取长宽限内等到的 320K 应被切歌直接复用',
+      );
+    });
+
+    test('后台升级失败不写跳过标记：本地继续播，第二次播放会重新尝试升级', () async {
       final store = MemoryKeyValueStore();
       final native = FakeCacheNative();
       native.putFile(kTrackA.id, 1000000);
@@ -1601,14 +1741,12 @@ void main() {
       await h.controller.playTrack(kTrackA);
       expect(h.engine.loads.single.url, 'file:///fake/audio/kugou_hashA.m4a');
       expect(h.state.status, PlaybackStatus.playing);
-      await _waitFor(
-        () => h.cache.entries[kTrackA.id]?.upgradeSkippedFor == 'lossless',
-        reason: '后台升级失败后也要写入跳过标记',
-      );
+      await _waitFor(() => resolves == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(h.cache.entries[kTrackA.id]!.upgradeSkippedFor, isNull);
 
       await h.controller.playTrack(kTrackA);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(resolves, 1);
+      await _waitFor(() => resolves == 2, reason: '失败不算无改善，下次播放应再次尝试后台升级');
       expect(h.state.status, PlaybackStatus.playing);
     });
 
@@ -1929,4 +2067,28 @@ void main() {
       expect(h.cache.downloadedCount, 0);
     });
   });
+}
+
+class _DelayedResolver implements CommunityResolver {
+  _DelayedResolver({
+    required this.name,
+    required this.delay,
+    required this.url,
+  });
+
+  @override
+  final String name;
+  @override
+  String get id => name;
+  @override
+  Set<MusicSource> get supports => <MusicSource>{MusicSource.kugou};
+
+  final Duration delay;
+  final PlayUrl url;
+
+  @override
+  Future<PlayUrl> resolve(Track track) async {
+    await Future<void>.delayed(delay);
+    return url;
+  }
 }

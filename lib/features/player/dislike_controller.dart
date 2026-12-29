@@ -145,11 +145,6 @@ class DislikeOutcome {
 }
 
 /// 「不喜欢的歌」控制器（私人 FM / 每日推荐的黑名单）。
-///
-/// 每个平台账号各自一份列表，按 [activeAccountProvider] 的 `sourceId` 隔离：
-/// 当前用哪个平台的账号，就只展示、只读写、只同步到该平台官方的「不喜欢」，
-/// 不会写到其他平台。后续新增平台只要插件实现 `mutations@1` 的
-/// `getDislikes` / `editDislikes` 就会自动接入同一套隔离逻辑。
 final dislikeControllerProvider =
     NotifierProvider<DislikeController, DislikeState>(DislikeController.new);
 
@@ -408,9 +403,6 @@ class DislikeController extends Notifier<DislikeState> {
   }
 
   /// 把当前歌曲对应到当前账号来源官方曲库里的同款（拿官方条目标识）。
-  ///
-  /// 当前歌曲本身就来自这个来源且带官方 id 时直接用；否则用当前来源的搜索
-  /// 客户端按「歌名 + 歌手」匹配。任何来源（酷狗、QQ、后续新增平台）都走这里。
   Future<Track?> _matchSourceTrack(Track track, String sourceId) async {
     if (track.source.id == sourceId &&
         trackOfficialDislikeRef(track).isNotEmpty) {

@@ -1488,9 +1488,9 @@ lx.on('request', function (payload) {
       );
       File('${dir.path}/ids.json').writeAsStringSync(
         jsonEncode(<String, String>{
-          'tx': lxSourceIdFor('lx-demo', 'tx'),
-          'kg': lxSourceIdFor('lx-demo', 'kg'),
-          'kw': lxSourceIdFor('lx-demo', 'kw'),
+          'tx': lxSourceIdFor('lx-demo'),
+          'kg': lxSourceIdFor('lx-demo'),
+          'kw': lxSourceIdFor('lx-demo'),
         }),
       );
       File('${dir.path}/harness.js').writeAsStringSync(_shimNodeHarness);
@@ -1674,7 +1674,7 @@ lx.on('request', function (payload) {
         ),
       );
       File('${dir.path}/ids.json').writeAsStringSync(
-        jsonEncode(<String, String>{'tx': lxSourceIdFor('lx-err-demo', 'tx')}),
+        jsonEncode(<String, String>{'tx': lxSourceIdFor('lx-err-demo')}),
       );
       File('${dir.path}/harness.js').writeAsStringSync(_shimErrSummaryHarness);
 
@@ -1937,7 +1937,19 @@ function lastTypes() {
   }
   assert(actRaw && JSON.parse(actRaw).ok === true, 'activate 失败: ' + actRaw);
   const sources = JSON.parse(globalThis.__ks_dump_sources());
-  assert(sources.length === 3, '预期注册 3 个平台来源，实际 ' + sources.length);
+  assert(sources.length === 1, '一个洛雪脚本只应注册 1 个来源，实际 ' + sources.length);
+  const lxSource = sources[0];
+  assert(lxSource.id === ids.tx, '洛雪单来源 id 应为脚本统一来源 id: ' + lxSource.id);
+  const lxCap = lxSource.capabilities['playback.audio@1'] || {};
+  const lxConstants = lxCap.constants || {};
+  assert(
+    JSON.stringify(lxConstants.foreignSources || []) === JSON.stringify(['qq', 'kugou', 'kuwo']),
+    '洛雪单来源 foreignSources 应合并脚本所有平台: ' + JSON.stringify(lxConstants.foreignSources)
+  );
+  assert(
+    JSON.stringify(lxConstants.qualities || []) === JSON.stringify(['standard', 'high', 'lossless']),
+    '洛雪单来源 qualities 应合并脚本所有平台: ' + JSON.stringify(lxConstants.qualities)
+  );
 
   const songTx = {
     id: '003abc', title: '晴天', artists: [{ name: '周杰伦' }],

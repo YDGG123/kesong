@@ -247,10 +247,12 @@ lx.send(lx.EVENT_NAMES.inited, {});
       expect(a, matches(RegExp(r'^lx-[0-9a-f]{8}$')));
       expect(a, b);
       expect(a, isNot(c));
-      expect(lxSourceIdFor(a, 'tx'), '$a-tx');
-      expect(lxSourceDisplayName('宇宙音源', 'tx'), '宇宙音源·QQ音乐');
-      expect(lxSourceShortName('宇宙音源', 'kg'), '宇宙酷狗');
-      expect(lxSourceShortName('很长很长很长的脚本名', 'kw'), '很长酷我');
+      expect(lxSourceIdFor(a), a);
+      expect(lxSourceDisplayName('宇宙音源'), '宇宙音源');
+      expect(lxSourceShortName('宇宙音源'), '宇宙音源');
+      expect(lxSourceShortName('很长很长很长的脚本名'), '很长很长');
+      expect(lxSourceDisplayName('  '), '洛雪音源');
+      expect(lxSourceShortName('  '), '洛雪');
     });
 
     test('清单 JSON 通过 PluginManifest.parse 并标记为洛雪脚本', () {
@@ -273,7 +275,9 @@ lx.send(lx.EVENT_NAMES.inited, {});
       expect(json['hosts'], <String>['*']);
       final manifest = PluginManifest.parse(json);
       expect(manifest.isLxScript, isTrue);
-      expect(manifest.sources.single.id, 'lx-12345678-tx');
+      expect(manifest.sources.single.id, 'lx-12345678');
+      expect(manifest.sources.single.name, '宇宙音源');
+      expect(manifest.sources.single.shortName, '宇宙音源');
       expect(manifest.sources.single.requires, <String>['playback.audio@1']);
 
       final config = buildLxRuntimeConfigSources(
@@ -287,6 +291,7 @@ lx.send(lx.EVENT_NAMES.inited, {});
         ],
       );
       expect(config.single['platform'], 'tx');
+      expect(config.single['id'], 'lx-12345678');
       expect(config.single['foreignSources'], <String>['qq']);
       expect(config.single['qualities'], <String>['standard', 'high']);
       expect(config.single['tierOfQuality'], <String, String>{
@@ -332,6 +337,83 @@ lx.send(lx.EVENT_NAMES.inited, {});
       );
       expect(kgConfig.single['musicInfoIdFields'], <String>['hash']);
       expect(kgConfig.single['musicInfoTypesHash'], isTrue);
+    });
+
+    test('一个洛雪脚本声明多个平台时仍只有一个来源；旧版按平台拆分的清单可收敛为单来源', () {
+      const platforms = <LxPlatformSource>[
+        LxPlatformSource(
+          platform: 'tx',
+          displayName: 'QQ音乐',
+          qualities: <String>['128k', '320k', 'flac'],
+        ),
+        LxPlatformSource(
+          platform: 'kg',
+          displayName: '酷狗音乐',
+          qualities: <String>['128k', '320k'],
+        ),
+      ];
+      final manifest = PluginManifest.parse(
+        buildLxManifestJson(
+          name: '拾光音源',
+          pluginId: 'lx-abcd1234',
+          version: '1.0.0',
+          platforms: platforms,
+        ),
+      );
+      expect(manifest.sources, hasLength(1));
+      expect(manifest.sources.single.id, 'lx-abcd1234');
+      expect(manifest.sources.single.name, '拾光音源');
+      final config = buildLxRuntimeConfigSources(
+        pluginId: 'lx-abcd1234',
+        platforms: platforms,
+      );
+      expect(config, hasLength(2));
+      expect(config.map((item) => item['id']).toSet(), <Object?>{
+        'lx-abcd1234',
+      });
+      expect(config[0]['foreignSources'], <String>['qq']);
+      expect(config[1]['foreignSources'], <String>['kugou']);
+
+      // 旧版按平台拆成多个来源的已安装清单：内存迁移为一个来源，不改写磁盘文件。
+      final legacy = PluginManifest.parse(<String, Object?>{
+        'plugin': 1,
+        'kind': 'lx-script',
+        'id': 'lx-legacy01',
+        'name': '拾光音源',
+        'version': '1.0.0',
+        'main': 'index.js',
+        'permissions': <String>['net'],
+        'hosts': <String>['*'],
+        'sources': <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'lx-legacy01-tx',
+            'name': '拾光音源·QQ音乐',
+            'shortName': '拾光QQ',
+            'requires': <String>['playback.audio@1'],
+          },
+          <String, Object?>{
+            'id': 'lx-legacy01-wy',
+            'name': '拾光音源·网易云音乐',
+            'shortName': '拾光网易云',
+            'requires': <String>['playback.audio@1'],
+          },
+        ],
+      });
+      expect(legacy.sources, hasLength(2));
+      final normalized = normalizeLxScriptManifest(legacy);
+      expect(normalized.sources, hasLength(1));
+      expect(normalized.sources.single.id, 'lx-legacy01');
+      expect(normalized.sources.single.name, '拾光音源');
+      expect(normalized.sources.single.shortName, '拾光音源');
+      expect(normalized.sources.single.requires, <String>['playback.audio@1']);
+      // 已收敛的清单再次处理保持不变。
+      expect(
+        identical(normalizeLxScriptManifest(normalized), normalized),
+        isTrue,
+      );
+      // 普通插件清单不受影响。
+      final normal = PluginManifest.parse(sampleManifestMap());
+      expect(identical(normalizeLxScriptManifest(normal), normal), isTrue);
     });
 
     test('普通插件清单 kind 缺省为 plugin；未知 kind 被拒绝；普通包不能伪装 lx-script', () {
@@ -877,6 +959,7 @@ lx.send(lx.EVENT_NAMES.inited, {});
           .replaceFirst(RegExp(r';$'), '');
       final config = jsonDecode(configJson) as Map<String, dynamic>;
       final source = (config['sources'] as List).single as Map<String, dynamic>;
+      expect(source['id'], 'lx-demo');
       expect(source['candidates'], <String, dynamic>{
         'standard': <String>['128k', '320k'],
         'high': <String>['320k', 'flac', '128k'],

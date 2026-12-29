@@ -80,7 +80,7 @@ class MusicCatalog {
     this.lyricFallback,
     this.raceTimeout = const Duration(seconds: 18),
     this.highFallbackGrace = const Duration(seconds: 7),
-    this.lowFallbackGrace = const Duration(seconds: 3),
+    this.lowFallbackGrace = const Duration(seconds: 6),
     this.preferredQualityGrace = const Duration(milliseconds: 800),
     this.losslessFirstWindow = const Duration(milliseconds: 2000),
     this.resolverWaveSize = 2,
@@ -108,9 +108,6 @@ class MusicCatalog {
   final Duration preferredQualityGrace;
 
   /// 降级兜底宽限：偏好无损/高品，但首轮只有低于偏好档位的完整流（如偏好无损却只拿到
-  /// 128K 标准，或偏好高品只拿到 128K）时，最多再等多久更高档位（默认 3 秒）。
-  /// 到点即用已拿到的完整流开播并取消慢候选，避免一个卡住的补源把起播拖到 12~18 秒；
-  /// 传 null 或 Duration.zero 可关闭。
   final Duration? lowFallbackGrace;
 
   /// 无损偏好起播时的「跨源无损优先窗口」：同源链与跨源酷狗无损快探并行，
@@ -211,9 +208,6 @@ class MusicCatalog {
   }
 
   /// 顺着「主源 → alts → 现场搜索其他源」依次试：
-  /// 每个源内部按会员预判走「会员官方优先，失败/降级再补源」或「官方与补源并发」；
-  /// 并发取流时优先命中用户设定音质档位；先拿到更高档位时短暂宽限等偏好档位，
-  /// 等不到再按兜底顺序开播，低于设定档位只当降级兜底。
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
@@ -222,6 +216,7 @@ class MusicCatalog {
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
     bool enableCrossSourceLossless = false,
+    Duration? fallbackGraceOverride,
     void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     final log = KesongLog.instance;
@@ -250,7 +245,8 @@ class MusicCatalog {
     if (preference == AudioQualityPreference.lossless &&
         enableCrossSourceLossless &&
         clients[MusicSource.kugou] != null &&
-        losslessFirstWindow > Duration.zero) {
+        losslessFirstWindow > Duration.zero &&
+        fallbackGraceOverride == null) {
       final fast = await _resolveLosslessFirst(
         track,
         initialTried: tried,
@@ -287,6 +283,15 @@ class MusicCatalog {
       onPreferredOfficialFailed: onPreferredOfficialFailed,
       attemptId: attemptId,
       onOfficialFallback: onOfficialFallback,
+      // 酷狗会员有效时参与跨源首发：QQ/网易云歌曲直接拿酷狗 VIP 官方线路竞速。
+      // 无损偏好走上面的跨源无损窗口；后台缓存升级（带宽限覆盖）则统一走竞速并包含酷狗线路。
+      crossSourceVipLine:
+          enableCrossSourceLossless &&
+          (preference != AudioQualityPreference.lossless ||
+              fallbackGraceOverride != null) &&
+          track.source != MusicSource.kugou &&
+          clients[MusicSource.kugou] != null,
+      fallbackGraceOverride: fallbackGraceOverride,
     );
     if (first.full != null) {
       final tagged = _withLineInfo(first.full!, track);
@@ -720,13 +725,6 @@ class MusicCatalog {
   }
 
   /// 同源链失败后的跨平台补源阶段。
-  ///
-  /// 约束：
-  /// - 只使用插件/LX 解析器作为线路提供者，绝不调用宿主官方 clients；
-  /// - 优先使用原曲 alts 作为候选，没有可用候选时才按需搜索其他可搜索平台；
-  /// - 每个目标平台最多 1 个候选，单次最多尝试 [crossPlatformMaxPlatforms] 个平台；
-  /// - 匹配必须高置信（歌名 + 歌手 + 时长 + 版本噪声），宁可失败不播错歌；
-  /// - 原曲 Track 不被替换，只在结果里记录实际线路字段。
   Future<ResolvedPlay?> _resolveCrossPlatform(
     Track origin,
     AudioQualityPreference preference, {
@@ -1158,8 +1156,11 @@ class MusicCatalog {
     String? attemptId,
     Duration? raceTimeoutOverride,
     void Function(ResolvedPlay play)? onOfficialFallback,
+    bool crossSourceVipLine = false,
+    Duration? fallbackGraceOverride,
   }) async {
     ResolvedPlay? partial;
+    var firstTarget = true;
     for (final target in chain) {
       if (tried.contains(target.source)) continue;
       tried.add(target.source);
@@ -1171,7 +1172,14 @@ class MusicCatalog {
         attemptId: attemptId,
         raceTimeoutOverride: raceTimeoutOverride,
         onOfficialFallback: onOfficialFallback,
+        includeCrossSourceKugouVip:
+            crossSourceVipLine &&
+            firstTarget &&
+            target.source != MusicSource.kugou &&
+            clients[MusicSource.kugou] != null,
+        fallbackGraceOverride: fallbackGraceOverride,
       );
+      firstTarget = false;
       if (attempt.error != null) errors.add(attempt.error!);
       if (attempt.full != null) {
         final full = attempt.full!;
@@ -1203,6 +1211,8 @@ class MusicCatalog {
     bool includeOfficial = true,
     bool losslessCapableResolversOnly = false,
     bool lineProvidersOnly = false,
+    bool includeCrossSourceKugouVip = false,
+    Duration? fallbackGraceOverride,
     void Function(ResolvedPlay play)? onOfficialFallback,
   }) async {
     final log = KesongLog.instance;
@@ -1467,6 +1477,18 @@ class MusicCatalog {
       );
     }
 
+    final crossSourceVipSpec =
+        includeCrossSourceKugouVip &&
+            target.source != MusicSource.kugou &&
+            clients[MusicSource.kugou] != null
+        ? _crossSourceKugouVipSpec(
+            order: includeOfficial ? 1 : 0,
+            origin: target,
+            preference: preference,
+            attemptId: attemptId,
+          )
+        : null;
+
     // 会员（活跃且未过期）：官方优先，不为正常播放主动给补源加压；
     // 官方失败、只给片段或明确低于设定音质时，再并发补源并保留官方兜底。
     if (includeOfficial && preferOfficial && client != null) {
@@ -1494,7 +1516,7 @@ class MusicCatalog {
       if (official.error != null || official.url?.partial == true) {
         onPreferredOfficialFailed?.call(target.source);
       }
-      if (matchedResolvers.isEmpty) {
+      if (matchedResolvers.isEmpty && crossSourceVipSpec == null) {
         final trace = _traceLines(
           <_CandidateSpec>[officialSpec],
           <int, _CandidateResult>{0: official},
@@ -1508,15 +1530,18 @@ class MusicCatalog {
           resolverAttempts: 0,
         );
       }
+      final vipCount = crossSourceVipSpec == null ? 0 : 1;
       final resolverSpecs = <_CandidateSpec>[
+        ?crossSourceVipSpec,
         for (var index = 0; index < matchedResolvers.length; index++)
-          resolverSpec(index + 1, matchedResolvers[index]),
+          resolverSpec(index + 1 + vipCount, matchedResolvers[index]),
       ];
       final race = await _race(
         resolverSpecs,
         preference,
         attemptId: attemptId,
         timeout: raceTimeoutOverride,
+        fallbackGraceOverride: fallbackGraceOverride,
         onOfficialReady: (result) {
           if (result.isFull) {
             onOfficialFallback?.call(
@@ -1549,10 +1574,12 @@ class MusicCatalog {
     }
 
     // 非会员或会员状态未知：官方与补源直接并发，不等待官方失败再补源。
+    final vipCount = crossSourceVipSpec == null ? 0 : 1;
     final specs = <_CandidateSpec>[
       if (includeOfficial) officialSpec,
+      ?crossSourceVipSpec,
       for (var index = 0; index < matchedResolvers.length; index++)
-        resolverSpec(index + 1, matchedResolvers[index]),
+        resolverSpec(index + 1 + vipCount, matchedResolvers[index]),
     ];
     if (specs.isEmpty) {
       return _TrackAttempt(
@@ -1565,6 +1592,7 @@ class MusicCatalog {
       preference,
       attemptId: attemptId,
       timeout: raceTimeoutOverride,
+      fallbackGraceOverride: fallbackGraceOverride,
       onOfficialReady: (result) {
         if (result.isFull) {
           onOfficialFallback?.call(
@@ -1589,6 +1617,171 @@ class MusicCatalog {
       trace: trace,
       clientMissing: client == null,
       resolverAttempts: matchedResolvers.length,
+    );
+  }
+
+  /// 跨源酷狗 VIP 官方线路：用已登录且会员有效的酷狗官方，按歌名+歌手+时长+版本
+  /// 高置信匹配同曲后直接官方取流，参与同源竞速。
+  _CandidateSpec _crossSourceKugouVipSpec({
+    required int order,
+    required Track origin,
+    required AudioQualityPreference preference,
+    required String? attemptId,
+  }) {
+    final cancel = _CancelState();
+    const traceName = '酷狗音乐官方线路';
+    final log = KesongLog.instance;
+    return _CandidateSpec(
+      order: order,
+      resolverName: null,
+      timeoutLine: '$traceName：超时',
+      cancelState: cancel,
+      run: () async {
+        final stopwatch = Stopwatch()..start();
+        final kugou = clients[MusicSource.kugou];
+        if (kugou == null) {
+          return _CandidateResult(
+            order: order,
+            traceName: traceName,
+            error: '还没有接入酷狗音乐',
+            traceLines: const <String>['$traceName：还没有接入'],
+          );
+        }
+        Track? match;
+        try {
+          final search = await kugou
+              .search(origin.title, page: 1, pageSize: 10)
+              .timeout(const Duration(milliseconds: 3000));
+          for (final candidate in search.tracks) {
+            if (candidate.source != MusicSource.kugou) continue;
+            if (crossPlatformMatcher.isHighConfidenceMatch(origin, candidate)) {
+              match = candidate.copyWith(alts: const <Track>[]);
+              break;
+            }
+          }
+        } catch (error) {
+          if (cancel.cancelled) {
+            return _CandidateResult(
+              order: order,
+              traceName: traceName,
+              error: '已取消',
+            );
+          }
+          final message = _message(error);
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$traceName：搜索失败 · $message',
+            fields: <String, Object?>{
+              'candidate': traceName,
+              'source': origin.source.id,
+              'viaSource': MusicSource.kugou.id,
+              'status': 'search_failed',
+              'error': message,
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          return _CandidateResult(
+            order: order,
+            traceName: traceName,
+            error: '搜索失败：$message',
+            traceLines: <String>['$traceName：搜索失败'],
+          );
+        }
+        if (match == null) {
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$traceName：没搜到高置信匹配',
+            fields: <String, Object?>{
+              'candidate': traceName,
+              'source': origin.source.id,
+              'viaSource': MusicSource.kugou.id,
+              'status': 'unmatched',
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          return _CandidateResult(
+            order: order,
+            traceName: traceName,
+            error: '没搜到高置信匹配',
+            traceLines: const <String>['$traceName：没搜到高置信匹配'],
+          );
+        }
+        final matched = match;
+        try {
+          final url = kugou is QualityAwareSourceClient
+              ? await (kugou as QualityAwareSourceClient).resolveWithQuality(
+                  matched,
+                  preference,
+                )
+              : await kugou.resolve(matched);
+          if (cancel.cancelled) {
+            return _CandidateResult(
+              order: order,
+              traceName: traceName,
+              error: '已取消',
+            );
+          }
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$traceName：${url.partial ? '只给到试听片段' : '成功'}',
+            fields: <String, Object?>{
+              'candidate': traceName,
+              'source': origin.source.id,
+              'viaSource': MusicSource.kugou.id,
+              'matchedRef': matched.ref,
+              'status': url.partial ? 'partial' : 'ok',
+              'bitrate': url.bitrate,
+              'format': url.format,
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          return _CandidateResult(
+            order: order,
+            traceName: traceName,
+            url: url,
+            via: matched,
+            traceLines: <String>[
+              '$traceName：${url.partial ? '只给到试听片段' : '成功'}',
+            ],
+          );
+        } catch (error) {
+          if (cancel.cancelled) {
+            return _CandidateResult(
+              order: order,
+              traceName: traceName,
+              error: '已取消',
+            );
+          }
+          final message = _message(error);
+          log.info(
+            'resolve',
+            'resolve.candidate',
+            message: '$traceName：$message',
+            fields: <String, Object?>{
+              'candidate': traceName,
+              'source': origin.source.id,
+              'viaSource': MusicSource.kugou.id,
+              'matchedRef': matched.ref,
+              'status': 'failed',
+              'error': message,
+              'elapsedMs': stopwatch.elapsedMilliseconds,
+            },
+            attemptId: attemptId,
+          );
+          return _CandidateResult(
+            order: order,
+            traceName: traceName,
+            error: message,
+            traceLines: <String>['$traceName：$message'],
+          );
+        }
+      },
     );
   }
 
@@ -1677,6 +1870,7 @@ class MusicCatalog {
     AudioQualityPreference preference, {
     String? attemptId,
     Duration? timeout,
+    Duration? fallbackGraceOverride,
     void Function(_CandidateResult result)? onOfficialReady,
   }) async {
     final log = KesongLog.instance;
@@ -1927,7 +2121,7 @@ class MusicCatalog {
       }());
     }
 
-    final fallbackGrace = highFallbackGrace;
+    final fallbackGrace = fallbackGraceOverride ?? highFallbackGrace;
     if (fallbackGrace != null &&
         fallbackGrace > Duration.zero &&
         preference == AudioQualityPreference.lossless &&
@@ -1958,7 +2152,7 @@ class MusicCatalog {
       });
     }
 
-    final lowGrace = lowFallbackGrace;
+    final lowGrace = fallbackGraceOverride ?? lowFallbackGrace;
     if (lowGrace != null && lowGrace > Duration.zero && specs.length > 1) {
       lowFallbackTimer = Timer(lowGrace, () {
         if (done.isCompleted) return;
@@ -2118,7 +2312,7 @@ class MusicCatalog {
       return _TrackAttempt(
         full: ResolvedPlay(
           url: effectiveUrl,
-          via: target,
+          via: chosen.via ?? target,
           resolverName: chosen.resolverName,
           trace: trace,
         ),
@@ -2136,7 +2330,7 @@ class MusicCatalog {
       return _TrackAttempt(
         partial: ResolvedPlay(
           url: chosen.url!,
-          via: target,
+          via: chosen.via ?? target,
           resolverName: chosen.resolverName,
           trace: trace,
         ),
@@ -2211,11 +2405,6 @@ class MusicCatalog {
   }
 
   /// 无损偏好下首轮只拿到低档（如 320K）时的后台补源。
-  ///
-  /// 为把请求量压到最低，只去尚未尝试过的跨源搜索同曲（最多 [maxAlternativeSources]
-  /// 个源、每源 1 次搜索），再对匹配到的替代曲做精简无损竞速（每曲 1 官方 + 最多
-  /// [maxResolversPerAlternative] 个补源）。只有拿到非试听、实测达到无损档（rank >= 3）
-  /// 的链接才返回；搜不到或只拿到低档一律返回 null，绝不把低档当无损换流。
   Future<ResolvedPlay?> resolveLosslessFromAlternatives(
     Track track, {
     Set<MusicSource>? excludeSources,
@@ -2554,6 +2743,7 @@ class _CandidateResult {
     required this.traceName,
     this.resolverName,
     this.url,
+    this.via,
     this.fallbackBitrate,
     this.error,
     this.traceLines = const <String>[],
@@ -2563,6 +2753,9 @@ class _CandidateResult {
   final String traceName;
   final String? resolverName;
   final PlayUrl? url;
+
+  /// 跨源官方线路命中时记录实际取流的对端曲目，让线路信息与歌词来源跟着走。
+  final Track? via;
 
   /// 解析器声明了最高档位但没回报真实码率时的兜底码率（仅 full 使用）。
   final int? fallbackBitrate;

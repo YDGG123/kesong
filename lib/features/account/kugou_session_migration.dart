@@ -17,9 +17,6 @@ const String _kLoginIdentityConcept = 'concept';
 const String kKugouPlayAuthCacheKey = 'kesong.playauth.v1';
 
 /// 把内置账号里的酷狗旧会话一次性转存为 `account.kugou` secrets，并作废旧
-/// `kesong.playauth.v1` 播放授权缓存（由插件按自己的命名空间重建）。
-///
-/// 旧会话保留在安全存储里；迁移只写一次，失败可重试。
 class KugouLegacySessionMigrator {
   KugouLegacySessionMigrator({
     required this.sessionStore,
