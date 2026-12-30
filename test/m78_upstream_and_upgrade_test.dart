@@ -703,32 +703,6 @@ void main() {
       expect(result.url.bitrate, 1662000);
       expect(vkeys.calls, 1);
     });
-
-    test('后台同源补无损 resolveLosslessFromAlternatives 同样跳过冷却补源', () async {
-      final coolingVkeys = _CoolingAwareResolver(
-        'plugin:kesong-vkeys:qq',
-        'vkeys',
-        (_) async => throw StateError('cooling'),
-        cooling: true,
-      );
-      final yuzhou = _CatalogFakeResolver('lx:yuzhou', '宇宙音源·QQ音乐', (_) async {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        return _flac;
-      });
-      final catalog = MusicCatalog(
-        clients: const <MusicSource, MusicSourceClient>{},
-        resolvers: <CommunityResolver>[coolingVkeys, yuzhou],
-      );
-      final found = await catalog.resolveLosslessFromAlternatives(
-        _qqTrack('bg-1'),
-        maxAlternativeSources: 0,
-        budget: const Duration(seconds: 4),
-      );
-      expect(found, isNotNull);
-      expect(found!.url.bitrate, 1662000);
-      expect(coolingVkeys.calls, 0);
-      expect(yuzhou.calls, 1);
-    });
   });
 
   group('M78 竞速收尾日志区分 cancelled 与 unstarted', () {
@@ -817,26 +791,5 @@ void main() {
       if (!never1.isCompleted) never1.complete(_flac);
       if (!never2.isCompleted) never2.complete(_flac);
     });
-  });
-
-  group('M78 iOS 原生无缝换流超时公式防回归', () {
-    test(
-      'KesongPlayerCore.swift 先把 timeoutMs 除 1000 再做 min/max 截断，不被恒压成 1 秒',
-      () {
-        final source = File('ios/Runner/KesongPlayerCore.swift')
-            .readAsStringSync();
-        expect(
-          source,
-          contains('let timeoutSec = max(1.0, min(20.0, timeoutMs / 1000.0))'),
-        );
-        expect(
-          source.contains(
-            'min(20.0, (args["timeoutMs"] as? NSNumber)?.doubleValue ?? 8000) / 1000.0',
-          ),
-          isFalse,
-          reason: '旧括号写法会先把毫秒截成 20 再除 1000，导致超时恒为 1 秒',
-        );
-      },
-    );
   });
 }

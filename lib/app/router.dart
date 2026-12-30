@@ -11,6 +11,7 @@ import '../features/account/public_playlist_page.dart';
 import '../features/account/daily_page.dart';
 import '../features/account/fm_page.dart';
 import '../features/account/models/account_models.dart';
+import '../features/audio_effects/audio_effects_page.dart';
 import '../features/design/design_system_page.dart';
 import '../features/library/cache_page.dart';
 import '../features/library/library_page.dart';
@@ -193,6 +194,12 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
             _secondaryPage(state, const DiagnosticsPage()),
       ),
       GoRoute(
+        path: '/audio-effects',
+        name: 'audioEffects',
+        pageBuilder: (context, state) =>
+            _secondaryPage(state, const AudioEffectsPage()),
+      ),
+      GoRoute(
         path: '/dislikes',
         name: 'dislikes',
         builder: (context, state) => const DislikedPage(),
@@ -209,7 +216,6 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
 }
 
 /// 统计壳层各 Tab 分支里打开中的弹层路由（底部弹层、对话框等 PopupRoute），
-/// 供 AppShell 在弹层出现时暂时隐藏迷你播放条，避免盖住弹层操作。
 class _ShellPopupObserver extends NavigatorObserver {
   _ShellPopupObserver(this.popupCount);
 

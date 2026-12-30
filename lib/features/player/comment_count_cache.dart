@@ -2,8 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 评论总数短期内存缓存：播放页角标与评论弹层共用。
-///
-/// 不落盘：切歌可取消请求，成功结果保留 [ttl]；弹层拿到最新 total 时回填。
 class CommentCountCache extends ChangeNotifier {
   CommentCountCache({this.ttl = const Duration(minutes: 5)});
 

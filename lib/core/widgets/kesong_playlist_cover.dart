@@ -7,7 +7,6 @@ import 'kesong_image_headers.dart';
 import 'kesong_network_image.dart';
 
 /// 歌单封面：有远端封面就用远端图，没有或加载失败时画一张按歌单名生成的
-/// 渐变唱片封面，避免大片空白占位图标。
 class KesongPlaylistCover extends StatelessWidget {
   const KesongPlaylistCover({
     super.key,

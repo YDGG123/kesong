@@ -16,7 +16,6 @@ import 'models/cache_models.dart';
 const String kCacheIndexKey = 'kesong.cache.v1';
 
 /// 当前取流规则版本，写进缓存条目；旧版本（没有 rv 或 rv 更小）的酷狗高品/无损
-/// 缓存可能是用错误的 album_audio_id 下到的别的歌，启动时作废并重下。
 const int kCacheResolveRev = 2;
 const int kCacheMaxConcurrent = 2;
 
@@ -203,7 +202,6 @@ class CacheController extends Notifier<CacheState> {
   }
 
   /// 缓存一次播放/下载并返回缓存条目。失败会写入进度错误并抛出，
-  /// 供下载与导出链路等待明确结果；边听边缓存用 [cachePlayback] 包装。
   Future<CacheEntry> cachePlaybackResult({
     required Track track,
     required PlayUrl url,
@@ -429,7 +427,6 @@ class CacheController extends Notifier<CacheState> {
   }
 
   /// 记下“本次在线升级没有拿到更好音质”（同档、失败或超时），
-  /// 在 TTL 内直接播本地缓存，不再每次冷启动重复取流。
   Future<CacheEntry?> markUpgradeSkipped(
     String id,
     AudioQualityPreference preference,
@@ -646,7 +643,6 @@ class CacheController extends Notifier<CacheState> {
   }
 
   /// 超出上限只淘汰自动缓存：账号「我喜欢」优先保留、最久没听先走；
-  /// 已下载保留的歌曲不参与上限计算，也不会被自动淘汰。
   Future<int> prune() async {
     final autoEntries = state.entries.values
         .where((entry) => !entry.downloaded)

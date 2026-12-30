@@ -16,6 +16,8 @@ class KesongCoverArt extends StatelessWidget {
     this.radius = KesongRadius.md,
     this.iconSize,
     this.localPath,
+    this.matteColor,
+    this.borderColor,
   });
 
   final String? cover;
@@ -25,6 +27,10 @@ class KesongCoverArt extends StatelessWidget {
   final double size;
   final double radius;
   final double? iconSize;
+
+  /// 封面圆角边缘的衬底色与描边色，默认跟随主题（`surfaceSoft` / `lineSoft`）。
+  final Color? matteColor;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -80,8 +86,8 @@ class KesongCoverArt extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: colors.surfaceSoft,
-          border: Border.all(color: colors.lineSoft),
+          color: matteColor ?? colors.surfaceSoft,
+          border: Border.all(color: borderColor ?? colors.lineSoft),
         ),
         child: child,
       ),

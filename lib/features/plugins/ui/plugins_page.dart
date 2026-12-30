@@ -60,6 +60,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
   bool _accountGroupExpanded = true;
   bool _sourceGroupExpanded = false;
   bool _lxGroupExpanded = true;
+  bool _effectsGroupExpanded = true;
   bool _groupExpansionTouched = false;
   String? _actionError;
   VoidCallback? _retryAction;
@@ -124,11 +125,18 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     final account = decoded['account'];
     final source = decoded['source'];
     final lx = decoded['lx'];
-    if (account is! bool && source is! bool && lx is! bool) return;
+    final effects = decoded['effects'];
+    if (account is! bool &&
+        source is! bool &&
+        lx is! bool &&
+        effects is! bool) {
+      return;
+    }
     setState(() {
       if (account is bool) _accountGroupExpanded = account;
       if (source is bool) _sourceGroupExpanded = source;
       if (lx is bool) _lxGroupExpanded = lx;
+      if (effects is bool) _effectsGroupExpanded = effects;
     });
   }
 
@@ -153,6 +161,14 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     unawaited(_saveGroupExpansion());
   }
 
+  void _setEffectsGroupExpanded(bool expanded) {
+    if (_effectsGroupExpanded == expanded) return;
+    _effectsGroupExpanded = expanded;
+    _groupExpansionTouched = true;
+    setState(() {});
+    unawaited(_saveGroupExpansion());
+  }
+
   Future<void> _saveGroupExpansion() async {
     try {
       await ref
@@ -163,6 +179,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
               'account': _accountGroupExpanded,
               'source': _sourceGroupExpanded,
               'lx': _lxGroupExpanded,
+              'effects': _effectsGroupExpanded,
             }),
           );
     } catch (_) {
@@ -662,11 +679,14 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     final accountEntries = <PluginEntryState>[];
     final sourceEntries = <PluginEntryState>[];
     final lxEntries = <PluginEntryState>[];
+    final effectsEntries = <PluginEntryState>[];
     for (final entry in entries) {
       if (pluginInAccountGroup(entry.manifest)) {
         accountEntries.add(entry);
       } else if (entry.manifest?.isLxScript == true) {
         lxEntries.add(entry);
+      } else if (pluginInEffectsDataGroup(entry.manifest)) {
+        effectsEntries.add(entry);
       } else {
         sourceEntries.add(entry);
       }
@@ -676,14 +696,21 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     );
     final accountIds = <String>{for (final entry in accountEntries) entry.id};
     final lxIds = <String>{for (final entry in lxEntries) entry.id};
+    final effectsIds = <String>{for (final entry in effectsEntries) entry.id};
     final accountUpdateCount = updateItems
         .where((item) => accountIds.contains(item.pluginId))
         .length;
     final lxUpdateCount = updateItems
         .where((item) => lxIds.contains(item.pluginId))
         .length;
+    final effectsUpdateCount = updateItems
+        .where((item) => effectsIds.contains(item.pluginId))
+        .length;
     final sourceUpdateCount =
-        updateItems.length - accountUpdateCount - lxUpdateCount;
+        updateItems.length -
+        accountUpdateCount -
+        lxUpdateCount -
+        effectsUpdateCount;
 
     if (kesongIsCompactLandscape(context)) {
       return _buildLandscape(
@@ -697,10 +724,12 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
         accountEntries: accountEntries,
         sourceEntries: sourceEntries,
         lxEntries: lxEntries,
+        effectsEntries: effectsEntries,
         reduceMotion: reduceMotion,
         accountUpdateCount: accountUpdateCount,
         sourceUpdateCount: sourceUpdateCount,
         lxUpdateCount: lxUpdateCount,
+        effectsUpdateCount: effectsUpdateCount,
       );
     }
 
@@ -897,6 +926,46 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                             onUninstall: _uninstall,
                           ),
                         ],
+                        if (effectsEntries.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: KesongSpace.lg),
+                          _PluginGroupSection(
+                            sectionKey: const ValueKey<String>(
+                              'plugins-section-effects',
+                            ),
+                            toggleKey: const ValueKey<String>(
+                              'plugins-group-toggle-effects',
+                            ),
+                            account: false,
+                            tone: pluginGroupTone(
+                              colors,
+                              account: false,
+                              effectsData: true,
+                            ),
+                            title: '音效数据',
+                            subtitle: '只补充耳机校正与预设包，不登录、不负责任何音源',
+                            icon: Icons.graphic_eq_rounded,
+                            entries: effectsEntries,
+                            emptyText: '还没有音效数据插件',
+                            expanded: _effectsGroupExpanded,
+                            reduceMotion: reduceMotion,
+                            runningCount: effectsEntries
+                                .where(
+                                  (entry) =>
+                                      entry.status == PluginStatus.running,
+                                )
+                                .length,
+                            updateCount: effectsUpdateCount,
+                            onToggleExpanded: () => _setEffectsGroupExpanded(
+                              !_effectsGroupExpanded,
+                            ),
+                            busyIds: _busy,
+                            onTap: (entry) =>
+                                context.push('/plugins/${entry.id}'),
+                            onToggle: _toggle,
+                            onReload: _reload,
+                            onUninstall: _uninstall,
+                          ),
+                        ],
                         const SizedBox(height: KesongSpace.xl),
                       ],
                       // 添加洛雪音源独立于 .mplugin 插件安装：紧跟在分组下方上移展示，
@@ -1074,10 +1143,12 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     required List<PluginEntryState> accountEntries,
     required List<PluginEntryState> sourceEntries,
     required List<PluginEntryState> lxEntries,
+    required List<PluginEntryState> effectsEntries,
     required bool reduceMotion,
     required int accountUpdateCount,
     required int sourceUpdateCount,
     required int lxUpdateCount,
+    required int effectsUpdateCount,
   }) {
     final left = ListView(
       key: const ValueKey<String>('plugins-landscape-actions'),
@@ -1359,6 +1430,33 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
               onUninstall: _uninstall,
             ),
           ],
+          if (effectsEntries.isNotEmpty) ...<Widget>[
+            const SizedBox(height: KesongSpace.sm),
+            _PluginGroupSection(
+              sectionKey: const ValueKey<String>('plugins-section-effects'),
+              toggleKey: const ValueKey<String>('plugins-group-toggle-effects'),
+              account: false,
+              tone: pluginGroupTone(colors, account: false, effectsData: true),
+              title: '音效数据',
+              subtitle: '只补充耳机校正与预设包，不登录、不负责任何音源',
+              icon: Icons.graphic_eq_rounded,
+              entries: effectsEntries,
+              emptyText: '还没有音效数据插件',
+              expanded: _effectsGroupExpanded,
+              reduceMotion: reduceMotion,
+              runningCount: effectsEntries
+                  .where((entry) => entry.status == PluginStatus.running)
+                  .length,
+              updateCount: effectsUpdateCount,
+              onToggleExpanded: () =>
+                  _setEffectsGroupExpanded(!_effectsGroupExpanded),
+              busyIds: _busy,
+              onTap: (entry) => context.push('/plugins/${entry.id}'),
+              onToggle: _toggle,
+              onReload: _reload,
+              onUninstall: _uninstall,
+            ),
+          ],
           const SizedBox(height: KesongSpace.sm),
           const Center(
             child: KesongMascotTip(
@@ -1606,7 +1704,6 @@ class _SectionHeading extends StatelessWidget {
 }
 
 /// 已安装插件的分组：账号插件与音源插件分开展示，用各自色调与说明区分。
-/// 洛雪音源分组色调：低饱和鼠尾草绿，与官方音源插件的清冷蓝区分。
 PluginGroupTone _lxGroupTone(KesongColors colors) => PluginGroupTone(
   background: colors.sageStart.withValues(alpha: colors.isJelly ? 0.72 : 1),
   foreground: pluginSuccessTone(colors),

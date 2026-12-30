@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../../../core/app_info.dart';
 import '../../../core/storage/key_value_store.dart';
+import '../../audio_effects/audio_effect_plugin_data.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_manifest.dart';
 import '../models/plugin_record.dart';
@@ -98,13 +99,21 @@ class PluginRepository {
   Future<Uint8List?> readBytes(String path) => fs.readBytes(path);
 
   Future<String> readCode(PluginManifest manifest, String dir) async {
-    final bytes = await fs.readBytes('$dir/${manifest.main}');
-    if (bytes == null) {
-      throw PluginException(
-        PluginErrorCodes.script,
-        '插件入口脚本不存在：${manifest.main}',
-      );
+    final main = manifest.main;
+    if (main == null) {
+      throw const PluginException(PluginErrorCodes.script, '音效数据插件没有入口脚本');
     }
+    final bytes = await fs.readBytes('$dir/$main');
+    if (bytes == null) {
+      throw PluginException(PluginErrorCodes.script, '插件入口脚本不存在：$main');
+    }
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  /// 读取插件包内文件文本（如 `effects.data`）；文件不存在返回 null。
+  Future<String?> readPluginTextFile(String dir, String relativePath) async {
+    final bytes = await fs.readBytes('$dir/$relativePath');
+    if (bytes == null) return null;
     return utf8.decode(bytes, allowMalformed: true);
   }
 
@@ -183,8 +192,22 @@ class PluginRepository {
       installedSourceIds: conflicts,
       allowReservedSourceIds: true,
     );
-    if (!parsed.files.containsKey(manifest.main)) {
-      throw PluginException('invalid-package', '插件包缺少入口脚本：${manifest.main}');
+    final main = manifest.main;
+    if (main != null && !parsed.files.containsKey(main)) {
+      throw PluginException('invalid-package', '插件包缺少入口脚本：$main');
+    }
+    final effectsDataPath = manifest.effectsDataPath;
+    if (effectsDataPath != null) {
+      final dataBytes = parsed.files[effectsDataPath];
+      if (dataBytes == null) {
+        throw PluginException(
+          'invalid-package',
+          '插件包缺少音效数据文件：$effectsDataPath',
+        );
+      }
+      if (dataBytes.length > kAudioEffectPluginDataMaxBytes) {
+        throw const PluginException('invalid-package', '音效数据文件超过 256 KB 上限');
+      }
     }
     final existing = records.where((r) => r.id == manifest.id).firstOrNull;
     if (existing != null) {
@@ -247,8 +270,9 @@ class PluginRepository {
     if (manifest.kind != kLxScriptKind) {
       throw const PluginException('invalid-package', '不是洛雪兼容脚本');
     }
-    if (!files.containsKey(manifest.main)) {
-      throw PluginException('invalid-package', '插件包缺少入口脚本：${manifest.main}');
+    final main = manifest.main;
+    if (main == null || !files.containsKey(main)) {
+      throw PluginException('invalid-package', '插件包缺少入口脚本：${main ?? ''}');
     }
     final existing = records.where((r) => r.id == manifest.id).firstOrNull;
     if (existing != null) {
@@ -307,7 +331,7 @@ class PluginRepository {
       if (reservedIds.isNotEmpty) {
         throw PluginException(
           PluginErrorCodes.officialSignatureRequired,
-          '来源 id「${reservedIds.first}」只允许由可颂官方签名插件使用',
+          '来源 id「${reservedIds.first}」只允许由可颂音乐官方签名插件使用',
         );
       }
       return null;
@@ -319,7 +343,7 @@ class PluginRepository {
     if (signature.keyId == official.keyId && !isOfficialKey) {
       throw const PluginException(
         PluginErrorCodes.signatureKeyMismatch,
-        '签名公钥与可颂官方公钥不一致',
+        '签名公钥与可颂音乐官方公钥不一致',
       );
     }
     await signature.verifyAgainstDigest(contentDigest);
@@ -327,7 +351,7 @@ class PluginRepository {
     if (reservedIds.isNotEmpty && !isOfficialKey) {
       throw PluginException(
         PluginErrorCodes.officialSignatureRequired,
-        '来源 id「${reservedIds.first}」只允许由可颂官方签名插件使用',
+        '来源 id「${reservedIds.first}」只允许由可颂音乐官方签名插件使用',
       );
     }
     if (pinned != null && !pinned.sameKeyAs(signer)) {

@@ -39,7 +39,10 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                   KesongGutter.page,
                   0,
                 ),
-                child: KesongPageHeader(title: '设计系统', subtitle: '可颂的视觉与交互底座'),
+                child: KesongPageHeader(
+                  title: '设计系统',
+                  subtitle: '可颂音乐的视觉与交互底座',
+                ),
               ),
               Expanded(
                 child: ListView(
@@ -88,7 +91,7 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            '可颂，耳朵的小面包房',
+                            '可颂音乐，耳朵的小面包房',
                             style: theme.textTheme.headlineMedium,
                           ),
                           const SizedBox(height: KesongSpace.xs),

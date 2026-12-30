@@ -210,6 +210,8 @@ html[data-mode="dark"] .mode-moon{display:block}
 .g-frame{position:relative;width:100%;max-width:232px;margin:0 auto;aspect-ratio:9/20;border-radius:28px;border:6px solid var(--phone-frame);background:var(--surface-soft);overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.16);transition:box-shadow .25s var(--ease)}
 .g-frame img{width:100%;height:100%;object-fit:cover;background:var(--surface-soft)}
 .g-open:hover .g-frame{box-shadow:0 16px 36px rgba(0,0,0,.22)}
+.g-card[data-layout="poster"] .g-frame{max-width:276px;aspect-ratio:3/4;border-radius:24px;border-width:5px}
+.poster-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
 .g-card figcaption{padding:13px 2px 0;text-align:center}
 .g-title{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:14px;font-weight:900;line-height:1.4}
 .g-tags{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
@@ -267,6 +269,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
 .lb-stage img{width:auto;max-width:100%;height:min(64vh,620px);aspect-ratio:9/20;object-fit:cover;border-radius:26px;border:6px solid var(--phone-frame);background:var(--phone-frame);box-shadow:0 18px 40px rgba(0,0,0,.22)}
 .lb-stage.is-landscape{padding:18px 58px;background:var(--surface-soft)}
 .lb-stage.is-landscape img{width:100%;max-width:780px;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:20px;border:1px solid var(--border);background:var(--bg-soft);box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.lb-stage.is-poster{padding:18px 58px;background:var(--surface-soft)}
+.lb-stage.is-poster img{width:auto;max-width:100%;height:auto;max-height:min(68vh,640px);aspect-ratio:3/4;border-radius:0;border:0;background:transparent;box-shadow:none;filter:drop-shadow(0 18px 40px rgba(0,0,0,.22))}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--border-strong);background:var(--glass-strong);backdrop-filter:blur(10px);display:grid;place-items:center;cursor:pointer;z-index:2;transition:transform .2s var(--ease),background .2s}
 .lb-nav:hover{background:var(--surface);transform:translateY(-50%) scale(1.06)}
 .lb-nav .icon{width:19px;height:19px}
@@ -297,6 +301,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
   .footer-brand{grid-column:1/-1}
   .lb-stage{padding:16px 52px}
   .lb-stage.is-landscape{padding:16px 52px}
+  .lb-stage.is-poster{padding:16px 52px}
+  .poster-grid{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
 }
 @media (max-width:600px){
   :root{--header-h:64px}
@@ -323,6 +329,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
   .shot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .g-card{padding:10px 10px 14px;border-radius:22px}
   .g-frame{max-width:none;border-width:5px;border-radius:22px}
+  .g-card[data-layout="poster"] .g-frame{max-width:300px}
+  .poster-grid{grid-template-columns:1fr}
   .g-title{font-size:12.5px;gap:4px}
   .g-tag{font-size:9px;min-height:18px;padding:0 6px}
   .g-card figcaption{padding-top:10px}
@@ -401,13 +409,13 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     <div class="wrap hero-inner">
       <div class="hero-copy">
         <a class="back-chip" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>返回可颂音乐官网</a>
-        <div><span class="eyebrow"><span class="dot"></span>界面画廊 · 1.0.14</span></div>
+        <div><span class="eyebrow"><span class="dot"></span>界面画廊 · 1.0.15</span></div>
         <h1>每一面，<span class="hl">都烤得刚刚好。</span></h1>
-        <p class="hero-lead">从发现、搜索、播放、歌词、歌曲评论，到下载与离线、我的音乐、插件和手机横屏——把两套主题的干净界面截图一次翻完。点任意一张可以放大看细节，也可以按主题或场景筛选。</p>
+        <p class="hero-lead">从发现、搜索、播放、歌词、歌词海报、实时音效、歌曲评论，到下载与离线、我的音乐、插件和手机横屏——把两套主题的干净界面截图一次翻完。点任意一张可以放大看细节，也可以按主题或场景筛选。</p>
         <div class="hero-pills">
-          <span>21 张界面截图</span>
+          <span>24 张界面截图 + 3 张海报</span>
           <span>奶油烘焙 × 琉璃果冻</span>
-          <span>新增 1.0.14 歌曲评论</span>
+          <span>新增 1.0.15 音效与歌词海报</span>
         </div>
         <div class="hero-cta">
           <a class="btn btn-primary" href="#gallery-list">开始翻图<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
@@ -428,13 +436,14 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
   <div class="filter-shell">
     <div class="wrap filter-inner">
       <div class="filter-chips" id="galleryFilters" role="group" aria-label="筛选界面">
-        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">全部 <span class="count" data-count="all">21</span></button>
-        <button type="button" class="filter-chip" data-filter="cream" aria-pressed="false">奶油烘焙 <span class="count" data-count="cream">14</span></button>
-        <button type="button" class="filter-chip" data-filter="jelly" aria-pressed="false">琉璃果冻 <span class="count" data-count="jelly">7</span></button>
+        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">全部 <span class="count" data-count="all">27</span></button>
+        <button type="button" class="filter-chip" data-filter="cream" aria-pressed="false">奶油烘焙 <span class="count" data-count="cream">16</span></button>
+        <button type="button" class="filter-chip" data-filter="jelly" aria-pressed="false">琉璃果冻 <span class="count" data-count="jelly">8</span></button>
         <button type="button" class="filter-chip" data-filter="landscape" aria-pressed="false">手机横屏 <span class="count" data-count="landscape">2</span></button>
-        <button type="button" class="filter-chip" data-filter="fresh" aria-pressed="false">新版界面 <span class="count" data-count="fresh">10</span></button>
+        <button type="button" class="filter-chip" data-filter="poster" aria-pressed="false">歌词海报 <span class="count" data-count="poster">3</span></button>
+        <button type="button" class="filter-chip" data-filter="fresh" aria-pressed="false">新版界面 <span class="count" data-count="fresh">16</span></button>
       </div>
-      <p class="filter-note" id="filterNote">当前显示全部 21 张界面截图</p>
+      <p class="filter-note" id="filterNote">当前显示全部 27 张画面</p>
     </div>
   </div>
 
@@ -504,7 +513,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
             <h2>播放与歌词</h2>
             <p>播放页的两行歌词预览、歌词页的整宽居中排版；1.0.9 把顶部音源信息收得更轻，并保留当前句高亮。</p>
           </div>
-          <span class="group-count" data-group-count>5 张</span>
+          <span class="group-count" data-group-count>6 张</span>
         </div>
         <div class="shot-grid">
           <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="false">
@@ -556,6 +565,61 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
               <p>1.0.9 界面：点开播放页顶部的音源信息，查看原曲平台、实际线路、解析器、音质偏好、实际音质与码率。</p>
             </figcaption>
           </figure>
+
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：歌词海报编辑">
+              <div class="g-frame"><img src="assets/shot-1015-poster-editor.webp" srcset="assets/shot-1015-poster-editor-sm.webp 480w, assets/shot-1015-poster-editor.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.15 歌词海报弹层：上方是奶油手账风格海报预览，下方可选奶油手账、夜色黑胶、封面氛围三种风格，并显示导出高清 PNG 1080×1440"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>歌词海报</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.15</span></span></div>
+              <p>挑一句歌词、换一种风格，就能把此刻做成海报；支持导出 1080×1440 高清 PNG。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 歌词海报 -->
+    <section class="gallery-group" data-group="posters">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">03 · 歌词海报</span>
+            <h2>把这一句，做成海报</h2>
+            <p>1.0.15 重做歌词海报：奶油手账、夜色黑胶、封面氛围三种风格，自动跟随封面主色，支持逐句切换并导出 1080×1440 高清图。</p>
+          </div>
+          <span class="group-count" data-group-count>3 张</span>
+        </div>
+        <div class="poster-grid">
+          <figure class="g-card" data-theme="none" data-layout="poster" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：歌词海报 · 奶油手账">
+              <div class="g-frame"><img src="assets/shot-1015-poster-cream.webp" srcset="assets/shot-1015-poster-cream-sm.webp 540w, assets/shot-1015-poster-cream.webp 1080w" sizes="(max-width:600px) 84vw, 276px" width="1080" height="1440" loading="lazy" decoding="async" alt="可颂音乐 1.0.15 奶油手账风格歌词海报：奶油底色、手账胶带与酥酥贴纸，中央是歌词「岁月太悬殊」"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>奶油手账</b><span class="g-tags"><span class="g-tag tag-fresh">1.0.15</span></span></div>
+              <p>奶油底色、手账胶带和酥酥贴纸，像一张刚写好的歌词便签。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="none" data-layout="poster" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：歌词海报 · 夜色黑胶">
+              <div class="g-frame"><img src="assets/shot-1015-poster-midnight.webp" srcset="assets/shot-1015-poster-midnight-sm.webp 540w, assets/shot-1015-poster-midnight.webp 1080w" sizes="(max-width:600px) 84vw, 276px" width="1080" height="1440" loading="lazy" decoding="async" alt="可颂音乐 1.0.15 夜色黑胶风格歌词海报：深色夜幕与黑胶唱片，青绿色点缀，中央是歌词「岁月太悬殊」"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>夜色黑胶</b><span class="g-tags"><span class="g-tag tag-fresh">1.0.15</span></span></div>
+              <p>深色夜幕配黑胶唱片，歌词像舞台中央的一束光。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="none" data-layout="poster" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：歌词海报 · 封面氛围">
+              <div class="g-frame"><img src="assets/shot-1015-poster-tint.webp" srcset="assets/shot-1015-poster-tint-sm.webp 540w, assets/shot-1015-poster-tint.webp 1080w" sizes="(max-width:600px) 84vw, 276px" width="1080" height="1440" loading="lazy" decoding="async" alt="可颂音乐 1.0.15 封面氛围风格歌词海报：底色随封面主色柔和过渡，中央是歌词「岁月太悬殊」"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>封面氛围</b><span class="g-tags"><span class="g-tag tag-fresh">1.0.15</span></span></div>
+              <p>底色随封面主色自然过渡，整张海报和专辑封面融为一体。</p>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
@@ -565,7 +629,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
       <div class="wrap">
         <div class="group-head">
           <div>
-            <span class="group-tag">03 · 歌曲评论</span>
+            <span class="group-tag">04 · 歌曲评论</span>
             <h2>把想说的话，留在歌里</h2>
             <p>1.0.14 新增网易云音乐歌曲评论：播放页右上角评论入口与评论数角标，弹层里可以切换最热 / 最新、展开楼中楼回复、给评论点赞，登录后还能发评论、回复和删除自己的评论。</p>
           </div>
@@ -601,7 +665,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
       <div class="wrap">
         <div class="group-head">
           <div>
-            <span class="group-tag">04 · 下载与离线</span>
+            <span class="group-tag">05 · 下载与离线</span>
             <h2>账号歌单，整单带走</h2>
             <p>1.0.10 新增账号歌单批量离线下载：多选或「下载全部」，无损 / 高品 / 标准三档可选并提前估算占用；下载队列支持暂停、继续、取消与失败重试。</p>
           </div>
@@ -636,7 +700,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
       <div class="wrap">
         <div class="group-head">
           <div>
-            <span class="group-tag">05 · 我的与插件</span>
+            <span class="group-tag">06 · 我的与插件</span>
             <h2>我的音乐与插件</h2>
             <p>「我的」页集中管理账号、喜欢与账号歌单；插件页集中管理官方插件与补源插件，启用状态、权限和能力一页可查。</p>
           </div>
@@ -681,11 +745,11 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
       <div class="wrap">
         <div class="group-head">
           <div>
-            <span class="group-tag">06 · 设置</span>
+            <span class="group-tag">07 · 设置</span>
             <h2>设置与外观</h2>
-            <p>两套主题、明暗模式、歌词字号、音质偏好和动效设置都集中在「设置与外观」里，改完即时生效。</p>
+            <p>两套主题、明暗模式、歌词字号、音质偏好和动效设置都集中在「设置与外观」里，改完即时生效；1.0.15 的音效页也在这里，10 段均衡器、声场宽度、前级限幅和耳机校正一页调好。</p>
           </div>
-          <span class="group-count" data-group-count>2 张</span>
+          <span class="group-count" data-group-count>5 张</span>
         </div>
         <div class="shot-grid">
           <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="false">
@@ -717,6 +781,26 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
               <p>深色模式下的琉璃果冻：深色底与青绿主题色，卡片层次更柔和。</p>
             </figcaption>
           </figure>
+
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：音效 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-1015-soundfx.webp" srcset="assets/shot-1015-soundfx-sm.webp 480w, assets/shot-1015-soundfx.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.15 奶油烘焙主题音效页：当前预设流行已开启，12 个预设默认只展示原声、流行、摇滚、人声 4 个，可展开全部；下方是耳机校正和 10 段均衡器"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>音效 · 奶油烘焙</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.15</span></span></div>
+              <p>10 段均衡器、声场宽度与前级限幅一页调好；12 个预设默认只展示 4 个常用项，需要时再展开。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：音效 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-1015-soundfx-jelly.webp" srcset="assets/shot-1015-soundfx-jelly-sm.webp 480w, assets/shot-1015-soundfx-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.15 琉璃果冻主题音效页：青绿主题色下的预设卡片、耳机校正与 10 段均衡器"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>音效 · 琉璃果冻</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span><span class="g-tag tag-fresh">1.0.15</span></span></div>
+              <p>耳机校正常驻卡片，支持 24 款 AutoEq 校正；琉璃果冻主题下的音效页同样圆润清爽。</p>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
@@ -726,7 +810,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
       <div class="wrap">
         <div class="group-head">
           <div>
-            <span class="group-tag">07 · 横屏</span>
+            <span class="group-tag">08 · 横屏</span>
             <h2>手机横屏</h2>
             <p>不是把竖屏拉宽：导航、歌词、控制台与弹层都会为横屏重新排布。左歌词、右控制台，一屏顺手操作。</p>
           </div>
@@ -766,8 +850,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
         <span>换一个筛选条件看看，或者回到「全部」。</span>
       </div>
       <div class="gallery-foot">
-        <p>画面取自可颂音乐 1.0.14 与 1.0.10 版本；不同系统与屏幕尺寸下可能会有细微差异，实机界面以当前版本为准。</p>
-        <a class="btn btn-primary" href="index.html#download">下载可颂音乐 1.0.14<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+        <p>画面取自可颂音乐 1.0.15、1.0.14 与 1.0.10 版本；不同系统与屏幕尺寸下可能会有细微差异，实机界面以当前版本为准。</p>
+        <a class="btn btn-primary" href="index.html#download">下载可颂音乐 1.0.15<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
       </div>
     </div>
   </div>
@@ -806,7 +890,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     </div>
     <div class="footer-bottom">
       <span class="brand-mini"><img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async"><img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">© 2026 可颂音乐 · Kesong Music</span>
-      <span>当前版本 1.0.14 · 用面包和旋律慢慢烤出来</span>
+      <span>当前版本 1.0.15 · 用面包和旋律慢慢烤出来</span>
     </div>
   </div>
 </footer>
@@ -815,7 +899,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
 <dialog id="lightboxDialog" class="lightbox" aria-labelledby="lightboxTitle">
   <div class="lightbox-card">
     <div class="lb-top">
-      <div class="lb-title"><b id="lightboxTitle">发现</b><span id="lightboxCounter">1 / 18</span></div>
+      <div class="lb-title"><b id="lightboxTitle">发现</b><span id="lightboxCounter">1 / 27</span></div>
       <button type="button" class="dialog-close" data-close-lightbox aria-label="关闭大图"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
     </div>
     <div class="lb-stage" id="lbStage">
@@ -833,7 +917,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
   "@type": "ImageGallery",
   "name": "可颂音乐界面画廊",
   "url": "https://ydgg123.cv/gallery.html",
-  "about": { "@type": "SoftwareApplication", "name": "可颂音乐", "softwareVersion": "1.0.14" }
+  "about": { "@type": "SoftwareApplication", "name": "可颂音乐", "softwareVersion": "1.0.15" }
 }
 </script>
 
@@ -906,6 +990,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     cream:function(c){ return c.getAttribute('data-theme')==='cream'; },
     jelly:function(c){ return c.getAttribute('data-theme')==='jelly'; },
     landscape:function(c){ return c.getAttribute('data-layout')==='landscape'; },
+    poster:function(c){ return c.getAttribute('data-layout')==='poster'; },
     fresh:function(c){ return c.getAttribute('data-fresh')==='true'; }
   };
   var NOTES={
@@ -913,7 +998,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     cream:'奶油烘焙主题，共 {n} 张',
     jelly:'琉璃果冻主题，共 {n} 张',
     landscape:'手机横屏，共 {n} 张',
-    fresh:'1.0.9 至 1.0.14 新版，共 {n} 张'
+    poster:'歌词海报，共 {n} 张',
+    fresh:'1.0.9 至 1.0.15 新版，共 {n} 张'
   };
 
   function updateCounts(){
@@ -978,7 +1064,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
       alt:img ? (img.getAttribute('alt')||'') : '',
       title:title,
       desc:descEl ? descEl.textContent.trim() : '',
-      landscape:card.getAttribute('data-layout')==='landscape'
+      landscape:card.getAttribute('data-layout')==='landscape',
+      poster:card.getAttribute('data-layout')==='poster'
     };
   }
   function showShot(i){
@@ -987,7 +1074,10 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     var d=cardData(lbList[lbIndex]);
     lbImg.setAttribute('src', d.src);
     lbImg.setAttribute('alt', d.alt);
+    lbImg.setAttribute('width', d.poster ? '1080' : '720');
+    lbImg.setAttribute('height', d.poster ? '1440' : '1600');
     lbStage.classList.toggle('is-landscape', d.landscape);
+    lbStage.classList.toggle('is-poster', d.poster);
     lbTitle.textContent=d.title;
     lbDesc.textContent=d.desc;
     lbCount.textContent=(lbIndex+1)+' / '+lbList.length;

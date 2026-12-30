@@ -1213,7 +1213,7 @@ void main() {
     expect(find.text('这台设备还没接入下载与缓存'), findsOneWidget);
   });
 
-  testWidgets('播放页操作药丸：账号喜欢/取消、加入账号歌单、离线缓存入口与状态', (tester) async {
+  testWidgets('播放页操作药丸：账号喜欢/取消、加入账号歌单、音效入口与缓存状态胶囊', (tester) async {
     final h = _UiHarness(loggedIn: true);
     h.api.likedTracks
       ..clear()
@@ -1232,7 +1232,24 @@ void main() {
     expect(find.text('正在播放'), findsOneWidget);
     expect(find.text('喜欢'), findsOneWidget);
     expect(find.text('加入歌单'), findsWidgets);
-    expect(find.text('已缓存 · 高品'), findsOneWidget);
+    expect(find.text('音效'), findsOneWidget);
+    // 原缓存药丸折叠为歌手行状态胶囊：只显示短状态，不拼品质。
+    final cacheChip = find.byKey(
+      const ValueKey<String>('player-cache-status-chip'),
+    );
+    expect(cacheChip, findsOneWidget);
+    expect(
+      find.descendant(of: cacheChip, matching: find.text('已缓存')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cacheChip, matching: find.textContaining('高品')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cacheChip, matching: find.textContaining('·')),
+      findsNothing,
+    );
 
     await tester.tap(find.text('喜欢'));
     await tester.pump();
@@ -1270,7 +1287,9 @@ void main() {
       3,
     );
 
-    await tester.tap(find.text('已缓存 · 高品'));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('player-cache-status-chip')),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('下载与缓存'), findsOneWidget);

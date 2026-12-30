@@ -32,8 +32,6 @@ bool _isInTodayDaily(List<Track> daily, Track track, String sourceId) {
 }
 
 /// 点「不喜欢」的统一入口：标记（本地/官方黑名单）+ 场景反馈 + 队列与 FM 联动 + 可撤销提示。
-///
-/// 已经不喜欢时再点等于「恢复推荐」。
 Future<void> toggleDislikeFromUi({
   required ProviderContainer container,
   required Track track,
@@ -182,8 +180,6 @@ Future<void> dislikeTrackFromUi({
 }
 
 /// 点了「喜欢」之后：这首歌若被标过「不喜欢」，顺手恢复推荐。
-///
-/// 尽力而为：官方黑名单删除失败不打断「喜欢」本身，下次同步以官方为准。
 Future<void> clearDislikeAfterLike(
   ProviderContainer container,
   Track track,

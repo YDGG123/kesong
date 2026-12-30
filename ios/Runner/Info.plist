@@ -12,7 +12,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>可颂插件</string>
+			<string>可颂音乐插件</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
@@ -83,7 +83,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.yd.kesong.music.mplugin</string>
 			<key>UTTypeDescription</key>
-			<string>可颂插件</string>
+			<string>可颂音乐插件</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>

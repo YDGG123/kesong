@@ -7,10 +7,10 @@ import 'plugin_manager.dart';
 
 /// 随安装包内置的官方签名插件包（与 `kesong-plugins` 仓库构建产物一致）。
 const List<String> kBundledOfficialPluginAssets = <String>[
-  'assets/plugins/kesong-qq-1.4.5.mplugin',
+  'assets/plugins/kesong-qq-1.5.1.mplugin',
   'assets/plugins/kesong-netease-0.8.2.mplugin',
   'assets/plugins/kesong-qqbackup-1.0.0.mplugin',
-  'assets/plugins/kesong-kugou-1.2.0.mplugin',
+  'assets/plugins/kesong-kugou-1.3.2.mplugin',
   'assets/plugins/kesong-jbsou-1.0.3.mplugin',
   'assets/plugins/kesong-buguyy-1.0.2.mplugin',
   'assets/plugins/kesong-mitu-1.0.3.mplugin',
@@ -39,7 +39,6 @@ int _compareVersion(String a, String b) {
 }
 
 /// 首次启动时把随包内置的官方插件验签安装并启用；已安装更高版本时保留用户版本，
-/// 用户主动停用的插件也不会被强制重新启用。
 Future<void> installBundledOfficialPlugins(
   PluginManagerNotifier manager,
   Future<Uint8List?> Function(String asset) readAsset, {

@@ -130,7 +130,10 @@ class LxScriptProber {
         final supported = kLxSupportedPlatforms
             .map((id) => kLxPlatformLabels[id] ?? id)
             .join(' / ');
-        throw lxError('lx-unsupported-platform', '该脚本没有声明可颂支持的平台（$supported）');
+        throw lxError(
+          'lx-unsupported-platform',
+          '该脚本没有声明可颂音乐支持的平台（$supported）',
+        );
       }
       return LxScriptProbeResult(
         meta: parseLxScriptMeta(code),

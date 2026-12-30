@@ -4,8 +4,6 @@ import 'dart:math';
 import 'prefs.dart';
 
 /// 酷狗设备身份：dfid 是设备指纹，mid 是设备号。
-///
-/// 第一次生成后固定保存，换得太勤会被风控当成异地登录。
 class DeviceIdentity {
   const DeviceIdentity({
     required this.dfid,

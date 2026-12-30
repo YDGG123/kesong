@@ -3,8 +3,6 @@ bool isFlacFormat(String? format) =>
     format != null && format.trim().toLowerCase().startsWith('flac');
 
 /// 实际播放音质换算：用真实码率说话，不照抄搜索页标称的「无损/HQ」。
-/// 若已确认容器格式为 FLAC（如文件头魔数为 `fLaC`），直接按无损档，避免低码率 FLAC 被误判成高品。
-/// 拿不到码率也不是 FLAC 时返回空串（界面回退曲目元数据）。
 String qualityLabelForBitrate(int? bitrate, {String? format}) {
   final rank = qualityRankForBitrate(bitrate, format: format);
   return switch (rank) {
@@ -16,7 +14,6 @@ String qualityLabelForBitrate(int? bitrate, {String? format}) {
 }
 
 /// 0 = 未知，1 = 标准，2 = 高品，3 = 无损。
-/// 解析器只声明了最高档位、没有真实码率时，用作兜底展示的码率提示（standard=1 / high=2 / lossless=3）。
 int bitrateForQualityRank(int? rank) {
   return switch (rank) {
     3 => 700000,

@@ -21,3 +21,15 @@ LOCAL_LDFLAGS := -Wl,--gc-sections
 LOCAL_LDLIBS := -lm -llog
 
 include $(BUILD_SHARED_LIBRARY)
+include $(CLEAR_VARS)
+
+LOCAL_MODULE := kesong_dsp
+LOCAL_SRC_FILES := \
+    ../../../../../native/dsp/kesong_dsp.cpp \
+    jni/kesong_dsp_jni.cpp
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../../../../native/dsp
+LOCAL_CPPFLAGS := -O2 -Wall -Wextra -fvisibility=hidden -ffunction-sections -fdata-sections
+LOCAL_LDFLAGS := -Wl,--gc-sections
+LOCAL_LDLIBS := -lm -llog
+
+include $(BUILD_SHARED_LIBRARY)

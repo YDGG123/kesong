@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/plugin_error.dart';
 
 /// 原生安全存储（`com.yd.kesong.music/secrets`）：iOS Keychain / Android Keystore。
-/// 命名空间：`plugin.<pluginId>`（插件自有）与 `account.<sourceId>`（宿主管理的登录凭证）。
 abstract interface class PluginSecretsStore {
   Future<String?> get(String namespace, String slot);
   Future<void> set(String namespace, String slot, String value);

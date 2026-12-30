@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/app_info.dart';
+import '../../audio_effects/audio_effect_plugin_data.dart';
 import '../../player/data/community_resolvers.dart';
 import '../../player/data/source_models.dart';
 import '../../player/data/source_registry.dart';
@@ -161,7 +162,6 @@ class PluginEntryState {
 }
 
 /// 洛雪脚本自身的 plugin.log 通常按「音质 × 后端」逐条刷屏，且最终失败摘要已经由
-/// `plugin.invoke` 写入全局日志；只把它保留在插件自己的 logs.json，不再灌进全局诊断日志。
 bool shouldMirrorPluginLogToKesongLog({
   required bool isLxScript,
   required String level,
@@ -172,10 +172,14 @@ class PluginManagerState {
   const PluginManagerState({
     this.bootstrapped = false,
     this.entries = const <PluginEntryState>[],
+    this.effectsData = const <String, AudioEffectPluginData>{},
   });
 
   final bool bootstrapped;
   final List<PluginEntryState> entries;
+
+  /// 已启用音效数据插件提供的只读音效数据（key 为插件 id）。
+  final Map<String, AudioEffectPluginData> effectsData;
 
   PluginEntryState? entry(String id) {
     for (final entry in entries) {
@@ -194,11 +198,11 @@ final pluginManagerProvider =
     );
 
 /// 插件生命周期管理器：启动/停用/重载/安装/卸载，并把运行中的源写入宿主的
-/// `pluginSourceDescriptorsProvider`、`pluginSourceClientsProvider`、
-/// `pluginCommunityResolversProvider`。
 class PluginManagerNotifier extends Notifier<PluginManagerState> {
   final Map<String, PluginEntryState> _entries = <String, PluginEntryState>{};
   final Map<String, _RunningPlugin> _running = <String, _RunningPlugin>{};
+  final Map<String, AudioEffectPluginData> _effectsData =
+      <String, AudioEffectPluginData>{};
   bool _bootstrapped = false;
 
   PluginRepository get _repo => ref.read(pluginRepositoryProvider);
@@ -213,6 +217,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
         plugin.disposeDetached();
       }
       _running.clear();
+      _effectsData.clear();
     });
     return const PluginManagerState();
   }
@@ -223,6 +228,9 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     state = PluginManagerState(
       bootstrapped: bootstrapped ?? state.bootstrapped,
       entries: List<PluginEntryState>.unmodifiable(list),
+      effectsData: Map<String, AudioEffectPluginData>.unmodifiable(
+        _effectsData,
+      ),
     );
   }
 
@@ -435,6 +443,90 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     );
   }
 
+  /// 纯音效数据插件：不启动 QuickJS，只读加载并校验 `effects.data`。
+  Future<void> _startPureEffectsDataPlugin(
+    InstalledPluginRecord current,
+    PluginManifest manifest,
+    PluginRepository repo,
+    String dir,
+  ) async {
+    final id = current.id;
+    try {
+      final dataPath = manifest.effectsDataPath;
+      if (dataPath == null) {
+        throw const PluginException(
+          'effects-data-invalid',
+          '插件未声明 effects.data',
+        );
+      }
+      final raw = await repo.readPluginTextFile(dir, dataPath);
+      if (raw == null) {
+        throw PluginException('effects-data-missing', '音效数据文件不存在：$dataPath');
+      }
+      final parsed = parseAudioEffectPluginData(
+        raw,
+        pluginId: id,
+        pluginName: manifest.name,
+        pluginVersion: manifest.version,
+      );
+      if (!parsed.isValid) {
+        throw PluginException('effects-data-invalid', parsed.error ?? '音效数据无效');
+      }
+      final data = parsed.data!;
+      _effectsData[id] = data;
+      final done = current.copyWith(starting: false, lastError: null);
+      _entries[id] = PluginEntryState(
+        record: done,
+        manifest: manifest,
+        status: PluginStatus.running,
+      );
+      KesongLog.instance.info(
+        'plugin',
+        'plugin.start.ok',
+        message: '${manifest.name} 已加载音效数据',
+        fields: <String, Object?>{
+          'pluginId': id,
+          'pluginName': manifest.name,
+          'version': manifest.version,
+          'kind': 'effects-data',
+          'presets': data.presetCount,
+          'corrections': data.corrections.length,
+        },
+      );
+      await _saveRecord(done);
+      _emit();
+    } catch (error) {
+      _effectsData.remove(id);
+      final message = error is PluginException
+          ? error.message
+          : '音效数据加载失败：$error';
+      final updated = current.copyWith(
+        enabled: false,
+        starting: false,
+        lastError: message,
+      );
+      _entries[id] = PluginEntryState(
+        record: updated,
+        manifest: manifest,
+        status: PluginStatus.error,
+        error: message,
+      );
+      KesongLog.instance.error(
+        'plugin',
+        'plugin.start.failed',
+        message: message,
+        fields: <String, Object?>{
+          'pluginId': id,
+          'pluginName': manifest.name,
+          'version': manifest.version,
+          'kind': 'effects-data',
+        },
+      );
+      await _saveRecord(updated);
+      _emit();
+    }
+  }
+
   Future<void> _start(
     InstalledPluginRecord record,
     PluginManifest manifest,
@@ -448,6 +540,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       _syncRegistries();
     }
     var current = record;
+    _effectsData.remove(id);
     try {
       final dir = await repo.pluginDir(id);
       final digest = await repo.computeDirDigest(dir);
@@ -482,6 +575,16 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
       );
       await _saveRecord(current);
       _emit();
+
+      if (normalizedManifest.isPureEffectsDataPlugin) {
+        await _startPureEffectsDataPlugin(
+          current,
+          normalizedManifest,
+          repo,
+          dir,
+        );
+        return;
+      }
 
       final device = ref.read(pluginDeviceInfoProvider);
       final jar = PluginCookieJar(
@@ -589,7 +692,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
           pluginId: id,
           pluginVersion: normalizedManifest.version,
           code: code,
-          filename: normalizedManifest.main,
+          filename: normalizedManifest.main ?? '',
           appVersion: device.appVersion,
           platform: device.platform,
           osVersion: device.osVersion,
@@ -1015,6 +1118,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     if (plugin != null) {
       await plugin.dispose();
     }
+    _effectsData.remove(id);
     final updated = entry.record.copyWith(
       enabled: false,
       starting: false,
@@ -1074,6 +1178,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     }
     final plugin = _running.remove(id);
     if (plugin != null) await plugin.dispose();
+    _effectsData.remove(id);
     final updated = entry.record.copyWith(
       enabled: false,
       starting: false,
@@ -1099,6 +1204,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     if (entry == null) return;
     final plugin = _running.remove(id);
     if (plugin != null) await plugin.dispose();
+    _effectsData.remove(id);
     await _clearPluginSecrets(entry);
     await _repo.uninstall(entry.record, _records());
     _entries.remove(id);
@@ -1112,6 +1218,7 @@ class PluginManagerNotifier extends Notifier<PluginManagerState> {
     final wasEnabled = entry.record.enabled;
     final plugin = _running.remove(id);
     if (plugin != null) await plugin.dispose();
+    _effectsData.remove(id);
     _syncRegistries();
     await _clearPluginSecrets(entry);
     await _repo.clearData(id);

@@ -23,7 +23,6 @@ import 'plugin_widgets.dart';
 import '../../player/widgets/player_sheets.dart';
 
 /// 安全验证页按手机浏览器 UA 打开：WKWebView / Android WebView 的默认 UA
-/// 容易被网易云等风控页判成内置浏览器而直接返回 403。
 String get _captchaUserAgent {
   if (Platform.isIOS) {
     return 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) '
@@ -54,8 +53,6 @@ Future<PluginAccountRecord?> showPluginLoginSheet(
 }
 
 /// 通用登录弹层（§12 / P3-3）：
-/// 方式切换（扫码 / 短信 / 网页）、二维码轮询（15 次容错、过期自动刷新）、
-/// 短信倒计时、网页登录流程门禁与取消钩子。
 class PluginLoginSheet extends ConsumerStatefulWidget {
   const PluginLoginSheet({
     super.key,

@@ -68,7 +68,6 @@ class KesongColors extends ThemeExtension<KesongColors> {
   final Color surfaceSoft;
 
   /// 不透明面板底色：底部弹层、弹窗、提示条等覆盖在其它内容之上的容器使用。
-  /// 琉璃风格的面板带透明度，直接铺在旧页面上会透出下层文字，所以覆盖层统一用它。
   final Color surfaceSolid;
   final Color ink;
   final Color inkSoft;
@@ -131,8 +130,6 @@ class KesongColors extends ThemeExtension<KesongColors> {
   Color glassShineAt(double factor) => _scaleAlpha(glassShine, factor);
 
   /// 把表面色以 [weight] 比例叠到 [base] 上。
-  ///
-  /// 奶油烘焙直接做不透明插值；琉璃果冻用半透明表面叠色，深色下不会混出灰白。
   Color surfaceOver(Color base, double weight) => isJelly
       ? Color.alphaBlend(surface.withValues(alpha: surface.a * weight), base)
       : Color.lerp(base, surface, weight)!;

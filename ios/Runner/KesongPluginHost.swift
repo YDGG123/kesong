@@ -108,6 +108,11 @@ final class KesongPluginHost: NSObject, UIDocumentPickerDelegate {
         result: result,
         types: [UTType.plainText, UTType.sourceCode, UTType.data],
         defaultName: "source.js")
+    case "pickAudioEffectsPresetFile":
+      presentPicker(
+        result: result,
+        types: [UTType.json, UTType.plainText, UTType.data],
+        defaultName: "effect.json")
     default:
       result(FlutterMethodNotImplemented)
     }

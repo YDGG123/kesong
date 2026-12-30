@@ -599,16 +599,98 @@ Future<void> showSpeedSheet(BuildContext context) {
   );
 }
 
+enum _PlayerMoreAction { sleep, speed }
+
+String _sleepStatusText(SleepTimerState? sleep) {
+  if (sleep == null) return '未开启';
+  if (sleep.atTrackEnd) return '本曲后';
+  if (sleep.remaining != null) {
+    return formatPlaybackTime(sleep.remaining!.inSeconds.toDouble());
+  }
+  return '已开启';
+}
+
+/// 横屏工具排「更多」弹层：把睡眠定时和播放倍速收在一处，避免第 6 枚工具胶囊。
+Future<void> showPlayerMoreSheet(BuildContext context) async {
+  final action = await showKesongSheet<_PlayerMoreAction>(
+    context: context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, ref, _) {
+        final sleep = ref.watch(
+          playerControllerProvider.select((state) => state.sleep),
+        );
+        final speed = ref.watch(
+          playerControllerProvider.select((state) => state.speed),
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: KesongSpace.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const _SheetHeader(title: '更多', subtitle: '睡眠定时与播放倍速'),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: <Widget>[
+                    _OptionRow(
+                      key: const ValueKey<String>('player-more-sleep-row'),
+                      label: '睡眠定时',
+                      icon: Icons.timer_outlined,
+                      trailingText: _sleepStatusText(sleep),
+                      selected: sleep != null,
+                      onTap: () {
+                        KesongHaptics.selection();
+                        Navigator.of(sheetContext).pop(_PlayerMoreAction.sleep);
+                      },
+                    ),
+                    _OptionRow(
+                      key: const ValueKey<String>('player-more-speed-row'),
+                      label: '播放倍速',
+                      icon: Icons.speed_rounded,
+                      trailingText: formatSpeed(speed),
+                      selected: (speed - 1.0).abs() > 0.001,
+                      onTap: () {
+                        KesongHaptics.selection();
+                        Navigator.of(sheetContext).pop(_PlayerMoreAction.speed);
+                      },
+                    ),
+                    const SizedBox(height: KesongSpace.xs),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  if (!context.mounted) return;
+  switch (action) {
+    case _PlayerMoreAction.sleep:
+      await showSleepSheet(context);
+    case _PlayerMoreAction.speed:
+      await showSpeedSheet(context);
+    case null:
+      break;
+  }
+}
+
 class _OptionRow extends StatelessWidget {
   const _OptionRow({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.icon,
+    this.trailingText,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final IconData? icon;
+  final String? trailingText;
 
   @override
   Widget build(BuildContext context) {
@@ -629,6 +711,14 @@ class _OptionRow extends StatelessWidget {
           ),
           child: Row(
             children: <Widget>[
+              if (icon != null) ...<Widget>[
+                Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? colors.accentInk : colors.inkSoft,
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Text(
                   label,
@@ -638,7 +728,22 @@ class _OptionRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (selected)
+              if (trailingText != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Text(
+                  trailingText!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: selected ? colors.accentInk : colors.muted,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 19,
+                  color: selected ? colors.accentInk : colors.muted,
+                ),
+              ] else if (selected)
                 Icon(Icons.check_rounded, size: 20, color: colors.accentInk),
             ],
           ),

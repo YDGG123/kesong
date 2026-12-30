@@ -183,7 +183,7 @@ void main() {
     });
   });
 
-  group('iOS 原生 seek 与预加载状态机源码防回归', () {
+  group('iOS 原生 seek 与进度推送源码防回归', () {
     late String swift;
 
     setUpAll(() {
@@ -251,27 +251,6 @@ void main() {
       expect(swift, isNot(contains('mixWithOthers')));
       expect(swift, isNot(contains('keepAlive')));
       expect(swift, isNot(contains('isOtherAudioPlaying')));
-    });
-
-    test('跨源预加载采用静音倍速追赶而非高频零容差 seek', () {
-      expect(swift, contains('let signedDiff = subPos - mainPos'));
-      expect(
-        swift,
-        contains('let factor = min(1.3, max(0.7, 1.0 - signedDiff * 0.6))'),
-      );
-      expect(swift, contains('standby.playImmediately(atRate: targetRate)'));
-      expect(swift, contains('if absDiff > 0.06 {'));
-      expect(
-        swift,
-        contains('bufferedAheadSeconds(item: item, at: subPos) >= 0.5'),
-      );
-      // 旧的 0.3s 节流反复 seek 已移除，大偏差兜底至少间隔 1.5s。
-      expect(swift, isNot(contains('preloadLastRealignAt) >= 0.3')));
-      expect(swift, contains('preloadLastRealignAt) >= 1.5'));
-      expect(
-        swift,
-        contains('seekStandbyForPreroll(standby, to: mainPos + 0.2)'),
-      );
     });
   });
 }

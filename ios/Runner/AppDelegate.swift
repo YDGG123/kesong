@@ -12,6 +12,7 @@ import UIKit
   private var pluginHost: KesongPluginHost?
   private var secrets: KesongSecrets?
   private var webSession: KesongPluginWebSession?
+  private var audioEffects: KesongAudioEffects?
 
   override func application(
     _ application: UIApplication,
@@ -32,10 +33,13 @@ import UIKit
     pluginHost = KesongPluginHost(messenger: messenger)
     secrets = KesongSecrets(messenger: messenger)
     webSession = KesongPluginWebSession(messenger: messenger)
+    KesongAudioEffects.shared.attach(messenger: messenger)
+    audioEffects = KesongAudioEffects.shared
   }
 
   override func applicationWillTerminate(_ application: UIApplication) {
     webSession?.dispose()
+    audioEffects?.dispose()
     super.applicationWillTerminate(application)
   }
 }

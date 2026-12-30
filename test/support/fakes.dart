@@ -103,11 +103,6 @@ class FakePlayerEngine implements PlayerEngine {
       StreamController<EngineEvent>.broadcast();
 
   final List<LoadRequest> loads = <LoadRequest>[];
-  final List<LoadRequest> preloadSwitches = <LoadRequest>[];
-
-  /// 自定义 `switchWithPreload` 行为（模拟原生预加载完成/超时/用户干预等）。
-  FutureOr<SeamlessSwitchResult> Function(LoadRequest request)?
-  onSwitchWithPreload;
   final List<double> seeks = <double>[];
   final List<double> rates = <double>[];
   final List<String> calls = <String>[];
@@ -134,19 +129,6 @@ class FakePlayerEngine implements PlayerEngine {
     activeLyricCues = <LyricCue>[];
     final error = loadErrorFor?.call(request) ?? loadError;
     if (error != null) throw PlayerEngineException(error);
-  }
-
-  @override
-  Future<SeamlessSwitchResult> switchWithPreload(
-    LoadRequest request, {
-    Duration timeout = const Duration(seconds: 8),
-  }) async {
-    calls.add('switchWithPreload');
-    preloadSwitches.add(request);
-    final handler = onSwitchWithPreload;
-    if (handler != null) return handler(request);
-    // 默认模拟无缝切换成功，保持歌词与播放状态不被 load 清空。
-    return SeamlessSwitchResult(switched: true, position: 0, reason: '');
   }
 
   @override

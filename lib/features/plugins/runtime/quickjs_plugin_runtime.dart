@@ -492,7 +492,6 @@ class QuickJsPluginRuntime implements PluginRuntime, CancellablePluginRuntime {
   }
 
   /// 从 getAudioSource 的歌曲入参里提取短标签（歌名+ref），方便在插件日志里
-  /// 区分并发/竞速中不同脚本的调用是在取哪首歌。
   static String? _trackTagFromArgs(String method, List<Object?> args) {
     if (method != 'getAudioSource' || args.isEmpty) return null;
     final first = args.first;

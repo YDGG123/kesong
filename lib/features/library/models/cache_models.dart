@@ -54,18 +54,15 @@ class CacheEntry {
   final int? bitrate;
 
   /// 取流规则版本：旧版本用错了 album_audio_id，酷狗高品/无损缓存可能是别的歌，
-  /// 启动对账时按这个版本号把没标记的旧条目作废重下。
   final int? resolveRev;
 
   /// 已经尝试过在线升级但没换到明显更好的文件时，记下当时的音质偏好名
-  /// （如 `lossless`）与标记时间 [upgradeSkippedAtMs]；仅在有效期内跳过重复升级。
   final String? upgradeSkippedFor;
 
   /// 「升级没换到更好文件」标记写入时间（epoch ms）。
   final int? upgradeSkippedAtMs;
 
   /// 同一音质偏好下的「升级无改善」标记是否仍在有效期内（默认 30 分钟）。
-  /// 接口风控抖动恢复后允许再次在线升级，避免一次抖动把低档缓存永久锁死。
   bool isUpgradeSkippedRecently(
     AudioQualityPreference preference, {
     DateTime? now,
@@ -250,7 +247,6 @@ class CacheDownloadCanceled implements Exception {
 const Duration kCacheUpgradeSkipTtl = Duration(minutes: 30);
 
 /// 旧版缓存目录（改名前）→ 当前目录。原生侧会把旧目录整体迁到新目录，
-/// 本地索引里的绝对路径在这里同步改写，升级后已下载的离线歌曲与封面仍可直接命中。
 String migrateLegacyCachePath(String path) {
   final out = path
       .replaceAll('/moe-audio/', '/kesong-audio/')

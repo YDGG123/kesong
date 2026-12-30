@@ -8,7 +8,10 @@ import '../../../app/state/app_settings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
 import '../../../core/widgets/kesong_buttons.dart';
+import '../../../core/widgets/kesong_pill_chip.dart';
 import '../../../core/widgets/kesong_pressable.dart';
+import '../../account/active_account.dart';
+import '../../plugins/ui/plugin_login_sheet.dart';
 import '../../player/models/quality_preference.dart';
 import '../../player/models/track.dart';
 import '../../player/widgets/player_sheets.dart';
@@ -36,6 +39,8 @@ Future<bool> showPlaylistDownloadFlow(
   BuildContext context,
   List<Track> tracks, {
   String? sourceName,
+  String? platformSourceId,
+  String? platformSourceLabel,
 }) async {
   if (tracks.isEmpty) return false;
   final container = ProviderScope.containerOf(context, listen: false);
@@ -44,6 +49,8 @@ Future<bool> showPlaylistDownloadFlow(
     builder: (_) => DownloadBatchSheet(
       tracks: List<Track>.of(tracks),
       sourceName: sourceName,
+      platformSourceId: platformSourceId,
+      platformSourceLabel: platformSourceLabel,
     ),
   );
   if (choice == null || !context.mounted) return false;
@@ -92,10 +99,22 @@ Future<bool> showPlaylistDownloadFlow(
 }
 
 class DownloadBatchSheet extends ConsumerStatefulWidget {
-  const DownloadBatchSheet({super.key, required this.tracks, this.sourceName});
+  const DownloadBatchSheet({
+    super.key,
+    required this.tracks,
+    this.sourceName,
+    this.platformSourceId,
+    this.platformSourceLabel,
+  });
 
   final List<Track> tracks;
   final String? sourceName;
+
+  /// 曲目所属平台来源（酷狗 / QQ / 网易云…）。公开歌单从搜索进入，
+  final String? platformSourceId;
+
+  /// 平台来源展示名，例如「网易云音乐」；缺省时按账号来源兜底。
+  final String? platformSourceLabel;
 
   @override
   ConsumerState<DownloadBatchSheet> createState() => _DownloadBatchSheetState();
@@ -130,11 +149,38 @@ class _DownloadBatchSheetState extends ConsumerState<DownloadBatchSheet> {
     });
   }
 
+  Future<void> _loginPlatform(AccountSourceOption option) async {
+    final record = await showPluginLoginSheet(
+      context,
+      pluginId: option.pluginId,
+      sourceId: option.sourceId,
+      sourceName: option.name,
+    );
+    if (!mounted || record == null) return;
+    // 账号状态由 pluginAccountManagerProvider 驱动，监听中的提示会自动消失。
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
     final cache = ref.watch(cacheControllerProvider);
+    AccountSourceOption? platformSource;
+    if (widget.platformSourceId != null) {
+      for (final option in ref.watch(accountSourceOptionsProvider)) {
+        if (option.sourceId == widget.platformSourceId) {
+          platformSource = option;
+          break;
+        }
+      }
+    }
+    final platformLabel = (widget.platformSourceLabel ?? '').trim().isNotEmpty
+        ? widget.platformSourceLabel!.trim()
+        : (platformSource?.accountLabel ?? widget.platformSourceId ?? '当前来源');
+    final showSourceLoginHint =
+        widget.platformSourceId != null && !(platformSource?.loggedIn ?? false);
+    final canLoginPlatform = platformSource != null && platformSource.running;
     final queue = ref.watch(downloadQueueProvider);
     final queuedIds = <String>{
       for (final job in queue.jobs)
@@ -297,6 +343,17 @@ class _DownloadBatchSheetState extends ConsumerState<DownloadBatchSheet> {
                 ],
               ),
             ),
+            if (showSourceLoginHint) ...<Widget>[
+              const SizedBox(height: KesongSpace.sm),
+              _SourceLoginHint(
+                key: const Key('download-batch-source-hint'),
+                sourceLabel: platformLabel,
+                canLogin: canLoginPlatform,
+                onLogin: canLoginPlatform
+                    ? () => _loginPlatform(platformSource!)
+                    : null,
+              ),
+            ],
             const SizedBox(height: KesongSpace.lg),
             Text(
               '下载音质',
@@ -448,6 +505,73 @@ class _DownloadBatchSheetState extends ConsumerState<DownloadBatchSheet> {
     final free = '本机剩余 ${formatCacheBytes(freeBytes)}';
     if (lowSpace) return '$need · $free，空间可能不够，建议先清理一些下载';
     return '$need · $free，空间充足';
+  }
+}
+
+class _SourceLoginHint extends StatelessWidget {
+  const _SourceLoginHint({
+    super.key,
+    required this.sourceLabel,
+    required this.canLogin,
+    required this.onLogin,
+  });
+
+  final String sourceLabel;
+  final bool canLogin;
+  final VoidCallback? onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: colors.accentSoft.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(KesongRadius.lg),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.lock_outline_rounded, size: 18, color: colors.accentInk),
+          const SizedBox(width: KesongSpace.xs),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  canLogin ? '还没登录 $sourceLabel' : '$sourceLabel 暂不支持这里登录',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.accentInk,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  canLogin
+                      ? '会员曲可能无法下载；建议先登录，或选 320K 走补源'
+                      : '会员曲可能无法下载，可以选 320K 试试补源',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.inkSoft,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (canLogin && onLogin != null) ...<Widget>[
+            const SizedBox(width: KesongSpace.xs),
+            KesongPillChip(
+              key: const Key('download-batch-source-login'),
+              label: '去登录',
+              selected: false,
+              dense: true,
+              onTap: onLogin!,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

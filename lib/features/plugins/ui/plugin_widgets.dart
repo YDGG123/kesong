@@ -44,6 +44,7 @@ String pluginCapabilityLabel(String capability) {
     'recommendations' => '推荐',
     'mutations' => '收藏与歌单',
     'comments' => '评论',
+    'playback.effects' => '音效数据',
     _ => capability,
   };
 }
@@ -79,7 +80,14 @@ String formatPluginLogTime(int ms) {
 /// 插件角色标签：账号插件 / 音源插件 / 音源补源 / 账号 · 音源。
 String pluginRoleLabel(PluginManifest? manifest) {
   if (manifest == null) return '插件';
+  if (manifest.isPureEffectsDataPlugin) return '音效数据插件';
   if (manifest.isLxScript) return '洛雪兼容脚本';
+  final base = _pluginSourceRoleLabel(manifest);
+  if (manifest.hasPlaybackEffectsCapability) return '$base · 音效数据';
+  return base;
+}
+
+String _pluginSourceRoleLabel(PluginManifest manifest) {
   if (manifest.sources.isEmpty) return '插件';
   final requirements = manifest.sources
       .expand((source) => source.requires)
@@ -102,10 +110,15 @@ String pluginRoleLabel(PluginManifest? manifest) {
 
 /// 是否归入「账号插件」分组（含「账号 · 音源」）；其余统一归入「音源插件」分组。
 bool pluginInAccountGroup(PluginManifest? manifest) =>
+    manifest != null &&
+    !manifest.isPureEffectsDataPlugin &&
     pluginRoleLabel(manifest).contains('账号');
 
+/// 是否归入「音效数据」分组：仅纯音效数据插件（不提供账号 / 搜索 / 播放源）。
+bool pluginInEffectsDataGroup(PluginManifest? manifest) =>
+    manifest?.isPureEffectsDataPlugin == true;
+
 /// 成功状态（运行中）用的前景色：把浅色 sage 往正文色方向压一压，
-/// 在奶油烘焙 / 琉璃果冻的浅色主题下也能满足小字号 4.5:1 对比度。
 Color pluginSuccessTone(KesongColors colors) =>
     Color.lerp(colors.sage, colors.ink, 0.55)!;
 
@@ -117,11 +130,21 @@ class PluginGroupTone {
   final Color foreground;
 }
 
-PluginGroupTone pluginGroupTone(KesongColors colors, {required bool account}) {
+PluginGroupTone pluginGroupTone(
+  KesongColors colors, {
+  required bool account,
+  bool effectsData = false,
+}) {
   if (account) {
     return PluginGroupTone(
       background: colors.accentSoft,
       foreground: colors.accentInk,
+    );
+  }
+  if (effectsData) {
+    return PluginGroupTone(
+      background: colors.sage.withValues(alpha: colors.isJelly ? 0.32 : 0.5),
+      foreground: colors.inkSoft,
     );
   }
   return PluginGroupTone(
@@ -134,9 +157,12 @@ PluginGroupTone pluginGroupTone(KesongColors colors, {required bool account}) {
 
 /// 与插件角色对应的图标，列表和详情共用。
 IconData pluginRoleIcon(PluginManifest? manifest) {
+  if (manifest?.isPureEffectsDataPlugin == true) {
+    return Icons.graphic_eq_rounded;
+  }
   final label = pluginRoleLabel(manifest);
   if (label.contains('账号')) return Icons.account_circle_rounded;
-  if (label == '音源补源') return Icons.auto_fix_high_rounded;
+  if (label.startsWith('音源补源')) return Icons.auto_fix_high_rounded;
   return Icons.library_music_rounded;
 }
 
@@ -285,7 +311,11 @@ class PluginRoleBadge extends StatelessWidget {
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final label = pluginRoleLabel(manifest);
-    final tone = label.contains('账号') ? colors.accentInk : colors.coolInk;
+    final tone = label.contains('账号')
+        ? colors.accentInk
+        : (manifest?.isPureEffectsDataPlugin == true
+              ? pluginSuccessTone(colors)
+              : colors.coolInk);
     return Semantics(
       label: '插件类型：$label',
       child: Container(
@@ -426,7 +456,6 @@ class PluginStatusBadge extends StatelessWidget {
 }
 
 /// 小标签（域名、能力、权限等）。
-/// 安装确认/详情页使用的签名状态文案。
 String pluginSignatureLabel(PluginSignerInfo? signer) {
   if (signer == null) return '未签名';
   return signer.isOfficial ? '官方签名' : '已验签';
@@ -497,7 +526,7 @@ class PluginSafetyNotice extends StatelessWidget {
   const PluginSafetyNotice({super.key});
 
   static const String text =
-      '可颂不提供插件市场，也不对第三方插件做审核。只安装你信任的插件。插件可以访问你在清单中确认的域名，并读取它自己的存储。';
+      '可颂音乐不提供插件市场，也不对第三方插件做审核。只安装你信任的插件。插件可以访问你在清单中确认的域名，并读取它自己的存储。';
 
   @override
   Widget build(BuildContext context) {

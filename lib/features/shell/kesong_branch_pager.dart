@@ -51,7 +51,6 @@ class _KesongBranchPagerState extends ConsumerState<KesongBranchPager>
   late double _progress;
 
   /// 已经挂载过的分支：首次滑到/切到某页时才挂载它的 Navigator，
-  /// 避免冷启动就把「我的」页的数据请求提前触发；挂载后常驻保活。
   final Set<int> _mountedBranches = <int>{};
 
   double _from = 0;

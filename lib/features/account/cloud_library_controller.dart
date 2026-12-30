@@ -29,7 +29,6 @@ enum CloudPlaylistSort {
 }
 
 /// 对云端歌单曲目排序。默认按收藏时间倒序（最新收藏在最上面），
-/// 缺少收藏时间的旧数据保持接口原顺序。
 List<Track> sortCloudPlaylistTracks(
   Iterable<Track> tracks,
   CloudPlaylistSort mode,

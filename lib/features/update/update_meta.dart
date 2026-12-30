@@ -8,7 +8,6 @@ import 'update_manifest.dart';
 const String kUpdateMetaKey = 'kesong.update.meta.v1';
 
 /// 内部版本标识（版本名 + 构建号）。只用于记住提醒/忽略的是哪一次构建，
-/// 不展示给用户；开发通道同一版本名连续抬高构建号时也能区分。
 String updateVersionKey({required String version, int? build}) =>
     build == null ? version : '$version+$build';
 

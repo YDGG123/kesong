@@ -13,7 +13,7 @@
 | 参考项目 | 仓库地址 | 许可证 | 对应能力 |
 | --- | --- | --- | --- |
 | MoeKoeMusic | <https://github.com/MoeKoeMusic/MoeKoeMusic>（原 `iAJue/MoeKoeMusic`） | GPL-2.0 | 早期产品形态，以及酷狗概念版账号、云歌单、歌单增删、每日 VIP 等接口方案调研；最终 Flutter 与插件实现独立重写，未复用源码 |
-| KuGouMusicApi | <https://github.com/MakcRe/KuGouMusicApi> | MIT | 酷狗搜索、歌词、取流、账号歌单、喜欢、私人 FM、每日推荐、概念版身份与设备注册等接口协议与参数结构；歌单搜索（`/v1/search/special`）与公开歌单曲目（`/pubsongs/v2/get_other_list_file_nofilt`）的协议字段参考 |
+| KuGouMusicApi | <https://github.com/MakcRe/KuGouMusicApi> | MIT | 酷狗搜索、歌词、取流、账号歌单、喜欢、私人 FM、每日推荐、概念版身份与设备注册等接口协议与参数结构；歌单搜索（`/v1/search/special`）、公开歌单曲目（`/pubsongs/v2/get_other_list_file_nofilt`）与歌曲评论读写（`rank/newest`、`rank/topliked`、`hot_replylist`、`commentsv3/add`、`commentsv2/reply`、`commentsv2/delcomment`）的协议字段参考 |
 
 ## 二、QQ 音乐能力
 
@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | qq-music-api（`yakult-green-tea`） | <https://github.com/yakult-green-tea/qq-music-api> | MIT | 微信扫码、手机 QQ 扫码、凭证字段、账号资料、歌单、喜欢、会员、云端写入、每日推荐、猜你喜欢；不喜欢列表与增删接口协议 |
 | qq-music-api（`Rain120`，上游原作者） | <https://github.com/Rain120/qq-music-api> | MIT | 上述项目的上游协议整理与原始 MIT 许可证 |
-| QQMusicApi（`L-1124`） | <https://github.com/l-1124/QQMusicApi> | GPL-3.0 | 手机号验证码登录、安全验证流程、QQ 音乐 App 扫码（`CreateQRCode` + MQTT 5）、不喜欢接口参数与字段语义 |
+| QQMusicApi（`L-1124`） | <https://github.com/l-1124/QQMusicApi> | GPL-3.0 | 手机号验证码登录、安全验证流程、QQ 音乐 App 扫码（`CreateQRCode` + MQTT 5）、不喜欢接口参数与字段语义、歌曲评论读写（`GetHotCommentList` / `GetNewCommentList` / `GetCmCount` / `AddComment` / `DelComment`）协议与参数参考 |
 | SoundIsle | <https://github.com/obsidianplusplus/SoundIsle> | GPL-3.0 | 手机号登录交互、官方安全验证页域名策略、登录态字段推断与错误文案语义 |
 | CurrentMusicX | <https://github.com/bileizhen/CurrentMusicX> | GPL-3.0 | 猜你喜欢场景目录 `GetRadioSceneConfigs` 与场景池协议事实（仅核对协议，未复制源码） |
 | lyren | <https://github.com/huxint/lyren> | MIT | 账号偏好类接口走签名路 `musics.fcg?sign=<zzc>` 的客户端路由调研；其 `ct=20` 档案实测被拒，未采用 |
@@ -63,10 +63,11 @@
 | 组件 | 仓库地址 | 许可证 | 用途 |
 | --- | --- | --- | --- |
 | quickjs-ng（0.18.0） | <https://github.com/quickjs-ng/quickjs> | MIT | Android / iOS 内置的 JavaScript 引擎，用于插件与洛雪脚本的沙箱运行时（源码位于 `android/app/src/main/cpp/quickjs/` 与 `ios/QuickJSKit/`） |
+| AutoEq | <https://github.com/jaakkopasanen/AutoEq> | MIT | 内置 24 款耳机 AutoEq 校正数据（`oratory1990` / `crinacle` 的 ParametricEQ 结果，随 App 打包为 `assets/audio_effects/autoeq_builtin.json`，保留原始预衰减与 PK / LSC / HSC 参数，数据文件内标注来源与 MIT 许可；未复制项目源码） |
 
 ## 插件实现说明
 
-可颂的插件机制（`.mplugin` 清单、官方签名校验、能力声明 `search@1 / songs@1 / playback.audio@1 / lyrics@1 / auth@1 / library@1 / recommendations@1 / mutations@1`、`host.*` 宿主 API、QuickJS 沙箱与权限控制）由可颂自研，无外部参考实现；插件中涉及的平台协议、脚本接口规范与第三方服务来源见上表。
+可颂的插件机制（`.mplugin` 清单、官方签名校验、能力声明 `search@1 / songs@1 / playback.audio@1 / lyrics@1 / auth@1 / library@1 / recommendations@1 / mutations@1 / comments@1 / playback.effects@1`、`host.*` 宿主 API、QuickJS 沙箱与权限控制）由可颂自研，无外部参考实现；插件中涉及的平台协议、脚本接口规范与第三方服务来源见上表。
 
 ## 许可与更正
 

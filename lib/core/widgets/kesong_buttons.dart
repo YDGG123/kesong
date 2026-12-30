@@ -76,11 +76,15 @@ class KesongPrimaryButton extends StatelessWidget {
               Icon(icon, size: 19, color: colors.onAccent),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colors.onAccent,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.onAccent,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

@@ -18,6 +18,13 @@ if ! dart format --output=none --set-exit-if-changed lib test; then
   exit 1
 fi
 
+echo "== dsp tests"
+if [ -x "$ROOT/scripts/check_dsp.sh" ]; then
+  if ! "$ROOT/scripts/check_dsp.sh"; then
+    exit 1
+  fi
+fi
+
 echo "== flutter analyze"
 if ! flutter analyze; then
   exit 1

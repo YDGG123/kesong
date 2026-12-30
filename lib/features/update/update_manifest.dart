@@ -315,7 +315,7 @@ String updateArtifactFileName({
   }
   name = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '').trim();
   if (name.isEmpty) {
-    name = '可颂-$version.$extension';
+    name = '可颂音乐-$version.$extension';
   } else if (!name.toLowerCase().endsWith('.$extension')) {
     name = '$name.$extension';
   }

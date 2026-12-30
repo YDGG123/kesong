@@ -49,6 +49,7 @@ class PluginApprovalSnapshot {
     required this.secrets,
     required this.requires,
     this.sourceIds = const <String>[],
+    this.capabilities = const <String>[],
   });
 
   final List<String> permissions;
@@ -61,12 +62,16 @@ class PluginApprovalSnapshot {
   /// 确认时插件声明的来源 id 列表（用于判断更新是否新增来源）。
   final List<String> sourceIds;
 
+  /// 顶层声明的宿主级能力（如 `playback.effects@1`）。
+  final List<String> capabilities;
+
   factory PluginApprovalSnapshot.fromManifest(PluginManifest manifest) {
     final requires = <String>[
       for (final source in manifest.sources)
         for (final capability in source.requires) '${source.id}:$capability',
     ]..sort();
     final sourceIds = manifest.sources.map((s) => s.id).toList()..sort();
+    final capabilities = manifest.capabilities.toList()..sort();
     return PluginApprovalSnapshot(
       permissions: List<String>.unmodifiable(
         manifest.permissions.toList()..sort(),
@@ -75,6 +80,7 @@ class PluginApprovalSnapshot {
       secrets: List<String>.unmodifiable(manifest.secrets.toList()..sort()),
       requires: List<String>.unmodifiable(requires),
       sourceIds: List<String>.unmodifiable(sourceIds),
+      capabilities: List<String>.unmodifiable(capabilities),
     );
   }
 
@@ -84,6 +90,7 @@ class PluginApprovalSnapshot {
     'secrets': secrets,
     'requires': requires,
     'sourceIds': sourceIds,
+    'capabilities': capabilities,
   };
 
   static PluginApprovalSnapshot fromJson(Object? raw) {
@@ -99,6 +106,7 @@ class PluginApprovalSnapshot {
         secrets: <String>[],
         requires: <String>[],
         sourceIds: <String>[],
+        capabilities: <String>[],
       );
     }
     final requires = list(raw['requires']);
@@ -119,6 +127,7 @@ class PluginApprovalSnapshot {
       secrets: list(raw['secrets']),
       requires: requires,
       sourceIds: sourceIds,
+      capabilities: list(raw['capabilities']),
     );
   }
 }
@@ -201,7 +210,6 @@ class InstalledPluginRecord {
   final PluginSignerInfo? signer;
 
   /// 最近一次成功启用时从插件注册的音质声明里收集到的档位（由低到高）。
-  /// 停用或重启后仍可据此展示最高音质徽标。
   final List<String> qualities;
 
   /// 仅洛雪兼容脚本生效：是否允许脚本的网络请求与播放地址使用 HTTP 明文。
@@ -323,6 +331,7 @@ class PluginApprovalChange {
     required this.addedSecrets,
     required this.addedRequires,
     required this.addedSourceIds,
+    this.addedCapabilities = const <String>[],
   });
 
   final String fromVersion;
@@ -334,14 +343,16 @@ class PluginApprovalChange {
   /// 新增能力（`sourceId:capability`）。
   final List<String> addedRequires;
   final List<String> addedSourceIds;
+  final List<String> addedCapabilities;
 
-  /// permissions / hosts / secrets / sources[].id / sources[].requires 任一扩大即需完整确认。
+  /// permissions / hosts / secrets / sources / 顶层 capabilities 任一扩大即需完整确认。
   bool get requiresFullConfirm =>
       addedPermissions.isNotEmpty ||
       addedHosts.isNotEmpty ||
       addedSecrets.isNotEmpty ||
       addedRequires.isNotEmpty ||
-      addedSourceIds.isNotEmpty;
+      addedSourceIds.isNotEmpty ||
+      addedCapabilities.isNotEmpty;
 
   bool get hasAnyAddition => requiresFullConfirm;
 
@@ -366,6 +377,10 @@ class PluginApprovalChange {
       addedSecrets: added(approved.secrets, nextSnapshot.secrets),
       addedRequires: added(approved.requires, nextSnapshot.requires),
       addedSourceIds: added(approved.sourceIds, nextSnapshot.sourceIds),
+      addedCapabilities: added(
+        approved.capabilities,
+        nextSnapshot.capabilities,
+      ),
     );
   }
 }

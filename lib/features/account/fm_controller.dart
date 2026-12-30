@@ -273,8 +273,6 @@ final fmControllerProvider = NotifierProvider<FmController, FmState>(
 );
 
 /// 私人 FM：官方推荐 → 去重窗口 → 切歌回传 → 快放完自动补队列。
-///
-/// 换台/模式切换只是选频道，不偷偷开播；只有 [start] 才真正开始播放。
 class FmController extends Notifier<FmState> {
   final Set<String> _seen = <String>{};
   final Set<String> _exclude = <String>{};
@@ -423,7 +421,6 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 冷启动恢复的电台会话：只有当播放器恢复出的队列来源也是 fm、且当前账号
-  /// 与保存时的来源一致时，才接管为进行中的私人 FM / 猜你喜欢。
   void _maybeRestoreSession() {
     if (!ref.mounted ||
         _sessionRestoreHandled ||
@@ -880,7 +877,6 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 切歌反馈先攒着：连续快切只在停下来的那首上发一次 action=play，
-  /// 避免几秒内连续上报十几首触发酷狗风控。队列快放完需要补歌时会立刻冲刷。
   void _scheduleReport(Track track) {
     if (_skipPlayReportFor == track.id) {
       _skipPlayReportFor = null;
@@ -1170,7 +1166,6 @@ class FmController extends Notifier<FmState> {
   }
 
   /// 电台 queue 放完后的续播：有些来源（网易云私人漫游）一次只返回一首，
-  /// 播到最后没有下一首可切时播放器停在结尾，这里补一首并接着播。
   Future<void> _continueAfterTrackEnded() async {
     if (!ref.mounted || !state.active || _starting || _pulling) return;
     // 等播放器完成收尾（此时会把进度落到结尾），再区分是播完还是用户手动暂停。

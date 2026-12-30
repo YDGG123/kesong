@@ -2,8 +2,8 @@ import 'lyric.dart';
 
 /// 歌词海报的三种风格与纯函数工具。
 enum PosterStyle {
-  cream(label: '奶油手账', description: '暖奶油底 · 手账拼贴感'),
-  midnight(label: '夜色黑胶', description: '暖黑底 · 黑胶唱片'),
+  cream(label: '奶油手账', description: '暖奶油底 · 拍立得手账'),
+  midnight(label: '夜色黑胶', description: '午夜青提 · 琉璃黑胶'),
   coverTint(label: '封面氛围', description: '跟随封面主色渐变');
 
   const PosterStyle({required this.label, required this.description});
@@ -28,8 +28,6 @@ double posterLyricFontSize(String text) {
 }
 
 /// 海报歌词的视觉断行：按行数尽量等分，避免长句最后一行只剩一两个字。
-///
-/// 只对以中文为主的歌词做处理，英文/数字句子保留系统自然断词。
 String posterBalancedLyric(String text) {
   final trimmed = text.trim();
   final runes = trimmed.runes.toList();
@@ -38,18 +36,88 @@ String posterBalancedLyric(String text) {
   if (cjk * 2 < runes.length) return trimmed;
   final perLine = (300 / posterLyricFontSize(trimmed)).floor();
   if (runes.length <= perLine) return trimmed;
-  final lineCount = (runes.length / perLine).ceil();
-  final base = runes.length ~/ lineCount;
-  final extra = runes.length % lineCount;
-  final out = StringBuffer();
-  var cursor = 0;
-  for (var line = 0; line < lineCount; line++) {
-    final take = base + (line < extra ? 1 : 0);
-    if (line > 0) out.write('\n');
-    out.write(String.fromCharCodes(runes.skip(cursor).take(take)));
-    cursor += take;
+
+  final words = trimmed
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .toList(growable: false);
+  final chunks = <_PosterChunk>[];
+  for (var w = 0; w < words.length; w++) {
+    final wordRunes = words[w].runes.toList();
+    final length = wordRunes.length;
+    if (length <= perLine) {
+      chunks.add(_PosterChunk(wordRunes, w));
+      continue;
+    }
+    final parts = (length / perLine).ceil();
+    final base = length ~/ parts;
+    final extra = length % parts;
+    var cursor = 0;
+    for (var part = 0; part < parts; part++) {
+      final take = base + (part < extra ? 1 : 0);
+      chunks.add(_PosterChunk(wordRunes.sublist(cursor, cursor + take), w));
+      cursor += take;
+    }
   }
-  return out.toString();
+  final count = chunks.length;
+  if (count <= 1) return trimmed;
+
+  // dp[lines][end]：用 lines 行放下前 end 个词块的最小平方和代价（行越均匀越小）。
+  const infeasible = 1 << 40;
+  final dp = List<List<int>>.generate(
+    count + 1,
+    (_) => List<int>.filled(count + 1, infeasible),
+  );
+  final split = List<List<int>>.generate(
+    count + 1,
+    (_) => List<int>.filled(count + 1, -1),
+  );
+  dp[0][0] = 0;
+  for (var lines = 1; lines <= count; lines++) {
+    for (var end = 1; end <= count; end++) {
+      var lineLength = 0;
+      for (var start = end - 1; start >= 0; start--) {
+        lineLength += chunks[start].runes.length;
+        if (start < end - 1 && chunks[start].word != chunks[start + 1].word) {
+          lineLength += 1;
+        }
+        if (lineLength > perLine) break;
+        final previous = dp[lines - 1][start];
+        if (previous >= infeasible) continue;
+        final cost = previous + lineLength * lineLength;
+        if (cost < dp[lines][end]) {
+          dp[lines][end] = cost;
+          split[lines][end] = start;
+        }
+      }
+    }
+  }
+  var lineCount = 1;
+  while (lineCount <= count && dp[lineCount][count] >= infeasible) {
+    lineCount++;
+  }
+  if (lineCount > count) return trimmed;
+  final lines = <String>[];
+  var end = count;
+  for (var left = lineCount; left > 0; left--) {
+    final start = split[left][end];
+    if (start < 0) return trimmed;
+    final buffer = StringBuffer();
+    for (var i = start; i < end; i++) {
+      if (i > start && chunks[i].word != chunks[i - 1].word) buffer.write(' ');
+      buffer.write(String.fromCharCodes(chunks[i].runes));
+    }
+    lines.add(buffer.toString());
+    end = start;
+  }
+  return lines.reversed.join('\n');
+}
+
+class _PosterChunk {
+  const _PosterChunk(this.runes, this.word);
+
+  final List<int> runes;
+  final int word;
 }
 
 /// 把选句下标收进合法范围；没有歌词时返回 0。
@@ -76,7 +144,7 @@ String posterFileName(String title, {DateTime? now}) {
     safe = String.fromCharCodes(runes.take(24));
   }
   if (safe.isEmpty) safe = '歌词海报';
-  return '可颂_${safe}_$stamp.png';
+  return '可颂音乐_${safe}_$stamp.png';
 }
 
 final RegExp _kCreditPrefix = RegExp(

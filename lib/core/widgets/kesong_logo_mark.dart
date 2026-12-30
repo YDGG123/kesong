@@ -40,7 +40,7 @@ class KesongLogoMark extends StatelessWidget {
         useLogicalCacheSize: true,
         fit: BoxFit.cover,
         filterQuality: FilterQuality.medium,
-        semanticLabel: '可颂',
+        semanticLabel: '可颂音乐',
       ),
     );
   }

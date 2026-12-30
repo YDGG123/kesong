@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
     private var pluginHost: KesongPluginHost? = null
     private var secrets: KesongSecrets? = null
     private var webSession: KesongPluginWebSession? = null
+    private var audioEffects: KesongAudioEffects? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +40,7 @@ class MainActivity : FlutterActivity() {
         pluginHost = KesongPluginHost(this, messenger)
         secrets = KesongSecrets(this, messenger)
         webSession = KesongPluginWebSession(this, messenger)
+        audioEffects = KesongAudioEffects(messenger)
         pluginHost?.importFromIntent(intent)
     }
 
@@ -67,6 +69,8 @@ class MainActivity : FlutterActivity() {
         pluginHost = null
         webSession?.dispose()
         webSession = null
+        audioEffects?.dispose()
+        audioEffects = null
         if (KesongAppState.activity === this) KesongAppState.activity = null
         super.onDestroy()
     }

@@ -37,9 +37,10 @@
 
 - **多平台搜索与补源换源**：聚合酷狗、QQ 音乐、网易云音乐搜索歌曲与歌单，支持公开歌单详情、社区补源解析、同名歌曲合并与跨源匹配。
 - **账号与云端歌单**：支持酷狗、QQ 音乐、网易云音乐账号，同步云端歌单、收藏与账号数据。
-- **歌曲评论**：网易云音乐支持查看最热 / 最新评论与楼中楼，发评论、回复、删除自己的评论、点赞，主楼草稿自动保存。
+- **歌曲评论**：网易云音乐、QQ 音乐与酷狗音乐支持查看最热 / 最新评论与楼中楼，登录后可发评论、删除自己的评论，网易云音乐与酷狗音乐支持回复楼中楼，网易云音乐支持点赞与主楼草稿自动保存。
 - **私人 FM 与每日推荐**：独立选台与开播，推荐内容持续更新。
 - **逐字歌词与海报**：KRC 逐字高亮、点句跳转、滑动切歌、歌词偏移校准与三风格歌词海报。
+- **实时音效与耳机校正**：内置 10 段均衡器、低/高频搁架、声场宽度、前级与限幅，12 个预设与自定义预设导入导出；支持 24 款耳机 AutoEq 校正。
 - **离线播放**：音频、封面与歌词自动缓存，断网也能继续听；账号歌单支持多选或整单批量离线下载，队列可暂停、恢复与重试，已下载歌曲长期保留、不参与自动淘汰。
 - **原生音频内核**：Android Kotlin + Media3，iOS Swift + AVPlayer；支持后台播放、锁屏控制、耳机线控与蓝牙歌词。
 - **双主题与酥酥**：奶油烘焙 / 琉璃果冻两套皮肤，支持浅色、深色与跟随系统，吉祥物「酥酥」贯穿全站。
@@ -49,11 +50,11 @@
 
 安装包同时发布在 [GitHub Releases](https://github.com/YDGG123/kesong/releases) 与 [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases)，国内优先走 Gitee。
 
-| 平台（当前正式版 1.0.14） | 安装包 | 说明 |
+| 平台（当前正式版 1.0.15） | 安装包 | 说明 |
 | --- | --- | --- |
-| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-arm64-v8a.apk) | 大多数现代 64 位手机 · 13.8 MB |
-| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-armeabi-v7a.apk) | 32 位老设备 · 13.5 MB |
-| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-unsigned.ipa) | 14.3 MB · 通过信任的签名安装工具或侧载工具安装 |
+| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.15/kesong-1.0.15-arm64-v8a.apk) | 大多数现代 64 位手机 · 14.0 MB |
+| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.15/kesong-1.0.15-armeabi-v7a.apk) | 32 位老设备 · 13.7 MB |
+| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.15/kesong-1.0.15-unsigned.ipa) | 14.5 MB · 通过信任的签名安装工具或侧载工具安装 |
 
 - Android 7.0 及以上（API 24+），iOS 15.0 及以上。
 - 安装包校验值见 [update.json](update.json) 或各 Release 页面；App 内更新会自动校验大小与 SHA-256。

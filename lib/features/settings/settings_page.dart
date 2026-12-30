@@ -18,6 +18,7 @@ import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
 import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_pressable.dart';
+import '../audio_effects/audio_effects_controller.dart';
 import '../plugins/manager/plugin_manager.dart';
 import '../player/models/quality_preference.dart';
 import '../update/update_config.dart';
@@ -53,6 +54,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         : pluginState.entries.isEmpty
         ? '未安装插件'
         : '已安装 ${pluginState.entries.length} 个，均未启用';
+    final audioEffects = ref.watch(audioEffectsControllerProvider);
+    final audioEffectsDetail =
+        '${audioEffects.activePreset?.name ?? audioEffects.activePluginPreset?.name ?? '原声'} · ${audioEffects.enabled ? '已开启' : '已关闭'}';
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
 
@@ -67,6 +71,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         version: version,
         updateNoticeVersion: updateNoticeVersion,
         pluginSubtitle: pluginSubtitle,
+        audioEffectsDetail: audioEffectsDetail,
+        audioEffectsEnabled: audioEffects.enabled,
       );
     }
 
@@ -153,6 +159,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 notifier.setQualityPreference(preference);
                               },
                             ),
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          _SettingRow(
+                            key: const ValueKey<String>(
+                              'settings-audio-effects-row',
+                            ),
+                            icon: Icons.tune_rounded,
+                            title: '音效',
+                            subtitle: '10 段均衡、声场宽度与前级限幅',
+                            trailingText: audioEffectsDetail,
+                            trailingEmphasis: audioEffects.enabled,
+                            onTap: () => context.push('/audio-effects'),
                           ),
                           Divider(
                             height: 1,
@@ -386,6 +408,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     required AppVersion version,
     required String? updateNoticeVersion,
     required String pluginSubtitle,
+    required String audioEffectsDetail,
+    required bool audioEffectsEnabled,
   }) {
     final items = <(_SettingsCategory, IconData, String, String)>[
       (
@@ -514,6 +538,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     notifier.setQualityPreference(preference);
                   },
                 ),
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingRow(
+                key: const ValueKey<String>('settings-audio-effects-row'),
+                icon: Icons.tune_rounded,
+                title: '音效',
+                subtitle: '10 段均衡、声场宽度与前级限幅',
+                trailingText: audioEffectsDetail,
+                trailingEmphasis: audioEffectsEnabled,
+                onTap: () => context.push('/audio-effects'),
               ),
               Divider(height: 1, indent: 58, color: colors.lineSoft),
               _SettingSwitchRow(
@@ -842,7 +876,6 @@ class _SettingsNavItem extends StatelessWidget {
 }
 
 /// 固定在顶部的设置页头：半透明毛玻璃底 + 底部分隔线，
-/// 列表滚动到下方时内容在分隔线处被裁切，不会再直接贴在副标题下面。
 class _SettingsHeader extends StatelessWidget {
   const _SettingsHeader();
 
@@ -863,7 +896,7 @@ class _SettingsHeader extends StatelessWidget {
               horizontal: KesongGutter.page,
               vertical: KesongSpace.xs,
             ),
-            child: KesongPageHeader(title: '设置与外观', subtitle: '把可颂调成你最舒服的样子'),
+            child: KesongPageHeader(title: '设置与外观', subtitle: '把可颂音乐调成你最舒服的样子'),
           ),
         ),
       ),
@@ -949,7 +982,6 @@ class _ControlHeader extends StatelessWidget {
 }
 
 /// 统一的分段选择项：歌词字号、音质偏好、明暗模式共用同一种胶囊样式，
-/// 触控高度不低于 44pt。
 class _SegmentOption extends StatelessWidget {
   const _SegmentOption({
     required this.title,

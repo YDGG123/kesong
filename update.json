@@ -1,37 +1,41 @@
 {
-  "version": "1.0.14",
-  "notes": "可颂音乐 1.0.14 正式版：网易云音乐新增歌曲评论，支持查看最热 / 最新评论和楼中楼、发评论、回复、删除自己的评论、点赞，主楼草稿自动保存，播放页新增评论入口与评论数角标；播放页右上角改为评论按钮，歌词海报入口移到歌词页顶部。新增跨源酷狗会员官方线路，优化下一首预取、后台高音质升级和缓存失败重试，音源详情「取流过程」展示更简洁。洛雪音源脚本改为一个脚本一个解析器并兼容旧安装；vkeys 补源下线，替换为新的「QQ 音乐补源」，320K MP3 优先、M4A AAC 兜底；网易云音乐插件升级至 0.8.2，修复评论发送失败、输入栏高度和键盘遮挡问题。",
-  "publishedAt": "2026-12-29T21:57:59+08:00",
+  "version": "1.0.15",
+  "notes": "可颂音乐 1.0.15 正式版：全新音效上线，支持 10 段均衡器、低/高频搁架、声场宽度与前级限幅，内置 12 个预设（默认展示 4 个常用预设，可展开查看全部），支持自定义预设导入导出与 24 款耳机 AutoEq 校正。歌词海报重做为奶油手账、夜色黑胶、封面氛围三种风格。QQ 音乐与酷狗音乐新增歌曲评论，支持查看最热 / 最新评论、楼中楼、发表评论与删除自己的评论，酷狗支持回复楼中楼。优化非会员账号下 VIP 曲目的取流稳定性，修复 Android 设备开启音效后可能无声的问题。",
+  "publishedAt": "2026-12-30T20:27:27+08:00",
   "ios": {
-    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-unsigned.ipa",
-    "sha256": "38cc5b206626fa3ded92d7e72ba2885578bc80ad81c730b6c1954c784f0d1f04",
-    "size": 14298688,
-    "fileName": "kesong-1.0.14-unsigned.ipa",
+    "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.15/kesong-1.0.15-unsigned.ipa",
+    "sha256": "890be26f3c4333d3f6bced760461d3a87fa6ce21f366f68386ba0f9db2e44005",
+    "size": 14508285,
+    "fileName": "kesong-1.0.15-unsigned.ipa",
     "mirrors": [
-      "https://github.com/YDGG123/kesong/releases/download/v1.0.14/kesong-1.0.14-unsigned.ipa"
+      "https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-unsigned.ipa"
     ]
   },
   "android": {
     "arm64-v8a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-arm64-v8a.apk",
-      "sha256": "edcca6503aa3f3ae02dd5212ffbad0bdc44df4300249384ecb408684efe49596",
-      "size": 13760996,
-      "fileName": "kesong-1.0.14-arm64-v8a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.15/kesong-1.0.15-arm64-v8a.apk",
+      "sha256": "2a516fc3f94a2cb25e56926ea1dc42787471d19dd05030e91fd2d0cfcb725b85",
+      "size": 13960500,
+      "fileName": "kesong-1.0.15-arm64-v8a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.14/kesong-1.0.14-arm64-v8a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-arm64-v8a.apk"
       ]
     },
     "armeabi-v7a": {
-      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.14/kesong-1.0.14-armeabi-v7a.apk",
-      "sha256": "b5d8c481177845b10877559c469aa707df6fa09b301ed6de5110c42c65f7806b",
-      "size": 13524742,
-      "fileName": "kesong-1.0.14-armeabi-v7a.apk",
+      "url": "https://gitee.com/DsgGyida/kesong/releases/download/v1.0.15/kesong-1.0.15-armeabi-v7a.apk",
+      "sha256": "921070372a94fb52a773c47b8c4df1e4d90e5bea682a020802e159073608c201",
+      "size": 13732524,
+      "fileName": "kesong-1.0.15-armeabi-v7a.apk",
       "mirrors": [
-        "https://github.com/YDGG123/kesong/releases/download/v1.0.14/kesong-1.0.14-armeabi-v7a.apk"
+        "https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-armeabi-v7a.apk"
       ]
     }
   },
   "history": [
+    {
+      "version": "1.0.14",
+      "notes": "可颂音乐 1.0.14 正式版：网易云音乐新增歌曲评论，支持查看最热 / 最新评论和楼中楼、发评论、回复、删除自己的评论、点赞，主楼草稿自动保存，播放页新增评论入口与评论数角标；播放页右上角改为评论按钮，歌词海报入口移到歌词页顶部。新增跨源酷狗会员官方线路，优化下一首预取、后台高音质升级和缓存失败重试，音源详情「取流过程」展示更简洁。洛雪音源脚本改为一个脚本一个解析器并兼容旧安装；vkeys 补源下线，替换为新的「QQ 音乐补源」，320K MP3 优先、M4A AAC 兜底；网易云音乐插件升级至 0.8.2，修复评论发送失败、输入栏高度和键盘遮挡问题。"
+    },
     {
       "version": "1.0.10",
       "notes": "可颂音乐 1.0.10 正式版：账号歌单支持多选或「下载全部」批量离线下载，可选无损 / 高品 / 标准音质并预估占用，已下载歌曲自动跳过；下载队列支持暂停、继续、取消与杀进程恢复，失败任务显示原因并可重试或移除。QQ 音乐与网易云音乐支持逐字歌词（QRC / YRC），优化逐字歌词质量与取流降级；搜索支持单源结果一键切换搜索全部来源。网易云音乐官方插件升级至 0.5.8，扫码登录改走新版 PC 协议，修复扫码确认后登录失败的问题并改进登录稳定性；已下载歌曲与自动缓存分开统计，不参与自动淘汰。"

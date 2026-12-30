@@ -71,8 +71,6 @@ class CrossPlatformMatchMatcher {
   }
 
   /// 歌名主体：去掉版本噪声词与括号备注后再标准化，
-  /// 让「晴天 Remix」「晴天 (Live)」这类不同后缀写法能和主体歌名对上，
-  /// 版本差异再交给 [versionTokens] 严格校验。
   String _baseTitle(String title) =>
       normSongTitle(title.replaceAll(_versionToken, ''));
 }

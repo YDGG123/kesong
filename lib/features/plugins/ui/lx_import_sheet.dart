@@ -351,7 +351,7 @@ class _LxImportSheetState extends ConsumerState<LxImportSheet> {
         _buildError(theme, colors),
         const PluginGuideRow(
           icon: Icons.shield_outlined,
-          text: '脚本由第三方作者编写，未经可颂验证。导入前会在无网络沙箱里检测，确认后才会启用。',
+          text: '脚本由第三方作者编写，未经可颂音乐验证。导入前会在无网络沙箱里检测，确认后才会启用。',
         ),
         const SizedBox(height: KesongSpace.md),
         OutlinedButton.icon(
@@ -506,14 +506,14 @@ class _LxImportSheetState extends ConsumerState<LxImportSheet> {
         if (unsupportedPlatforms.isNotEmpty) ...<Widget>[
           const SizedBox(height: 2),
           Text(
-            '脚本还声明了 ${unsupportedPlatforms.join('、')}，可颂暂不支持这些平台，会自动忽略。',
+            '脚本还声明了 ${unsupportedPlatforms.join('、')}，可颂音乐暂不支持这些平台，会自动忽略。',
             style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
         ],
         const SizedBox(height: KesongSpace.md),
         const PluginGuideRow(
           icon: Icons.wifi_protected_setup_rounded,
-          text: '兼容网络权限：默认允许脚本请求 HTTP 与 HTTPS，只允许公网地址，不会携带可颂的登录凭证。可在插件详情页关闭 HTTP。',
+          text: '兼容网络权限：默认允许脚本请求 HTTP 与 HTTPS，只允许公网地址，不会携带可颂音乐的登录凭证。可在插件详情页关闭 HTTP。',
         ),
         const SizedBox(height: KesongSpace.xs),
         const PluginGuideRow(

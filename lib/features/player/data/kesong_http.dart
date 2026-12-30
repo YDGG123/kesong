@@ -44,8 +44,6 @@ class HttpProbeResult {
 }
 
 /// 轻量 HTTP 客户端：统一 UA、超时、UTF-8 解码与一次重试。
-///
-/// 不引第三方网络库，M1 保持零原生依赖；只依赖 dart:io。
 class KesongHttpClient {
   KesongHttpClient({HttpClient? client}) : _client = client ?? _defaultClient();
 

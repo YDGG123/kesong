@@ -71,7 +71,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Timer? _debounce;
 
   /// 搜索态：只有点过搜索框或正在看结果时才显示音源筛选、最近搜索与试试搜；
-  /// 初始的发现首页不常驻这些搜索控件。
   bool _searchMode = false;
 
   @override
@@ -209,7 +208,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (pluginId == null) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('$name 暂不支持在可颂里登录')));
+        ..showSnackBar(SnackBar(content: Text('$name 暂不支持在可颂音乐里登录')));
       return;
     }
     final record = await showPluginLoginSheet(
@@ -794,7 +793,7 @@ class _SearchHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                loggedIn ? '$greeting，$displayName' : '可颂 · 耳朵的小面包房',
+                loggedIn ? '$greeting，$displayName' : '可颂音乐 · 耳朵的小面包房',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -1267,7 +1266,7 @@ class _LandscapeGreeting extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                loggedIn ? '$greeting，$displayName' : '可颂 · 耳朵的小面包房',
+                loggedIn ? '$greeting，$displayName' : '可颂音乐 · 耳朵的小面包房',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(

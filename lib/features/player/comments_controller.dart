@@ -29,7 +29,7 @@ typedef CommentLikeToggle = Future<CommentLikeResult> Function(
   bool liked,
 );
 
-/// 网易云评论字数上限（与插件侧 `COMMENT_MAX_LENGTH` 保持一致）。
+/// 评论字数上限（与各评论插件侧 `COMMENT_MAX_LENGTH` 保持一致）。
 const int kCommentMaxLength = 140;
 
 /// 统一评论输入：CRLF/CR 归一到 LF 并去掉首尾空白；昵称等正文里的换行保留。

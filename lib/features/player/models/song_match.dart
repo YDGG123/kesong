@@ -1,6 +1,4 @@
 /// 跨源同曲判定：三源（酷狗/QQ/酷我）搜索、收藏、「不喜欢」共用同一套规则。
-///
-/// 酷狗曲目之间按哈希判定；跨源按去掉括号备注后的歌名 + 歌手包含判定。
 library;
 
 import 'track.dart';
@@ -37,7 +35,6 @@ bool sameSongFields(
 }
 
 /// 两首曲目是否同一首歌：同源且都有 ref 时按 ref（忽略大小写）；
-/// 否则（跨源或 ref 缺失）按歌名 + 歌手。对插件源同样成立——只要它给了 ref。
 bool sameTrack(Track a, Track b) {
   if (a.source == b.source) {
     final left = a.ref.trim().toLowerCase();

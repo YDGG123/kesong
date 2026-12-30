@@ -59,8 +59,6 @@ final class PluginSourceOrigin extends SourceOrigin {
 }
 
 /// 一个可搜索音源的描述：名称、徽标色、能力、来源与排序。
-///
-/// UI 只认它，不认 `MusicSource` 枚举；`MusicSource` 只是 `id` 的值对象。
 @immutable
 class SourceDescriptor {
   const SourceDescriptor({

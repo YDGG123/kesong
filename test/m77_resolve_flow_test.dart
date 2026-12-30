@@ -77,12 +77,6 @@ class _DynamicCappedResolver extends _FakeResolver
   bool get qualityIsDynamic => true;
 }
 
-// 声明档位上限的普通补源（对应 plugin.json 固定 qualities 列表）。
-class _LosslessResolver extends _FakeResolver implements QualityCappedResolver {
-  _LosslessResolver(super.id, super.supports, super.onResolve, int cap)
-    : super(maxQualityRank: cap);
-}
-
 class _Plain320Resolver extends _FakeResolver {
   _Plain320Resolver(super.id, super.supports, super.onResolve);
 }
@@ -100,6 +94,7 @@ class _StubCatalog extends MusicCatalog {
     Set<MusicSource> skip = const <MusicSource>{},
     AudioQualityPreference preference = AudioQualityPreference.lossless,
     bool Function(MusicSource source)? preferOfficialFor,
+    bool Function(Track track)? officialLastFor,
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
     bool enableCrossSourceLossless = false,
@@ -244,83 +239,6 @@ void main() {
         preference: AudioQualityPreference.lossless,
       );
       expect(result.url.format, 'flac');
-    });
-  });
-
-  group('M77 后台补无损同源补源路径', () {
-    test('只开 QQ 官方源：直接问支持 QQ 的无损能力补源拿 FLAC，不重复打 QQ 官方源', () async {
-      var qqOfficialCalls = 0;
-      final qq = FakeSourceClient(
-        MusicSource.qq,
-        onResolve: (_) async {
-          qqOfficialCalls++;
-          return _mp3_320;
-        },
-      );
-      final lxSame = _DynamicCappedResolver('lxUniverse', <MusicSource>{
-        MusicSource.qq,
-      }, (_) async => _flac);
-      final catalog = MusicCatalog(
-        clients: <MusicSource, FakeSourceClient>{MusicSource.qq: qq},
-        resolvers: <CommunityResolver>[lxSame],
-      );
-
-      final found = await catalog.resolveLosslessFromAlternatives(
-        _track('lossless-same'),
-        budget: const Duration(seconds: 4),
-      );
-
-      expect(found, isNotNull);
-      expect(found!.url.format, 'flac');
-      expect(found.url.bitrate, 1662000);
-      expect(lxSame.calls, 1);
-      expect(qqOfficialCalls, 0, reason: '同源补无损只打无损能力补源，不重复请求官方会员墙');
-    });
-
-    test('最高只出 320K 的补源（maxQualityRank=2）被同源无损步骤跳过，不白耗请求', () async {
-      final capped320 = _LosslessResolver(
-        'mitu',
-        <MusicSource>{MusicSource.qq},
-        (_) async => _mp3_320,
-        2,
-      );
-      final cappedFlac = _LosslessResolver(
-        'vkeys',
-        <MusicSource>{MusicSource.qq},
-        (_) async => _flac,
-        3,
-      );
-      final catalog = MusicCatalog(
-        clients: const <MusicSource, MusicSourceClient>{},
-        resolvers: <CommunityResolver>[capped320, cappedFlac],
-      );
-
-      final found = await catalog.resolveLosslessFromAlternatives(
-        _track('lossless-cap'),
-        budget: const Duration(seconds: 3),
-      );
-
-      expect(found, isNotNull);
-      expect(found!.url.format, 'flac');
-      expect(capped320.calls, 0, reason: '声明最高 320K 的补源不应在补无损任务里被调用');
-      expect(cappedFlac.calls, 1);
-    });
-
-    test('同源补源只给 320K 且跨源无客户端：不拿 320K 冒充无损，返回 null', () async {
-      final same320 = _DynamicCappedResolver('lxOnly320', <MusicSource>{
-        MusicSource.qq,
-      }, (_) async => _mp3_320);
-      final catalog = MusicCatalog(
-        clients: const <MusicSource, MusicSourceClient>{},
-        resolvers: <CommunityResolver>[same320],
-      );
-
-      final found = await catalog.resolveLosslessFromAlternatives(
-        _track('lossless-fail'),
-        budget: const Duration(seconds: 2),
-      );
-      expect(found, isNull);
-      expect(same320.calls, 1);
     });
   });
 

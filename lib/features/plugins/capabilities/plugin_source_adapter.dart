@@ -724,7 +724,6 @@ class PluginCommunityResolver
       _playback?.boolConstant('dynamicQuality') == true;
 
   /// 模式 B：插件在 playback.audio@1 常量里声明 `selfCrossSearch: true`，
-  /// 表示它内部会自行跨平台搜索，可接收原曲 DTO + 可选公开候选。
   @override
   bool get supportsSelfCrossSearch =>
       _playback?.boolConstant('selfCrossSearch') == true ||

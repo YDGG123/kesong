@@ -73,7 +73,6 @@ class DislikeState {
 const Object _unset = Object();
 
 /// 不喜欢同步后的场景反馈类型：没有账号级统一「不喜欢列表」的来源
-/// （例如网易云）只能在具体场景里反馈，宿主按场景决定提示文案。
 enum DislikeFeedbackScene { none, fm, daily }
 
 @immutable
@@ -296,7 +295,6 @@ class DislikeController extends Notifier<DislikeState> {
   }
 
   /// 标为「不喜欢」：先写入当前账号来源的本地列表，登录且当前平台支持时再
-  /// 写入该平台官方黑名单；不会碰其他平台的账号或列表。
   Future<DislikeOutcome> dislike(Track track) async {
     await _ensureLoaded();
     final sourceId = _sourceId;

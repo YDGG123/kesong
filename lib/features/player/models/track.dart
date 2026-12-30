@@ -204,7 +204,6 @@ class Track {
   }
 
   /// 同曲的其他音源镜像（合并搜索结果时生成，最多保留 3 个）。
-  /// 主源放不出来或只给试听片段时，按顺序换到这些源再试。
   final List<Track> alts;
 
   String get sourceLabel => source.label;
@@ -368,7 +367,6 @@ class PlayUrl {
   final bool partial;
 
   /// 插件/LX 自报的实际线路平台（如插件自搜返回 `viaSource: kugou`）。
-  /// 为空表示沿用解析命中的 Track 来源。
   final MusicSource? lineSource;
 
   /// 插件/LX 自报的线路展示文案（可选）。

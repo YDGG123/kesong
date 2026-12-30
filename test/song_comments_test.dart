@@ -34,6 +34,8 @@ Future<void> _openSheet(
   Key? hostKey,
   bool loggedIn = false,
   MemoryKeyValueStore? store,
+  Track? track,
+  String sourceId = 'netease',
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -44,7 +46,7 @@ Future<void> _openSheet(
         pluginAccountManagerProvider.overrideWith(
           () => FakePluginAccountsNotifier(
             loggedIn: loggedIn,
-            sourceId: 'netease',
+            sourceId: sourceId,
           ),
         ),
       ],
@@ -54,7 +56,8 @@ Future<void> _openSheet(
           body: Center(
             child: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showCommentsSheet(context, _sheetTrack()),
+                onPressed: () =>
+                    showCommentsSheet(context, track ?? _sheetTrack()),
                 child: const Text('打开评论'),
               ),
             ),
@@ -116,6 +119,24 @@ void main() {
       expect(page.total, 45);
     });
 
+    test('QQ 音乐长 CmId 与 replyTo commentId 不被 64 字符截断', () {
+      const longId =
+          '1!pWdY9ocguBtMb1cIuNWXP7mpEJSR5Sw0X3AmnrXV56wMLtmHJz4js253p5p3420F';
+      final page = parseCommentPage(<String, Object?>{
+        'items': <Object?>[
+          <String, Object?>{
+            'id': longId,
+            'content': '长评论 id',
+            'user': <String, Object?>{'nickname': '听歌的人'},
+            'replyTo': <String, Object?>{'commentId': longId},
+          },
+        ],
+        'total': 1,
+      });
+      expect(page.items.single.id, longId);
+      expect(page.items.single.replyTo?.commentId, longId);
+    });
+
     test('hasMore 缺游标视为末页，非法字段被清洗，坏页报错', () {
       final page = parseCommentPage(<String, Object?>{
         'items': <Object?>[
@@ -137,7 +158,7 @@ void main() {
       expect(page.nextCursor, isEmpty);
       expect(page.total, isNull);
       final item = page.items.single;
-      expect(item.nickname, '网易云用户');
+      expect(item.nickname, '音乐用户');
       expect(item.avatarUrl, isEmpty);
       expect(item.createdAtMs, 0);
       expect(item.likedCount, isNull);
@@ -721,7 +742,146 @@ void main() {
       );
       await _openSheet(tester, emptyGateway, hostKey: UniqueKey());
       expect(find.text('还没有评论'), findsOneWidget);
-      expect(find.text('这首歌暂时还没有评论，去网易云音乐 App 抢占第一条吧。'), findsOneWidget);
+      expect(find.text('这首歌暂时还没有评论，去网易云写第一条吧。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('QQ 来源：文案用来源名，未实现楼中楼时隐藏回复展开与回复入口', (tester) async {
+      final qqTrack = Track(
+        id: 'qq:0039MnYb0qxYhV',
+        source: MusicSource.qq,
+        title: '晴天',
+        artist: '周杰伦',
+        ref: '97773',
+      );
+      final gateway = FakeCommentsGateway(
+        supportedSources: const <String>{'qq'},
+        postingSources: const <String>{'qq'},
+        deletingSources: const <String>{'qq'},
+        viewingRepliesSources: const <String>{},
+        replyingSources: const <String>{},
+        likingSources: const <String>{},
+        onGetComments: (sort, cursor, limit) async => SongCommentPage(
+          items: <SongComment>[
+            sampleComment(
+              '1!TxSkfjKt5l1lSaHqoevu1C-dPEXjaokJwlz98WSpp3k*',
+              content: 'QQ 热评',
+              nickname: '听歌的人',
+              likedCount: 88,
+              replyCount: 6,
+            ),
+          ],
+          total: 412170,
+        ),
+      );
+      await _openSheet(
+        tester,
+        gateway,
+        loggedIn: false,
+        track: qqTrack,
+        sourceId: 'qq',
+      );
+      expect(find.text('QQ 音乐'), findsOneWidget);
+      expect(find.text('周杰伦 · QQ 音乐'), findsOneWidget);
+      expect(find.text('共 412,170 条'), findsOneWidget);
+      expect(find.text('88'), findsOneWidget, reason: '不支持点赞时仍保留只读点赞数');
+      expect(find.text('6 条回复'), findsNothing);
+      expect(
+        find.text('回复'),
+        findsNothing,
+        reason: '未实现 getReplies 的插件不应展示楼中楼入口',
+      );
+      expect(find.text('登录QQ 音乐后发表评论'), findsOneWidget);
+
+      final loginGateway = FakeCommentsGateway(
+        supportedSources: const <String>{'qq'},
+        onGetComments: (sort, cursor, limit) async =>
+            throw const CommentFailure('auth-required', ''),
+      );
+      await _openSheet(
+        tester,
+        loginGateway,
+        hostKey: UniqueKey(),
+        track: qqTrack,
+        sourceId: 'qq',
+      );
+      expect(find.text('查看评论需要先在QQ 音乐登录'), findsOneWidget);
+      expect(find.text('在插件页登录QQ 音乐账号后，再回来看看评论吧。'), findsOneWidget);
+
+      final emptyGateway = FakeCommentsGateway(
+        supportedSources: const <String>{'qq'},
+        onGetComments: (sort, cursor, limit) async =>
+            const SongCommentPage.empty(),
+      );
+      await _openSheet(
+        tester,
+        emptyGateway,
+        hostKey: UniqueKey(),
+        track: qqTrack,
+        sourceId: 'qq',
+      );
+      expect(find.text('这首歌暂时还没有评论，去QQ 音乐写第一条吧。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('QQ 来源实现楼中楼后展示回复数、回复引用与可展开列表', (tester) async {
+      final qqTrack = Track(
+        id: 'qq:0039MnYb0qxYhV',
+        source: MusicSource.qq,
+        title: '晴天',
+        artist: '周杰伦',
+        ref: '97773',
+      );
+      const rootId = '1!TxSkfjKt5l1lSaHqoevu1C-dPEXjaokJwlz98WSpp3k*';
+      final gateway = FakeCommentsGateway(
+        supportedSources: const <String>{'qq'},
+        postingSources: const <String>{'qq'},
+        viewingRepliesSources: const <String>{'qq'},
+        replyingSources: const <String>{},
+        onGetComments: (sort, cursor, limit) async => SongCommentPage(
+          items: <SongComment>[
+            sampleComment(
+              rootId,
+              content: '虽然叫晴天，但整个故事都在下雨、',
+              nickname: 'Cheer',
+              likedCount: 270335,
+              replyCount: 1750,
+            ),
+          ],
+          total: 412170,
+        ),
+        onGetReplies: (commentId, cursor, limit) async => SongCommentPage(
+          items: <SongComment>[
+            sampleComment(
+              '1!reply-quoted',
+              content: '同感，前奏一响就回到那年夏天',
+              nickname: '听歌的人',
+              likedCount: 12,
+              replyTo: const SongCommentReplyTo(
+                commentId: rootId,
+                nickname: 'Cheer',
+                content: '虽然叫晴天，但整个故事都在下雨、',
+              ),
+            ),
+          ],
+          total: 1750,
+        ),
+      );
+      await _openSheet(tester, gateway, track: qqTrack, sourceId: 'qq');
+      final entry = find.byKey(
+        const ValueKey<String>('comment-replies-$rootId'),
+      );
+      expect(entry, findsOneWidget);
+      expect(
+        find.descendant(of: entry, matching: find.text('1750 条回复')),
+        findsOneWidget,
+      );
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('同感，前奏一响就回到那年夏天'), findsOneWidget);
+      expect(find.textContaining('回复 Cheer'), findsOneWidget);
+      expect(gateway.replyIds, <String>[rootId]);
+      expect(gateway.calls.where((c) => c.method == 'getReplies').length, 1);
       expect(tester.takeException(), isNull);
     });
 

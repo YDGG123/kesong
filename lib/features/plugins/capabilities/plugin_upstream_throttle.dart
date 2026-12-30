@@ -40,7 +40,6 @@ class _UpstreamHostPolicy {
   final Duration minStartInterval;
 
   /// Cookie/账号级风控专用冷却时长（>0 时生效）：凭据失效不是降速能恢复的，
-  /// 短冷却反复试探只会不断续风控，故拉长冷却等凭据恢复或手动重置。
   final Duration cookieRiskCooldown;
 }
 

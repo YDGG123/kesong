@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
+import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/public_playlist_page.dart';
 import 'package:kesong/features/library/cache_controller.dart';
+import 'package:kesong/features/library/data/cache_native.dart';
+import 'package:kesong/features/library/download_queue_controller.dart';
 import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
@@ -27,6 +33,8 @@ import 'package:kesong/features/update/update_controller.dart';
 import 'support/fakes.dart';
 import 'support/plugin_account_fakes.dart';
 import 'support/plugin_test_support.dart' hide MemoryKeyValueStore;
+
+const int _kTestPageSize = 200;
 
 class _SongsOnlyClient implements MusicSourceClient {
   _SongsOnlyClient(this.source);
@@ -174,12 +182,15 @@ void _setViewSize(WidgetTester tester, double width, double height) {
 }
 
 class _Harness {
-  _Harness({required MusicCatalog catalog}) {
+  _Harness({
+    required MusicCatalog catalog,
+    List<Override> extraOverrides = const <Override>[],
+  }) {
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
         keyValueStoreProvider.overrideWithValue(store),
-        cacheNativeProvider.overrideWithValue(FakeCacheNative()),
+        cacheNativeProvider.overrideWithValue(native),
         playbackClockProvider.overrideWithValue(clock),
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
@@ -187,11 +198,13 @@ class _Harness {
         sourceRegistryProvider.overrideWithValue(testSourceDescriptors()),
         updateAutoCheckEnabledProvider.overrideWithValue(false),
         ...pluginAccountOverrides(loggedIn: false),
+        ...extraOverrides,
       ],
     );
   }
 
   final MemoryKeyValueStore store = MemoryKeyValueStore();
+  final FakeCacheNative native = FakeCacheNative();
   final FakePlayerEngine engine = FakePlayerEngine();
   late final PlaybackClock clock = PlaybackClock(nowMicros: () => 0);
   late final ProviderContainer container;
@@ -1292,6 +1305,633 @@ void main() {
         expect(find.text('晴天'), findsOneWidget);
         expect(find.textContaining('不切当前账号'), findsOneWidget);
       }
+    });
+
+    testWidgets('公开歌单下载全部：先读全分页显示进度，再弹确认层，未登录来源提示并入队', (tester) async {
+      final page2 = Completer<SearchResult>();
+      var page2Calls = 0;
+      final first = [
+        _track(MusicSource.qq, 's1', '晴天'),
+        _track(MusicSource.qq, 's2', '夜曲'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          if (page == 1) {
+            return SearchResult(tracks: first, total: 4, hasMore: true);
+          }
+          page2Calls++;
+          return page2.future;
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      harness.native.networkTypeValue = DownloadNetworkType.mobile;
+      await harness.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-select-toggle')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-card')),
+        findsOneWidget,
+      );
+      expect(find.text('正在读取歌单全部歌曲…'), findsOneWidget);
+      expect(find.text('已读 2 / 4 首'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-cancel')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('download-batch-sheet')), findsNothing);
+
+      page2.complete(
+        SearchResult(
+          tracks: [
+            first.first,
+            _track(MusicSource.qq, 's3', '七里香'),
+            _track(MusicSource.qq, 's4', '花海'),
+          ],
+          total: 4,
+          hasMore: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(page2Calls, 1);
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(find.text('下载《世界之旅》'), findsOneWidget);
+      expect(find.text('共 4 首 · 本次下载 4 首'), findsOneWidget);
+      expect(
+        find.byKey(const Key('download-batch-source-hint')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('QQ 音乐'), findsWidgets);
+
+      // 勾选仅 Wi-Fi，移动网络下先等待，方便断言队列内容。
+      await tester.ensureVisible(
+        find.byKey(const Key('download-wifi-only-switch')),
+      );
+      await tester.tap(find.byKey(const Key('download-wifi-only-switch')));
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const Key('download-batch-confirm')),
+      );
+      await tester.tap(find.byKey(const Key('download-batch-confirm')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('已加入下载队列 4 首'), findsOneWidget);
+      final queue = harness.container.read(downloadQueueProvider);
+      expect(queue.jobs.map((job) => job.id).toList(), <String>[
+        'qq:s1',
+        'qq:s2',
+        'qq:s3',
+        'qq:s4',
+      ]);
+    });
+
+    testWidgets('公开歌单下载全部读取失败：错误卡可重试读全', (tester) async {
+      var page2Calls = 0;
+      var failNext = true;
+      final first = [
+        _track(MusicSource.qq, 's1', '晴天'),
+        _track(MusicSource.qq, 's2', '夜曲'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          if (page == 1) {
+            return SearchResult(tracks: first, total: 4, hasMore: true);
+          }
+          page2Calls++;
+          if (failNext) {
+            failNext = false;
+            throw const SourceException('网络开小差了');
+          }
+          return SearchResult(
+            tracks: [
+              _track(MusicSource.qq, 's3', '七里香'),
+              _track(MusicSource.qq, 's4', '花海'),
+            ],
+            total: 4,
+            hasMore: false,
+          );
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      await harness.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-card')),
+        findsOneWidget,
+      );
+      expect(find.text('读到第 2 首时失败'), findsOneWidget);
+      expect(find.textContaining('网络开小差了'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-retry')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-partial')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('download-batch-sheet')), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-retry')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(page2Calls, 2);
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(find.text('共 4 首 · 本次下载 4 首'), findsOneWidget);
+      // 重试成功后列表也读全了。
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-card')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('公开歌单下载全部读取失败：只下载已读的部分', (tester) async {
+      final first = [
+        _track(MusicSource.qq, 's1', '晴天'),
+        _track(MusicSource.qq, 's2', '夜曲'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          if (page == 1) {
+            return SearchResult(tracks: first, total: 6, hasMore: true);
+          }
+          throw const SourceException('分页接口开小差了');
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      harness.native.networkTypeValue = DownloadNetworkType.mobile;
+      await harness.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('读到第 2 首时失败'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-partial')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(find.text('共 2 首 · 本次下载 2 首'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('download-wifi-only-switch')),
+      );
+      await tester.tap(find.byKey(const Key('download-wifi-only-switch')));
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const Key('download-batch-confirm')),
+      );
+      await tester.tap(find.byKey(const Key('download-batch-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('已加入下载队列 2 首'), findsOneWidget);
+      final queue = harness.container.read(downloadQueueProvider);
+      expect(queue.jobs.map((job) => job.id).toList(), <String>[
+        'qq:s1',
+        'qq:s2',
+      ]);
+    });
+
+    testWidgets('公开歌单下载全部读取中取消：不弹确认层、不追加未读分页', (tester) async {
+      final page2 = Completer<SearchResult>();
+      final first = [
+        _track(MusicSource.qq, 's1', '晴天'),
+        _track(MusicSource.qq, 's2', '夜曲'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          if (page == 1) {
+            return SearchResult(tracks: first, total: 4, hasMore: true);
+          }
+          return page2.future;
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      await harness.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pump();
+      expect(find.text('已读 2 / 4 首'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-cancel')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-fetch-card')),
+        findsNothing,
+      );
+
+      page2.complete(
+        SearchResult(
+          tracks: [
+            _track(MusicSource.qq, 's3', '七里香'),
+            _track(MusicSource.qq, 's4', '花海'),
+          ],
+          total: 4,
+          hasMore: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('download-batch-sheet')), findsNothing);
+      expect(find.text('七里香'), findsNothing);
+      expect(find.textContaining('已加载 2 首'), findsOneWidget);
+    });
+
+    testWidgets('公开歌单多选：全选/取消、下载所选入队后退出多选', (tester) async {
+      final tracks = [
+        _track(MusicSource.qq, 's1', '晴天'),
+        _track(MusicSource.qq, 's2', '夜曲'),
+        _track(MusicSource.qq, 's3', '七里香'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          return SearchResult(
+            tracks: tracks,
+            total: tracks.length,
+            hasMore: false,
+          );
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      harness.native.networkTypeValue = DownloadNetworkType.mobile;
+      await harness.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-select-toggle')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-select-all')),
+        findsOneWidget,
+      );
+      expect(find.text('已选 0 首'), findsNWidgets(2));
+      final downloadButton = tester.widget<FilledButton>(
+        find.byKey(
+          const ValueKey<String>('public-playlist-selection-download'),
+        ),
+      );
+      expect(downloadButton.onPressed, isNull, reason: '未选歌曲时下载应置灰');
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-track-0')),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-track-2')),
+      );
+      await tester.pump();
+      expect(find.text('已选 2 首'), findsNWidgets(2));
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(
+                const ValueKey<String>('public-playlist-selection-download'),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('public-playlist-selection-download'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(find.text('共 2 首 · 本次下载 2 首'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('download-wifi-only-switch')),
+      );
+      await tester.tap(find.byKey(const Key('download-wifi-only-switch')));
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const Key('download-batch-confirm')),
+      );
+      await tester.tap(find.byKey(const Key('download-batch-confirm')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('已加入下载队列 2 首'), findsOneWidget);
+      final queue = harness.container.read(downloadQueueProvider);
+      expect(queue.jobs.map((job) => job.id).toList(), <String>[
+        'qq:s1',
+        'qq:s3',
+      ]);
+      // 入队后自动退出多选，恢复头部按钮，再进多选时选择已清空。
+      expect(
+        find.byKey(
+          const ValueKey<String>('public-playlist-selection-download'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-select-toggle')),
+      );
+      await tester.pump();
+      expect(find.text('已选 0 首'), findsNWidgets(2));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-select-all')),
+      );
+      await tester.pump();
+      expect(find.text('已选 3 首'), findsNWidgets(2));
+      expect(find.text('取消全选'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-select-done')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(
+          const ValueKey<String>('public-playlist-selection-download'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('公开歌单下载确认层：未登录来源给提示，已登录该来源不显示', (tester) async {
+      final tracks = [_track(MusicSource.qq, 's1', '晴天')];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          return SearchResult(tracks: tracks, total: 1, hasMore: false);
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+
+      AccountSourceOption qqOption({required bool loggedIn}) =>
+          AccountSourceOption(
+            sourceId: 'qq',
+            pluginId: 'official-qq',
+            name: 'QQ 音乐',
+            shortName: 'QQ',
+            loggedIn: loggedIn,
+            running: true,
+          );
+
+      final loggedOut = _Harness(
+        catalog: catalog,
+        extraOverrides: [
+          accountSourceOptionsProvider.overrideWithValue([
+            qqOption(loggedIn: false),
+          ]),
+        ],
+      );
+      loggedOut.cleanup(tester);
+      await loggedOut.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(
+        find.byKey(const Key('download-batch-source-hint')),
+        findsOneWidget,
+      );
+      expect(find.text('还没登录 QQ 音乐'), findsOneWidget);
+      expect(
+        find.byKey(const Key('download-batch-source-login')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('download-batch-close')));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      final loggedIn = _Harness(
+        catalog: catalog,
+        extraOverrides: [
+          accountSourceOptionsProvider.overrideWithValue([
+            qqOption(loggedIn: true),
+          ]),
+        ],
+      );
+      loggedIn.cleanup(tester);
+      await loggedIn.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('download-batch-source-hint')), findsNothing);
+    });
+
+    testWidgets('公开歌单横屏：下载全部、多选与下载所选在 926×428 和 844×390 不溢出', (tester) async {
+      final tracks = [
+        _track(MusicSource.qq, 's1', '晴天'),
+        _track(MusicSource.qq, 's2', '夜曲'),
+        _track(MusicSource.qq, 's3', '七里香'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          return SearchResult(tracks: tracks, total: 3, hasMore: false);
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      for (final (w, h) in const <(double, double)>[(926, 428), (844, 390)]) {
+        final harness = _Harness(catalog: catalog);
+        harness.cleanup(tester);
+        await harness.pump(
+          tester,
+          PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+          width: w,
+          height: h,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '公开歌单横屏 $w×$h');
+        expect(
+          find.byKey(
+            const ValueKey<String>('public-playlist-landscape-download-all'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const ValueKey<String>('public-playlist-landscape-select'),
+          ),
+          findsOneWidget,
+        );
+
+        if (w == 926) {
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('public-playlist-landscape-select'),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(
+              const ValueKey<String>(
+                'public-playlist-landscape-download-selected',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('已选 0 首'), findsOneWidget);
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('public-playlist-landscape-track-0'),
+            ),
+          );
+          await tester.pump();
+          expect(find.text('已选 1 首'), findsOneWidget);
+          final landscapeDownload = find.byKey(
+            const ValueKey<String>(
+              'public-playlist-landscape-download-selected',
+            ),
+          );
+          await tester.ensureVisible(landscapeDownload);
+          await tester.pumpAndSettle();
+          await tester.tap(landscapeDownload);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+          expect(find.text('共 1 首 · 本次下载 1 首'), findsOneWidget);
+          await tester.tap(find.byKey(const Key('download-batch-close')));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(
+              const ValueKey<String>('public-playlist-landscape-select-done'),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(
+              const ValueKey<String>('public-playlist-landscape-download-all'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('已选 0 首'), findsNothing);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('公开歌单太长（20 页上限）：读完已读分页后按已读曲目继续并说明', (tester) async {
+      List<Track> pageTracks(int page, {bool onlyFirst = false}) => [
+        for (var i = 0; i < (onlyFirst ? 1 : _kTestPageSize); i++)
+          _track(MusicSource.qq, 'p${page}_$i', '歌$page-$i'),
+      ];
+      final qq = FakeSourceClient(
+        MusicSource.qq,
+        onPublicPlaylistTracks: (playlist, page, pageSize) async {
+          return SearchResult(
+            tracks: pageTracks(page, onlyFirst: page == 1),
+            total: 5000,
+            hasMore: true,
+          );
+        },
+      );
+      final catalog = MusicCatalog(
+        clients: {MusicSource.qq: qq, MusicSource.kugou: FakeKugouClient()},
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      await harness.pump(
+        tester,
+        PublicPlaylistPage(playlist: _playlist(MusicSource.qq, '7039749142')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('public-playlist-download-all')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('download-batch-sheet')), findsOneWidget);
+      expect(
+        find.textContaining('共 ${1 + 19 * _kTestPageSize} 首'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('这张歌单太长'), findsOneWidget);
     });
   });
 }

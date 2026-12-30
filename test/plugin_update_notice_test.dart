@@ -89,7 +89,7 @@ void main() {
       );
       expect(
         kDefaultOfficialPluginSourceName,
-        kIsDevUpdateChannel ? '可颂官方插件（开发版）' : '可颂官方插件',
+        kIsDevUpdateChannel ? '可颂音乐官方插件（开发版）' : '可颂音乐官方插件',
       );
     });
   });

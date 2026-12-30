@@ -220,7 +220,7 @@ void main() {
   testWidgets('首页品牌头、搜索框与底部导航齐全', (tester) async {
     await _pumpApp(tester);
 
-    expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
+    expect(find.text('可颂音乐 · 耳朵的小面包房'), findsOneWidget);
     expect(find.text('想听点什么？'), findsOneWidget);
     expect(find.text('听点什么'), findsOneWidget);
     expect(find.text('每日推荐'), findsOneWidget);
@@ -1342,7 +1342,7 @@ void main() {
     expect(find.byType(KesongMascot), findsNWidgets(3));
     expect(find.text('想听什么就点一下搜索，酥酥帮你找～'), findsOneWidget);
     expect(find.text('想听点什么？'), findsOneWidget);
-    expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
+    expect(find.text('可颂音乐 · 耳朵的小面包房'), findsOneWidget);
 
     await _openSettings(tester);
     await tester.tap(find.text('琉璃果冻'));
@@ -1353,7 +1353,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('想听点什么？'), findsOneWidget);
-    expect(find.text('可颂 · 耳朵的小面包房'), findsOneWidget);
+    expect(find.text('可颂音乐 · 耳朵的小面包房'), findsOneWidget);
     expect(find.byType(KesongMascot), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });

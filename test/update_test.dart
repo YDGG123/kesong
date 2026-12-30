@@ -428,7 +428,7 @@ void main() {
           platform: UpdatePlatform.ios,
           version: '2.1.0',
         ),
-        '可颂-2.1.0.ipa',
+        '可颂音乐-2.1.0.ipa',
       );
       final named = UpdateArtifact(
         url: 'https://example.com/download?id=1',

@@ -236,7 +236,6 @@ class PluginCookieJar {
   }
 
   /// 设 Cookie 时如果只有 name（无 domain），尽量沿用该名字已有 Cookie 的 domain；
-  /// 都没有时返回 null，由调用方报 invalid-argument。
   bool setByName(String name, String value, {String? domain, String? path}) {
     if (domain == null || domain.isEmpty) {
       final existing = _cookies.where((c) => c.name == name).toList();

@@ -6,8 +6,6 @@ import '../models/track.dart';
 import 'player_sheets.dart';
 
 /// 把解析器名称压成顶部副标题可用的短名：
-/// - 去掉 `·` 后的平台后缀（如 `拾光音源·QQ音乐解析` → `拾光音源`）
-/// - 去掉结尾多余的“解析”
 String compactResolverName(String? name) {
   var text = (name ?? '').trim();
   if (text.isEmpty || text == '离线缓存') return '';
@@ -18,8 +16,6 @@ String compactResolverName(String? name) {
 }
 
 /// 把取流过程整理成用户好读的形式：每个解析器/线路只保留一行摘要，
-/// 丢掉脚本（如拾光音源）自带的「音质 × 后端」逐条失败明细，
-/// 并折叠「酷狗官方：酷狗官方：」这类重复前缀。完整原文仍留在诊断日志里。
 String formatResolveTraceForDisplay(String? raw) {
   final text = (raw ?? '').replaceAll('\r\n', '\n').trim();
   if (text.isEmpty) return '';
@@ -88,8 +84,6 @@ final RegExp _traceQualitySegment = RegExp(
 );
 
 /// 宿主把洛雪脚本各音质档失败汇总成「音质 320k …；音质 flac …；音质 128k …」，
-/// 展示层按失败原因归类压成一行摘要（如「音质 320k/flac/128k 不可播（HTTP 404）」），
-/// 完整明细仍保留在诊断日志里。
 String _compactTraceQualityDetails(String line) {
   final prefixMatch = _traceSummaryPrefix.firstMatch(line);
   if (prefixMatch == null) return line;

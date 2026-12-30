@@ -21,6 +21,7 @@ import '../../../core/widgets/kesong_pill_chip.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../../core/widgets/kesong_skeleton.dart';
 import '../../../core/widgets/kesong_state_view.dart';
+import '../../audio_effects/audio_effect_plugin_data.dart';
 import '../auth/plugin_account_manager.dart';
 import '../manager/plugin_manager.dart';
 import '../manager/plugin_source_index.dart' show pluginClockProvider;
@@ -546,6 +547,101 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     );
   }
 
+  Widget _buildEffectsDataCard(
+    ThemeData theme,
+    KesongColors colors,
+    PluginEntryState entry,
+    PluginManifest manifest,
+    AudioEffectPluginData? effectsData,
+  ) {
+    final enabledSwitch =
+        entry.record.enabled ||
+        entry.status == PluginStatus.running ||
+        entry.status == PluginStatus.starting;
+    final hasError = entry.error != null || entry.status == PluginStatus.error;
+    return PluginInfoCard(
+      key: const ValueKey<String>('plugin-detail-effects-data-card'),
+      title: '音效数据',
+      icon: Icons.graphic_eq_rounded,
+      children: <Widget>[
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: <Widget>[
+            PluginTag(
+              label: manifest.isPureEffectsDataPlugin ? '音效数据插件' : '音效数据扩展',
+              icon: Icons.graphic_eq_rounded,
+            ),
+            PluginTag(
+              label: kHostCapabilityPlaybackEffectsV1,
+              icon: Icons.extension_rounded,
+            ),
+            const PluginTag(label: '只读数据', icon: Icons.lock_outline_rounded),
+            const PluginTag(label: '不联网', icon: Icons.cloud_off_rounded),
+          ],
+        ),
+        const SizedBox(height: KesongSpace.sm),
+        if (effectsData != null) ...<Widget>[
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: <Widget>[
+              PluginTag(
+                label: '${effectsData.corrections.length} 款耳机校正',
+                icon: Icons.headphones_rounded,
+              ),
+              PluginTag(
+                label: '${effectsData.packs.length} 个预设包',
+                icon: Icons.inventory_2_rounded,
+              ),
+              PluginTag(
+                label: '${effectsData.presetCount} 个预设',
+                icon: Icons.tune_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: KesongSpace.sm),
+        ] else if (hasError) ...<Widget>[
+          Text(
+            '音效数据加载失败，暂时不会出现在音效页；修正插件或重新启用后重试。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.danger,
+              height: 1.4,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: KesongSpace.sm),
+        ] else if (enabledSwitch) ...<Widget>[
+          Text(
+            '正在加载音效数据…',
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          ),
+          const SizedBox(height: KesongSpace.sm),
+        ] else ...<Widget>[
+          Text(
+            '启用后加载音效数据。',
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          ),
+          const SizedBox(height: KesongSpace.sm),
+        ],
+        PluginGuideRow(
+          icon: Icons.graphic_eq_rounded,
+          text: '为音效页补充耳机 AutoEq 校正与预设包，不提供账号、搜索或播放源。',
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        PluginGuideRow(
+          icon: Icons.tune_rounded,
+          text: '数据会出现在「音效页 › 耳机校正 › 来自插件」和「我的 › 预设包」。',
+        ),
+        const SizedBox(height: KesongSpace.xs),
+        const PluginGuideRow(
+          icon: Icons.info_outline_rounded,
+          text: '只读数据，不联网；停用或卸载后自动隐藏，正在使用的插件预设 / 耳机校正会回退到最近的内置选择，本机自定义保留。',
+        ),
+      ],
+    );
+  }
+
   Widget _buildContent(
     BuildContext context,
     PluginEntryState entry, {
@@ -556,6 +652,9 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final manifest = entry.manifest;
     final record = entry.record;
     final accountsState = ref.watch(pluginAccountManagerProvider);
+    final effectsData = ref.watch(
+      pluginManagerProvider.select((s) => s.effectsData[entry.id]),
+    );
     final authSources =
         manifest?.sources
             .where((source) => source.requires.contains('auth@1'))
@@ -639,6 +738,22 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             title: '平台与能力',
             icon: Icons.auto_awesome_rounded,
             children: <Widget>[
+              if (manifest.capabilities.isNotEmpty) ...<Widget>[
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    for (final capability in manifest.capabilities)
+                      PluginTag(
+                        label:
+                            '${pluginCapabilityLabel(capability)} · $capability',
+                        icon: Icons.check_circle_outline_rounded,
+                      ),
+                  ],
+                ),
+                if (manifest.sources.isNotEmpty)
+                  const SizedBox(height: KesongSpace.sm),
+              ],
               if (pluginQualityBadgeLabel(entry.record.qualities)
                   case final qualityBadge?) ...<Widget>[
                 Row(
@@ -714,6 +829,10 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
               ],
             ],
           ),
+          if (manifest.hasPlaybackEffectsCapability) ...<Widget>[
+            _buildEffectsDataCard(theme, colors, entry, manifest, effectsData),
+            const SizedBox(height: KesongSpace.lg),
+          ],
           if (authSources.isNotEmpty)
             _buildAccountCard(theme, colors, entry, authSources, accountsState),
           if (manifest.isLxScript) ...<Widget>[
@@ -731,7 +850,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 ),
                 const SizedBox(height: KesongSpace.sm),
                 Text(
-                  '脚本由第三方作者编写，可颂只负责加载与取流兜底，不保证长期可用；只实现 musicUrl 取流，不含搜索、歌单、账号与歌词。',
+                  '脚本由第三方作者编写，可颂音乐只负责加载与取流兜底，不保证长期可用；只实现 musicUrl 取流，不含搜索、歌单、账号与歌词。',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.inkSoft,
                     height: 1.45,
@@ -862,7 +981,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 const SizedBox(height: KesongSpace.sm),
                 const PluginGuideRow(
                   icon: Icons.wifi_protected_setup_rounded,
-                  text: '洛雪兼容通道只允许访问公网地址，会拦截内网与本地地址；不携带可颂 Cookie 或登录凭证，只转发脚本自己的请求头。',
+                  text: '洛雪兼容通道只允许访问公网地址，会拦截内网与本地地址；不携带可颂音乐 Cookie 或登录凭证，只转发脚本自己的请求头。',
                 ),
               ] else ...<Widget>[
                 const SizedBox(height: KesongSpace.sm),

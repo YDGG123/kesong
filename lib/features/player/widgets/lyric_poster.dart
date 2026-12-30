@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../../app/theme/tokens.dart';
 import '../models/poster_style.dart';
 import '../models/track.dart';
 import 'cover_art.dart';
@@ -91,8 +92,8 @@ class PosterSwatch {
 
 PosterSwatch posterSwatchFor(PosterStyle style, CoverPalette? palette) {
   final colors = switch (style) {
-    PosterStyle.cream => _PosterColors.cream,
-    PosterStyle.midnight => _PosterColors.midnight,
+    PosterStyle.cream => _PosterColors.cream(),
+    PosterStyle.midnight => _PosterColors.midnight(),
     PosterStyle.coverTint => _PosterColors.coverTint(palette),
   };
   return PosterSwatch(
@@ -121,6 +122,7 @@ TextStyle _posterText({
   );
 }
 
+/// 海报自包含配色：全部由 `KesongColors` 令牌派生，不随当前 App 主题变化。
 class _PosterColors {
   const _PosterColors({
     required this.bgStart,
@@ -129,10 +131,19 @@ class _PosterColors {
     required this.inkSoft,
     required this.muted,
     required this.accent,
-    required this.markBg,
-    required this.markFg,
+    required this.accentInk,
+    required this.accentSoft,
+    required this.onAccent,
+    required this.sage,
+    required this.card,
+    required this.cardBorder,
+    required this.chipBg,
+    required this.chipBorder,
+    required this.chipInk,
     required this.decorA,
     required this.decorB,
+    required this.dark,
+    required this.brandAsset,
   });
 
   final Color bgStart;
@@ -141,106 +152,182 @@ class _PosterColors {
   final Color inkSoft;
   final Color muted;
   final Color accent;
-  final Color markBg;
-  final Color markFg;
+  final Color accentInk;
+  final Color accentSoft;
+  final Color onAccent;
+  final Color sage;
+  final Color card;
+  final Color cardBorder;
+  final Color chipBg;
+  final Color chipBorder;
+  final Color chipInk;
   final Color decorA;
   final Color decorB;
+  final bool dark;
+  final String brandAsset;
 
-  static const cream = _PosterColors(
-    bgStart: Color(0xFFFFF9F3),
-    bgEnd: Color(0xFFFBE8DD),
-    ink: Color(0xFF3B2F28),
-    inkSoft: Color(0xFF6F6057),
-    muted: Color(0xFF8F7F74),
-    accent: Color(0xFFD1715A),
-    markBg: Color(0xFFD1715A),
-    markFg: Color(0xFFFFF8F3),
-    decorA: Color(0xFFE5896F),
-    decorB: Color(0xFFA8C3B4),
-  );
-
-  static const midnight = _PosterColors(
-    bgStart: Color(0xFF1B1311),
-    bgEnd: Color(0xFF2D1E19),
-    ink: Color(0xFFFFF4EC),
-    inkSoft: Color(0xFFD8C3B7),
-    muted: Color(0xFFA58F83),
-    accent: Color(0xFFF3A78F),
-    markBg: Color(0xFFF3A78F),
-    markFg: Color(0xFF2B1D18),
-    decorA: Color(0xFFF3A78F),
-    decorB: Color(0xFF8FB3A0),
-  );
-
-  factory _PosterColors.coverTint(CoverPalette? palette) {
-    final primary = palette?.primary ?? const Color(0xFFE5896F);
-    final secondary = palette?.secondary ?? const Color(0xFFA8C3B4);
-    const ink = Color(0xFF352A24);
-    final accent = Color.lerp(primary, ink, 0.42)!;
+  /// 奶油烘焙 · 浅色（`KesongColors.light`）。
+  static _PosterColors cream() {
+    const t = KesongColors.light;
     return _PosterColors(
-      bgStart: Color.lerp(primary, Colors.white, 0.50)!,
-      bgEnd: Color.lerp(secondary, Colors.white, 0.68)!,
-      ink: ink,
-      inkSoft: const Color(0xFF5C4B41),
-      muted: const Color(0xFF7D6C61),
-      accent: accent,
-      markBg: accent,
-      markFg: Colors.white,
+      bgStart: t.bg,
+      bgEnd: t.bgGlow,
+      ink: t.ink,
+      inkSoft: t.inkSoft,
+      muted: t.muted,
+      accent: t.accent,
+      accentInk: t.accentInk,
+      accentSoft: t.accentSoft,
+      onAccent: t.onAccent,
+      sage: t.sage,
+      card: t.surface,
+      cardBorder: t.glassLine,
+      chipBg: t.glass,
+      chipBorder: t.line,
+      chipInk: t.inkSoft,
+      decorA: t.warmStart,
+      decorB: t.sageStart,
+      dark: false,
+      brandAsset: 'assets/branding/app_icon.webp',
+    );
+  }
+
+  /// 琉璃果冻 · 深色「午夜青提」（`KesongColors.jellyDark`）。
+  static _PosterColors midnight() {
+    const t = KesongColors.jellyDark;
+    return _PosterColors(
+      bgStart: t.bg,
+      bgEnd: Color.lerp(t.bg, Colors.black, 0.26)!,
+      ink: t.ink,
+      inkSoft: t.inkSoft,
+      muted: t.muted,
+      accent: t.accent,
+      accentInk: t.accentInk,
+      accentSoft: t.accentSoft,
+      onAccent: t.onAccent,
+      sage: t.sage,
+      card: t.surfaceSoft,
+      cardBorder: t.glassLine,
+      chipBg: t.surfaceSoft,
+      chipBorder: t.glassLine,
+      chipInk: t.inkSoft,
+      decorA: t.meshA,
+      decorB: t.meshB,
+      dark: true,
+      brandAsset: 'assets/branding/app_icon_jelly.webp',
+    );
+  }
+
+  /// 琉璃果冻 · 浅色 + 封面主辅色（`KesongColors.jellyLight` 调淡）。
+  static _PosterColors coverTint(CoverPalette? palette) {
+    const t = KesongColors.jellyLight;
+    final primary = palette?.primary ?? t.accent;
+    final secondary = palette?.secondary ?? t.sage;
+    // 封面氛围要真的「跟着封面」：首段主色权重约 44%，尾段主辅混色约 34%，
+    // 其余用 jellyLight 底色和白色提亮，既保留琉璃浅色皮肤也不会洗成灰白。
+    final washedPrimary = Color.lerp(primary, Colors.white, 0.42)!;
+    final mixed = Color.lerp(primary, secondary, 0.45)!;
+    final washedSecondary = Color.lerp(mixed, Colors.white, 0.55)!;
+    return _PosterColors(
+      bgStart: Color.lerp(t.bg, washedPrimary, 0.76)!,
+      bgEnd: Color.lerp(t.bg, washedSecondary, 0.76)!,
+      ink: t.ink,
+      inkSoft: t.inkSoft,
+      muted: t.muted,
+      accent: Color.lerp(primary, t.ink, 0.34)!,
+      accentInk: Color.lerp(primary, t.ink, 0.54)!,
+      accentSoft: t.accentSoft,
+      onAccent: t.onAccent,
+      sage: secondary,
+      card: Colors.white.withValues(alpha: 0.52),
+      cardBorder: Colors.white.withValues(alpha: 0.86),
+      chipBg: Colors.white.withValues(alpha: 0.58),
+      chipBorder: t.line,
+      chipInk: t.inkSoft,
       decorA: primary,
       decorB: secondary,
+      dark: false,
+      brandAsset: 'assets/branding/app_icon_jelly.webp',
     );
   }
 }
 
-class _PosterHeader extends StatelessWidget {
-  const _PosterHeader({
-    required this.palette,
-    required this.trailing,
-    required this.s,
-  });
+/// 顶部品牌行：可颂音乐应用图标 +「可颂音乐」字标 +「此刻听见」胶囊。
+class _BrandHeader extends StatelessWidget {
+  const _BrandHeader({required this.palette, required this.s});
 
   final _PosterColors palette;
-  final String trailing;
   final double s;
 
   @override
   Widget build(BuildContext context) {
+    final badgeSize = 24 * s;
+    final px = (badgeSize * 3).ceil();
     return Row(
       children: <Widget>[
         Container(
-          width: 21 * s,
-          height: 21 * s,
+          width: badgeSize,
+          height: badgeSize,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: palette.markBg,
-            borderRadius: BorderRadius.circular(7.5 * s),
+            borderRadius: BorderRadius.circular(badgeSize * 0.225),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: palette.dark
+                    ? Colors.black.withValues(alpha: 0.36)
+                    : palette.ink.withValues(alpha: 0.14),
+                blurRadius: 6 * s,
+                offset: Offset(0, 2 * s),
+              ),
+            ],
           ),
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.music_note_rounded,
-            size: 14 * s,
-            color: palette.markFg,
+          child: Image.asset(
+            palette.brandAsset,
+            width: badgeSize,
+            height: badgeSize,
+            fit: BoxFit.cover,
+            cacheWidth: px,
+            cacheHeight: px,
+            errorBuilder: (context, error, stackTrace) => ColoredBox(
+              color: palette.accentSoft,
+              child: Icon(
+                Icons.music_note_rounded,
+                size: badgeSize * 0.58,
+                color: palette.accentInk,
+              ),
+            ),
           ),
         ),
-        SizedBox(width: 6 * s),
+        SizedBox(width: 7 * s),
         Text(
-          '可颂',
+          '可颂音乐',
           style: _posterText(
-            size: 12.5,
+            size: 13.5,
             scale: s,
             color: palette.ink,
             weight: FontWeight.w800,
-            letterSpacing: 0.4,
+            letterSpacing: 0.6,
+            height: 1.1,
           ),
         ),
         const Spacer(),
-        Text(
-          trailing,
-          style: _posterText(
-            size: 9,
-            scale: s,
-            color: palette.muted,
-            weight: FontWeight.w600,
-            letterSpacing: 1.3,
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 4.5 * s),
+          decoration: BoxDecoration(
+            color: palette.chipBg,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: palette.chipBorder, width: 1 * s),
+          ),
+          child: Text(
+            '此刻听见',
+            style: _posterText(
+              size: 8.6,
+              scale: s,
+              color: palette.chipInk,
+              weight: FontWeight.w600,
+              letterSpacing: 1.3,
+              height: 1.1,
+            ),
           ),
         ),
       ],
@@ -248,8 +335,31 @@ class _PosterHeader extends StatelessWidget {
   }
 }
 
-class _PosterQuoteLyric extends StatelessWidget {
-  const _PosterQuoteLyric({
+/// 歌词上方的引号装饰，统一使用强调色。
+class _PosterQuote extends StatelessWidget {
+  const _PosterQuote({required this.palette, required this.s});
+
+  final _PosterColors palette;
+  final double s;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      '“',
+      style: _posterText(
+        size: 30,
+        scale: s,
+        color: palette.accent,
+        weight: FontWeight.w900,
+        height: 0.72,
+      ),
+    );
+  }
+}
+
+/// 主歌词区：引号 + 均分断行的歌词（最多 4 行，超出省略）。
+class _PosterLyricBlock extends StatelessWidget {
+  const _PosterLyricBlock({
     required this.palette,
     required this.lyric,
     required this.s,
@@ -264,17 +374,8 @@ class _PosterQuoteLyric extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(
-          '“',
-          style: _posterText(
-            size: 28,
-            scale: s,
-            color: palette.accent,
-            weight: FontWeight.w800,
-            height: 0.86,
-          ),
-        ),
-        SizedBox(height: 3 * s),
+        _PosterQuote(palette: palette, s: s),
+        SizedBox(height: 4 * s),
         Flexible(
           child: Text(
             posterBalancedLyric(lyric),
@@ -286,8 +387,8 @@ class _PosterQuoteLyric extends StatelessWidget {
               scale: s,
               color: palette.ink,
               weight: FontWeight.w700,
-              height: 1.42,
-              letterSpacing: 0.2,
+              height: 1.4,
+              letterSpacing: 0.25,
             ),
           ),
         ),
@@ -296,8 +397,9 @@ class _PosterQuoteLyric extends StatelessWidget {
   }
 }
 
-class _PosterFooterInfo extends StatelessWidget {
-  const _PosterFooterInfo({
+/// 页脚：短横 + 歌名 + 歌手 + 固定品牌语。
+class _PosterFooter extends StatelessWidget {
+  const _PosterFooter({
     required this.palette,
     required this.track,
     required this.s,
@@ -310,6 +412,7 @@ class _PosterFooterInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Container(
           width: 24 * s,
@@ -319,7 +422,7 @@ class _PosterFooterInfo extends StatelessWidget {
             borderRadius: BorderRadius.circular(99),
           ),
         ),
-        SizedBox(height: 9 * s),
+        SizedBox(height: 8 * s),
         SizedBox(
           width: double.infinity,
           child: Text(
@@ -328,10 +431,11 @@ class _PosterFooterInfo extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: _posterText(
-              size: 14.5,
+              size: 15,
               scale: s,
               color: palette.ink,
               weight: FontWeight.w800,
+              letterSpacing: 0.2,
             ),
           ),
         ),
@@ -348,24 +452,28 @@ class _PosterFooterInfo extends StatelessWidget {
               scale: s,
               color: palette.inkSoft,
               weight: FontWeight.w500,
+              height: 1.3,
             ),
           ),
         ),
-        SizedBox(height: 9 * s),
+        SizedBox(height: 8 * s),
         Text(
-          '可颂 · 耳朵的小面包房',
+          '可颂音乐 · 耳朵的小面包房',
           style: _posterText(
             size: 9.5,
             scale: s,
             color: palette.muted,
             weight: FontWeight.w600,
-            letterSpacing: 0.6,
+            height: 1.2,
+            letterSpacing: 0.8,
           ),
         ),
       ],
     );
   }
 }
+
+// MARK: - 奶油手账
 
 class _CreamPoster extends StatelessWidget {
   const _CreamPoster({
@@ -382,7 +490,7 @@ class _CreamPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const p = _PosterColors.cream;
+    final p = _PosterColors.cream();
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -394,48 +502,30 @@ class _CreamPoster extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          CustomPaint(painter: _CreamDecorPainter(palette: p)),
+          CustomPaint(painter: _CreamBackdropPainter(palette: p)),
           Padding(
-            padding: EdgeInsets.all(26 * s),
+            padding: EdgeInsets.fromLTRB(20 * s, 20 * s, 20 * s, 16 * s),
             child: Column(
               children: <Widget>[
-                _PosterHeader(palette: p, trailing: '此刻听见', s: s),
-                SizedBox(height: 12 * s),
+                _BrandHeader(palette: p, s: s),
+                SizedBox(height: 8 * s),
                 SizedBox(
-                  width: 152 * s,
-                  height: 152 * s,
-                  child: Transform.rotate(
-                    angle: -0.03,
-                    child: Container(
-                      padding: EdgeInsets.all(7 * s),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(32 * s),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: p.ink.withValues(alpha: 0.13),
-                            blurRadius: 26 * s,
-                            offset: Offset(0, 12 * s),
-                          ),
-                        ],
-                      ),
-                      child: KesongCoverArt(
-                        cover: track.cover,
-                        localPath: localCoverPath,
-                        size: 138 * s,
-                        radius: 25 * s,
-                        iconSize: 42 * s,
-                      ),
-                    ),
+                  height: 180 * s,
+                  child: _CreamCollage(
+                    palette: p,
+                    track: track,
+                    localCoverPath: localCoverPath,
+                    s: s,
                   ),
                 ),
-                SizedBox(height: 14 * s),
+                SizedBox(height: 4 * s),
                 Expanded(
                   child: Center(
-                    child: _PosterQuoteLyric(palette: p, lyric: lyric, s: s),
+                    child: _CreamLyricNote(palette: p, lyric: lyric, s: s),
                   ),
                 ),
-                _PosterFooterInfo(palette: p, track: track, s: s),
+                SizedBox(height: 8 * s),
+                _PosterFooter(palette: p, track: track, s: s),
               ],
             ),
           ),
@@ -444,6 +534,262 @@ class _CreamPoster extends StatelessWidget {
     );
   }
 }
+
+/// 拍立得封面 + 纸胶带 + 酥酥贴纸的手账拼贴。
+class _CreamCollage extends StatelessWidget {
+  const _CreamCollage({
+    required this.palette,
+    required this.track,
+    required this.localCoverPath,
+    required this.s,
+  });
+
+  final _PosterColors palette;
+  final Track track;
+  final String? localCoverPath;
+  final double s;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        Positioned(
+          left: 6 * s,
+          top: 8 * s,
+          child: Transform.rotate(
+            angle: -0.055,
+            child: Container(
+              width: 152 * s,
+              height: 166 * s,
+              padding: EdgeInsets.fromLTRB(7 * s, 7 * s, 7 * s, 0),
+              decoration: BoxDecoration(
+                color: palette.card,
+                borderRadius: BorderRadius.circular(22 * s),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: palette.ink.withValues(alpha: 0.13),
+                    blurRadius: 22 * s,
+                    offset: Offset(0, 10 * s),
+                  ),
+                  BoxShadow(
+                    color: palette.ink.withValues(alpha: 0.05),
+                    blurRadius: 4 * s,
+                    offset: Offset(0, 1 * s),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: <Widget>[
+                  KesongCoverArt(
+                    cover: track.cover,
+                    localPath: localCoverPath,
+                    size: 138 * s,
+                    radius: 16 * s,
+                    iconSize: 40 * s,
+                    matteColor: palette.card,
+                    borderColor: Colors.transparent,
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        '可颂音乐',
+                        style: _posterText(
+                          size: 8.6,
+                          scale: s,
+                          color: palette.inkSoft,
+                          weight: FontWeight.w700,
+                          height: 1.1,
+                          letterSpacing: 1.6,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 2 * s,
+          top: 4 * s,
+          child: Transform.rotate(
+            angle: -0.30,
+            child: Container(
+              width: 54 * s,
+              height: 15 * s,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(3 * s),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  width: 0.8 * s,
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    palette.accent.withValues(alpha: 0.40),
+                    palette.accent.withValues(alpha: 0.62),
+                    palette.accent.withValues(alpha: 0.44),
+                  ],
+                  stops: const <double>[0, 0.5, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 2 * s,
+          bottom: 2 * s,
+          child: Transform.rotate(
+            angle: 0.10,
+            child: Container(
+              width: 84 * s,
+              height: 84 * s,
+              padding: EdgeInsets.all(3 * s),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: palette.card,
+                border: Border.all(color: palette.card, width: 3 * s),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: palette.ink.withValues(alpha: 0.16),
+                    blurRadius: 16 * s,
+                    offset: Offset(0, 8 * s),
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: ColoredBox(
+                  color: palette.accentSoft,
+                  child: Image.asset(
+                    'assets/mascot/cream/hero.webp',
+                    fit: BoxFit.contain,
+                    cacheWidth: (78 * s * 3).ceil(),
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 便签卡：引号 + 歌词。
+class _CreamLyricNote extends StatelessWidget {
+  const _CreamLyricNote({
+    required this.palette,
+    required this.lyric,
+    required this.s,
+  });
+
+  final _PosterColors palette;
+  final String lyric;
+  final double s;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(8 * s, 8 * s, 8 * s, 10 * s),
+      decoration: BoxDecoration(
+        color: palette.card.withValues(alpha: 0.86),
+        borderRadius: BorderRadius.circular(20 * s),
+        border: Border.all(color: palette.card, width: 1 * s),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: palette.ink.withValues(alpha: 0.10),
+            blurRadius: 18 * s,
+            offset: Offset(0, 8 * s),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _PosterQuote(palette: palette, s: s),
+          SizedBox(height: 2 * s),
+          Flexible(
+            child: Text(
+              posterBalancedLyric(lyric),
+              textAlign: TextAlign.center,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: _posterText(
+                size: posterLyricFontSize(lyric),
+                scale: s,
+                color: palette.ink,
+                weight: FontWeight.w700,
+                height: 1.42,
+                letterSpacing: 0.25,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreamBackdropPainter extends CustomPainter {
+  const _CreamBackdropPainter({required this.palette});
+
+  final _PosterColors palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 360;
+    final dot = Paint()..color = palette.ink.withValues(alpha: 0.055);
+    for (double y = 16 * s; y < size.height; y += 16 * s) {
+      for (double x = 16 * s; x < size.width; x += 16 * s) {
+        canvas.drawCircle(Offset(x, y), 0.85 * s, dot);
+      }
+    }
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * 1.02, size.height * -0.01),
+      size.width * 0.46,
+      palette.decorA.withValues(alpha: 0.70),
+    );
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * -0.06, size.height * 1.0),
+      size.width * 0.42,
+      palette.decorB.withValues(alpha: 0.85),
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.06, size.height * 0.40),
+      3 * s,
+      Paint()..color = palette.accent.withValues(alpha: 0.35),
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.92, size.height * 0.36),
+      2.2 * s,
+      Paint()..color = palette.accent.withValues(alpha: 0.28),
+    );
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.89, size.height * 0.70),
+      5.5 * s,
+      palette.accent.withValues(alpha: 0.32),
+    );
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.07, size.height * 0.11),
+      4 * s,
+      palette.sage.withValues(alpha: 0.55),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CreamBackdropPainter oldDelegate) => false;
+}
+
+// MARK: - 夜色黑胶（午夜青提）
 
 class _MidnightPoster extends StatelessWidget {
   const _MidnightPoster({
@@ -460,7 +806,7 @@ class _MidnightPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const p = _PosterColors.midnight;
+    final p = _PosterColors.midnight();
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -472,63 +818,123 @@ class _MidnightPoster extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          CustomPaint(painter: _MidnightDecorPainter(palette: p)),
+          CustomPaint(painter: _MidnightBackdropPainter(palette: p)),
           Padding(
-            padding: EdgeInsets.all(26 * s),
+            padding: EdgeInsets.fromLTRB(22 * s, 20 * s, 22 * s, 16 * s),
             child: Column(
               children: <Widget>[
-                _PosterHeader(palette: p, trailing: '此刻听见', s: s),
-                SizedBox(height: 10 * s),
+                _BrandHeader(palette: p, s: s),
+                SizedBox(height: 4 * s),
                 SizedBox(
-                  width: 214 * s,
-                  height: 162 * s,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: <Widget>[
-                      Positioned(
-                        left: 64 * s,
-                        top: 10 * s,
-                        child: _VinylDisc(size: 150 * s, s: s, palette: p),
-                      ),
-                      Positioned(
-                        left: 4 * s,
-                        top: 0,
-                        child: Container(
-                          padding: EdgeInsets.all(6 * s),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF33231D),
-                            borderRadius: BorderRadius.circular(28 * s),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
-                            ),
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 26 * s,
-                                offset: Offset(0, 12 * s),
-                              ),
-                            ],
-                          ),
-                          child: KesongCoverArt(
-                            cover: track.cover,
-                            localPath: localCoverPath,
-                            size: 128 * s,
-                            radius: 22 * s,
-                            iconSize: 40 * s,
-                          ),
-                        ),
-                      ),
-                    ],
+                  height: 188 * s,
+                  child: Center(
+                    child: _MidnightLockup(
+                      palette: p,
+                      track: track,
+                      localCoverPath: localCoverPath,
+                      s: s,
+                    ),
                   ),
                 ),
-                SizedBox(height: 6 * s),
+                SizedBox(height: 2 * s),
                 Expanded(
                   child: Center(
-                    child: _PosterQuoteLyric(palette: p, lyric: lyric, s: s),
+                    child: _PosterLyricBlock(palette: p, lyric: lyric, s: s),
                   ),
                 ),
-                _PosterFooterInfo(palette: p, track: track, s: s),
+                SizedBox(height: 8 * s),
+                _PosterFooter(palette: p, track: track, s: s),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 封套 + 抽出半个唱片身的玻璃黑胶。
+class _MidnightLockup extends StatelessWidget {
+  const _MidnightLockup({
+    required this.palette,
+    required this.track,
+    required this.localCoverPath,
+    required this.s,
+  });
+
+  final _PosterColors palette;
+  final Track track;
+  final String? localCoverPath;
+  final double s;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 296 * s,
+      height: 184 * s,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned(
+            left: 110 * s,
+            top: 18 * s,
+            child: _VinylDisc(size: 150 * s, s: s, palette: palette),
+          ),
+          Positioned(
+            left: 6 * s,
+            top: 6 * s,
+            child: Transform.rotate(
+              angle: -0.03,
+              child: Container(
+                padding: EdgeInsets.all(6 * s),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26 * s),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[
+                      Color.lerp(palette.bgStart, Colors.white, 0.12)!,
+                      Color.lerp(palette.bgStart, Colors.black, 0.30)!,
+                    ],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    width: 1 * s,
+                  ),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 24 * s,
+                      offset: Offset(0, 14 * s),
+                    ),
+                  ],
+                ),
+                child: KesongCoverArt(
+                  cover: track.cover,
+                  localPath: localCoverPath,
+                  size: 130 * s,
+                  radius: 21 * s,
+                  iconSize: 38 * s,
+                  matteColor: Colors.transparent,
+                  borderColor: Colors.transparent,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 4 * s,
+            top: 2 * s,
+            child: _PosterSparkle(
+              color: palette.accent.withValues(alpha: 0.55),
+              size: 9 * s,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            bottom: 12 * s,
+            child: _PosterSparkle(
+              color: palette.decorB.withValues(alpha: 0.55),
+              size: 7 * s,
             ),
           ),
         ],
@@ -550,59 +956,202 @@ class _VinylDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: size,
       height: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const RadialGradient(
-            colors: <Color>[
-              Color(0xFF2B1E19),
-              Color(0xFF1D1411),
-              Color(0xFF100B09),
-            ],
-            stops: <double>[0.0, 0.55, 1.0],
-          ),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.42),
-              blurRadius: 20 * s,
-              offset: Offset(4 * s, 8 * s),
-            ),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: <Color>[
+            Color.lerp(palette.bgStart, Colors.white, 0.10)!,
+            Color.lerp(palette.bgStart, Colors.black, 0.36)!,
+            Color.lerp(palette.bgStart, Colors.black, 0.62)!,
           ],
+          stops: const <double>[0.0, 0.58, 1.0],
         ),
-        child: CustomPaint(
-          painter: _VinylRingsPainter(),
-          child: Center(
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.50),
+            blurRadius: 22 * s,
+            offset: Offset(5 * s, 10 * s),
+          ),
+        ],
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          CustomPaint(painter: _VinylSheenPainter(palette: palette)),
+          Center(
             child: Container(
-              width: 52 * s,
-              height: 52 * s,
+              width: 58 * s,
+              height: 58 * s,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: palette.accent,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    Color.lerp(palette.accent, Colors.white, 0.35)!,
+                    palette.accent,
+                  ],
+                ),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: Colors.white.withValues(alpha: 0.22),
                   width: 1.2 * s,
                 ),
               ),
               child: Center(
                 child: Container(
-                  width: 9 * s,
-                  height: 9 * s,
-                  decoration: const BoxDecoration(
+                  width: 10 * s,
+                  height: 10 * s,
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Color(0xFF1D1411),
+                    color: Color.lerp(palette.bgStart, Colors.black, 0.32),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      width: 0.8 * s,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
+
+class _VinylSheenPainter extends CustomPainter {
+  const _VinylSheenPainter({required this.palette});
+
+  final _PosterColors palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final maxR = size.shortestSide / 2;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, size.width * 0.008)
+      ..color = Colors.white.withValues(alpha: 0.07);
+    for (final fraction in <double>[0.93, 0.84, 0.75, 0.66, 0.57, 0.48]) {
+      canvas.drawCircle(center, maxR * fraction, ring);
+    }
+    // 唱片纹路上的薄荷色高光弧，呼应琉璃果冻的玻璃质感。
+    final sheen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.max(1.4, size.width * 0.022)
+      ..color = Colors.white.withValues(alpha: 0.14);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: maxR * 0.86),
+      -2.5,
+      0.75,
+      false,
+      sheen,
+    );
+    final accentArc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.max(1.2, size.width * 0.016)
+      ..color = palette.accent.withValues(alpha: 0.34);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: maxR * 0.88),
+      0.55,
+      0.5,
+      false,
+      accentArc,
+    );
+    canvas.drawCircle(
+      center,
+      maxR * 0.40,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, size.width * 0.012)
+        ..color = palette.accent.withValues(alpha: 0.32),
+    );
+    // 外沿一圈细亮边，让黑胶在深色背景上仍有轮廓。
+    final rim = size.width / 360;
+    canvas.drawCircle(
+      center,
+      maxR - 0.8 * rim,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * rim
+        ..color = Colors.white.withValues(alpha: 0.10),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _VinylSheenPainter oldDelegate) => false;
+}
+
+class _MidnightBackdropPainter extends CustomPainter {
+  const _MidnightBackdropPainter({required this.palette});
+
+  final _PosterColors palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 360;
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * 0.92, size.height * 0.04),
+      size.width * 0.66,
+      palette.decorA.withValues(alpha: 0.30),
+    );
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * 0.02, size.height * 0.96),
+      size.width * 0.62,
+      palette.decorB.withValues(alpha: 0.14),
+    );
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2 * s
+      ..color = Colors.white.withValues(alpha: 0.05);
+    for (final fraction in <double>[0.52, 0.62, 0.72]) {
+      canvas.drawCircle(
+        Offset(size.width * 1.02, size.height * 1.02),
+        size.width * fraction,
+        groove,
+      );
+    }
+    const stars = <Offset>[
+      Offset(0.11, 0.22),
+      Offset(0.83, 0.14),
+      Offset(0.92, 0.55),
+      Offset(0.07, 0.62),
+      Offset(0.78, 0.86),
+      Offset(0.20, 0.90),
+    ];
+    for (var i = 0; i < stars.length; i++) {
+      canvas.drawCircle(
+        Offset(stars[i].dx * size.width, stars[i].dy * size.height),
+        (i.isEven ? 1.5 : 1.1) * s,
+        Paint()..color = Colors.white.withValues(alpha: i.isEven ? 0.34 : 0.20),
+      );
+    }
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.12, size.height * 0.79),
+      5 * s,
+      palette.accent.withValues(alpha: 0.35),
+    );
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.90, size.height * 0.66),
+      4 * s,
+      Colors.white.withValues(alpha: 0.28),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MidnightBackdropPainter oldDelegate) => false;
+}
+
+// MARK: - 封面氛围（琉璃果冻玻璃卡）
 
 class _CoverTintPoster extends StatelessWidget {
   const _CoverTintPoster({
@@ -633,51 +1182,46 @@ class _CoverTintPoster extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          CustomPaint(painter: _CoverTintDecorPainter(palette: p)),
+          CustomPaint(painter: _CoverTintBackdropPainter(palette: p)),
           Padding(
-            padding: EdgeInsets.all(18 * s),
+            padding: EdgeInsets.all(12 * s),
             child: Container(
-              padding: EdgeInsets.fromLTRB(20 * s, 17 * s, 20 * s, 15 * s),
+              padding: EdgeInsets.fromLTRB(16 * s, 14 * s, 16 * s, 14 * s),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.42),
-                borderRadius: BorderRadius.circular(30 * s),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.64),
-                  width: 1.2 * s,
-                ),
+                color: p.card,
+                borderRadius: BorderRadius.circular(34 * s),
+                border: Border.all(color: p.cardBorder, width: 1.2 * s),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: p.ink.withValues(alpha: 0.12),
+                    blurRadius: 26 * s,
+                    offset: Offset(0, 12 * s),
+                  ),
+                ],
               ),
               child: Column(
                 children: <Widget>[
-                  _PosterHeader(palette: p, trailing: '此刻听见', s: s),
-                  SizedBox(height: 9 * s),
-                  Container(
-                    padding: EdgeInsets.all(5 * s),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.78),
-                      borderRadius: BorderRadius.circular(26 * s),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: p.ink.withValues(alpha: 0.12),
-                          blurRadius: 22 * s,
-                          offset: Offset(0, 10 * s),
-                        ),
-                      ],
-                    ),
-                    child: KesongCoverArt(
-                      cover: track.cover,
-                      localPath: localCoverPath,
-                      size: 110 * s,
-                      radius: 21 * s,
-                      iconSize: 34 * s,
+                  _BrandHeader(palette: p, s: s),
+                  SizedBox(height: 4 * s),
+                  SizedBox(
+                    height: 136 * s,
+                    child: Center(
+                      child: _CoverTintHero(
+                        palette: p,
+                        track: track,
+                        localCoverPath: localCoverPath,
+                        s: s,
+                      ),
                     ),
                   ),
-                  SizedBox(height: 10 * s),
+                  SizedBox(height: 2 * s),
                   Expanded(
                     child: Center(
-                      child: _PosterQuoteLyric(palette: p, lyric: lyric, s: s),
+                      child: _PosterLyricBlock(palette: p, lyric: lyric, s: s),
                     ),
                   ),
-                  _PosterFooterInfo(palette: p, track: track, s: s),
+                  SizedBox(height: 6 * s),
+                  _PosterFooter(palette: p, track: track, s: s),
                 ],
               ),
             ),
@@ -685,6 +1229,122 @@ class _CoverTintPoster extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// 封面 + 主色柔光晕圈。
+class _CoverTintHero extends StatelessWidget {
+  const _CoverTintHero({
+    required this.palette,
+    required this.track,
+    required this.localCoverPath,
+    required this.s,
+  });
+
+  final _PosterColors palette;
+  final Track track;
+  final String? localCoverPath;
+  final double s;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Container(
+          width: 142 * s,
+          height: 142 * s,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: <Color>[
+                palette.decorA.withValues(alpha: 0.40),
+                palette.decorA.withValues(alpha: 0),
+              ],
+              stops: const <double>[0.42, 1.0],
+            ),
+          ),
+        ),
+        Container(
+          padding: EdgeInsets.all(5 * s),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.80),
+            borderRadius: BorderRadius.circular(27 * s),
+            border: Border.all(color: Colors.white, width: 1.2 * s),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: palette.ink.withValues(alpha: 0.14),
+                blurRadius: 20 * s,
+                offset: Offset(0, 9 * s),
+              ),
+            ],
+          ),
+          child: KesongCoverArt(
+            cover: track.cover,
+            localPath: localCoverPath,
+            size: 110 * s,
+            radius: 22 * s,
+            iconSize: 34 * s,
+            matteColor: Colors.white.withValues(alpha: 0.80),
+            borderColor: Colors.transparent,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CoverTintBackdropPainter extends CustomPainter {
+  const _CoverTintBackdropPainter({required this.palette});
+
+  final _PosterColors palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 360;
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * 0.86, size.height * 0.08),
+      size.width * 0.58,
+      palette.decorA.withValues(alpha: 0.44),
+    );
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * 0.06, size.height * 0.94),
+      size.width * 0.60,
+      palette.decorB.withValues(alpha: 0.40),
+    );
+    _drawRadialGlow(
+      canvas,
+      Offset(size.width * 0.10, size.height * 0.12),
+      size.width * 0.30,
+      Colors.white.withValues(alpha: 0.36),
+    );
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.88, size.height * 0.90),
+      7 * s,
+      Colors.white.withValues(alpha: 0.55),
+    );
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.10, size.height * 0.30),
+      4.5 * s,
+      palette.accent.withValues(alpha: 0.30),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoverTintBackdropPainter oldDelegate) {
+    // 封面氛围的背景色跟封面色板变化；海报组件在同位重建（例如切歌）时
+    // 必须重绘，否则会保留上一张封面的背景。
+    final old = oldDelegate.palette;
+    return old.bgStart != palette.bgStart ||
+        old.bgEnd != palette.bgEnd ||
+        old.accent != palette.accent ||
+        old.decorA != palette.decorA ||
+        old.decorB != palette.decorB ||
+        old.ink != palette.ink;
   }
 }
 
@@ -722,208 +1382,46 @@ void _drawSparkle(Canvas canvas, Offset center, double radius, Color color) {
   canvas.drawPath(path, Paint()..color = color);
 }
 
-class _CreamDecorPainter extends CustomPainter {
-  const _CreamDecorPainter({required this.palette});
-
-  final _PosterColors palette;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 360;
-    canvas.drawCircle(
-      Offset(size.width * 1.02, -size.height * 0.02),
-      size.width * 0.36,
-      Paint()..color = palette.decorA.withValues(alpha: 0.15),
-    );
-    canvas.drawCircle(
-      Offset(-size.width * 0.04, size.height * 0.98),
-      size.width * 0.34,
-      Paint()..color = palette.decorB.withValues(alpha: 0.32),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.10, size.height * 0.34),
-      3.2 * s,
-      Paint()..color = palette.decorA.withValues(alpha: 0.42),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.89, size.height * 0.43),
-      2.4 * s,
-      Paint()..color = palette.decorA.withValues(alpha: 0.34),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.13, size.height * 0.76),
-      2.2 * s,
-      Paint()..color = palette.decorB.withValues(alpha: 0.65),
-    );
-    _drawSparkle(
-      canvas,
-      Offset(size.width * 0.87, size.height * 0.72),
-      6.5 * s,
-      palette.decorA.withValues(alpha: 0.46),
-    );
-    _drawSparkle(
-      canvas,
-      Offset(size.width * 0.08, size.height * 0.14),
-      4.5 * s,
-      palette.decorB.withValues(alpha: 0.72),
-    );
-    final arcPaint = Paint()
-      ..color = palette.decorA.withValues(alpha: 0.22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2 * s
-      ..strokeCap = StrokeCap.round;
-    final arc = Path()
-      ..moveTo(size.width * 0.78, size.height * 0.92)
-      ..quadraticBezierTo(
-        size.width * 0.86,
-        size.height * 0.88,
-        size.width * 0.92,
-        size.height * 0.81,
-      );
-    canvas.drawPath(arc, arcPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CreamDecorPainter oldDelegate) =>
-      oldDelegate.palette != palette;
+void _drawRadialGlow(Canvas canvas, Offset center, double radius, Color color) {
+  final paint = Paint()
+    ..shader = RadialGradient(
+      colors: <Color>[color, color.withValues(alpha: 0)],
+    ).createShader(Rect.fromCircle(center: center, radius: radius));
+  canvas.drawRect(Rect.fromCircle(center: center, radius: radius), paint);
 }
 
-class _MidnightDecorPainter extends CustomPainter {
-  const _MidnightDecorPainter({required this.palette});
+class _PosterSparkle extends StatelessWidget {
+  const _PosterSparkle({required this.color, required this.size});
 
-  final _PosterColors palette;
+  final Color color;
+  final double size;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 360;
-    final topGlow = Paint()
-      ..shader =
-          RadialGradient(
-            colors: <Color>[
-              palette.decorA.withValues(alpha: 0.28),
-              palette.decorA.withValues(alpha: 0),
-            ],
-          ).createShader(
-            Rect.fromCircle(
-              center: Offset(size.width * 0.90, size.height * 0.06),
-              radius: size.width * 0.62,
-            ),
-          );
-    canvas.drawRect(Offset.zero & size, topGlow);
-
-    final bottomGlow = Paint()
-      ..shader =
-          RadialGradient(
-            colors: <Color>[
-              palette.decorB.withValues(alpha: 0.20),
-              palette.decorB.withValues(alpha: 0),
-            ],
-          ).createShader(
-            Rect.fromCircle(
-              center: Offset(size.width * 0.06, size.height * 0.92),
-              radius: size.width * 0.64,
-            ),
-          );
-    canvas.drawRect(Offset.zero & size, bottomGlow);
-
-    const stars = <Offset>[
-      Offset(0.13, 0.19),
-      Offset(0.84, 0.12),
-      Offset(0.91, 0.47),
-      Offset(0.08, 0.55),
-      Offset(0.74, 0.83),
-      Offset(0.22, 0.86),
-    ];
-    for (var i = 0; i < stars.length; i++) {
-      canvas.drawCircle(
-        Offset(stars[i].dx * size.width, stars[i].dy * size.height),
-        (i.isEven ? 1.5 : 1.1) * s,
-        Paint()..color = Colors.white.withValues(alpha: i.isEven ? 0.42 : 0.25),
-      );
-    }
-    _drawSparkle(
-      canvas,
-      Offset(size.width * 0.15, size.height * 0.77),
-      5.5 * s,
-      palette.decorA.withValues(alpha: 0.45),
-    );
-    _drawSparkle(
-      canvas,
-      Offset(size.width * 0.88, size.height * 0.64),
-      4.2 * s,
-      Colors.white.withValues(alpha: 0.38),
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _SparklePainter(color)),
     );
   }
-
-  @override
-  bool shouldRepaint(covariant _MidnightDecorPainter oldDelegate) =>
-      oldDelegate.palette != palette;
 }
 
-class _CoverTintDecorPainter extends CustomPainter {
-  const _CoverTintDecorPainter({required this.palette});
+class _SparklePainter extends CustomPainter {
+  const _SparklePainter(this.color);
 
-  final _PosterColors palette;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.width / 360;
-    canvas.drawCircle(
-      Offset(size.width * 0.92, size.height * 0.10),
-      size.width * 0.36,
-      Paint()..color = palette.decorA.withValues(alpha: 0.22),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.04, size.height * 0.90),
-      size.width * 0.34,
-      Paint()..color = palette.decorB.withValues(alpha: 0.36),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.10, size.height * 0.20),
-      size.width * 0.18,
-      Paint()..color = Colors.white.withValues(alpha: 0.24),
-    );
     _drawSparkle(
       canvas,
-      Offset(size.width * 0.87, size.height * 0.86),
-      7 * s,
-      Colors.white.withValues(alpha: 0.58),
-    );
-    _drawSparkle(
-      canvas,
-      Offset(size.width * 0.10, size.height * 0.66),
-      4.5 * s,
-      palette.accent.withValues(alpha: 0.34),
+      size.center(Offset.zero),
+      size.shortestSide / 2,
+      color,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _CoverTintDecorPainter oldDelegate) =>
-      oldDelegate.palette != palette;
-}
-
-class _VinylRingsPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final maxR = size.shortestSide / 2;
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(0.8, size.width * 0.008)
-      ..color = Colors.white.withValues(alpha: 0.09);
-    for (final fraction in <double>[0.88, 0.78, 0.68, 0.58, 0.48]) {
-      canvas.drawCircle(center, maxR * fraction, ring);
-    }
-    final shine = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.2, size.width * 0.018)
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.white.withValues(alpha: 0.12);
-    final rect = Rect.fromCircle(center: center, radius: maxR * 0.72);
-    canvas.drawArc(rect, -2.45, 0.55, false, shine);
-    canvas.drawArc(rect, 0.65, 0.42, false, shine);
-  }
-
-  @override
-  bool shouldRepaint(covariant _VinylRingsPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SparklePainter oldDelegate) =>
+      oldDelegate.color != color;
 }

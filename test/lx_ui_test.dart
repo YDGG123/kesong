@@ -484,7 +484,7 @@ void main() {
     // 权限与域名卡片不把 hosts:['*'] 渲染成「全部域名」警告。
     await _scrollTo(
       tester,
-      find.text('洛雪兼容通道只允许访问公网地址，会拦截内网与本地地址；不携带可颂 Cookie 或登录凭证，只转发脚本自己的请求头。'),
+      find.text('洛雪兼容通道只允许访问公网地址，会拦截内网与本地地址；不携带可颂音乐 Cookie 或登录凭证，只转发脚本自己的请求头。'),
     );
     expect(find.text('全部域名'), findsNothing);
 

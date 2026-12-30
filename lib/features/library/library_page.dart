@@ -945,8 +945,6 @@ String _landDislikeSubtitle(
 }
 
 /// 「我的」页「不喜欢的歌」曲库入口（竖屏）：与「我喜欢」相邻，但视觉上
-/// 退后半级——玻璃底卡 + 主题浅色图标徽章，不做第二张渐变 Hero。
-/// 副标题与数量只反映当前平台账号（按来源隔离），未登录时说明仅本机生效。
 class _DislikeEntryCard extends StatelessWidget {
   const _DislikeEntryCard({
     required this.count,
@@ -2359,7 +2357,6 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
 }
 
 /// 账号来源切换器：轨道里分段浮起，选中段用白底描边（奶油）或青提渐变（果冻）。
-/// 已登录的来源在名称后带一个小对勾；整段高度不低于 44，方便点按。
 String? _accountSourceIconAsset(String sourceId) {
   switch (sourceId) {
     case 'kugou':

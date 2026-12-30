@@ -48,7 +48,6 @@ class KesongMascot extends ConsumerStatefulWidget {
   final double size;
 
   /// 常驻小动作（上下轻弹、轻微左右摆、缩放呼吸）；
-  /// 设置里开启「减弱动效」或跑在测试环境里时自动停住。
   final bool breathe;
 
   @override
@@ -162,7 +161,6 @@ class KesongMascotMotion {
   final double growY;
 
   /// Widget 测试环境（AutomatedTestWidgetsFlutterBinding）里停住动画，
-  /// 否则 pumpAndSettle 会被无限动画卡住；真机/模拟器都照常播放。
   static bool get isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 

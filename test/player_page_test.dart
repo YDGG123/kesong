@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:go_router/go_router.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +21,7 @@ import 'package:kesong/features/player/models/song_comment.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/library/cache_controller.dart';
+import 'package:kesong/features/library/models/cache_models.dart';
 import 'package:kesong/features/player/player_controller.dart';
 import 'package:kesong/features/player/player_page.dart';
 import 'package:kesong/features/player/widgets/lyric_stage.dart';
@@ -38,13 +41,14 @@ class _PageHarness {
     PluginCommentsGateway? commentsGateway,
   }) : store = MemoryKeyValueStore(),
        engine = FakePlayerEngine(),
-       kugou = FakeKugouClient() {
+       kugou = FakeKugouClient(),
+       cacheNative = FakeCacheNative() {
     configure?.call(kugou);
     clock = PlaybackClock(nowMicros: () => now);
     container = ProviderContainer(
       overrides: [
         keyValueStoreProvider.overrideWithValue(store),
-        cacheNativeProvider.overrideWithValue(FakeCacheNative()),
+        cacheNativeProvider.overrideWithValue(cacheNative),
         playbackClockProvider.overrideWithValue(clock),
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         playerEngineProvider.overrideWithValue(engine),
@@ -62,6 +66,7 @@ class _PageHarness {
   final MemoryKeyValueStore store;
   final FakePlayerEngine engine;
   final FakeKugouClient kugou;
+  final FakeCacheNative cacheNative;
   late final PlaybackClock clock;
   late final ProviderContainer container;
   int now = 0;
@@ -1189,7 +1194,7 @@ void main() {
     expect(find.bySemanticsLabel('已喜欢'), findsOneWidget);
 
     const screenWidth = 360.0;
-    for (final label in <String>['已喜欢', '不喜欢', '加入歌单']) {
+    for (final label in <String>['已喜欢', '不喜欢', '加入歌单', '音效']) {
       final rect = tester.getRect(find.bySemanticsLabel(label));
       expect(
         rect.left,
@@ -1202,30 +1207,9 @@ void main() {
         reason: '「$label」超出屏幕：${rect.right}',
       );
     }
-
-    // 缓存药丸的文案随状态变化（自动缓存 / 缓存中 / 已缓存或已下载 · 码率），按图标定位整枚药丸。
-    final cacheIcon =
-        <IconData>[
-          Icons.offline_pin_rounded,
-          Icons.downloading_rounded,
-          Icons.cloud_off_rounded,
-          Icons.cloud_download_outlined,
-        ].firstWhere(
-          (icon) => find.byIcon(icon).evaluate().isNotEmpty,
-          orElse: () => Icons.cloud_download_outlined,
-        );
-    final cachePill = tester.getRect(
-      find
-          .ancestor(
-            of: find.byIcon(cacheIcon),
-            matching: find.byType(AnimatedContainer),
-          )
-          .first,
-    );
     expect(
-      cachePill.right,
-      lessThanOrEqualTo(screenWidth + 0.5),
-      reason: '缓存药丸超出屏幕：${cachePill.right}',
+      find.byKey(const ValueKey<String>('player-audio-effects-pill')),
+      findsOneWidget,
     );
   });
 
@@ -1654,5 +1638,101 @@ void main() {
         .toList();
     expect(disposed, hasLength(1));
     expect(disposed.single.fields['instance'], instance);
+  });
+
+  testWidgets('歌手行缓存状态胶囊只显示短状态不带品质，长歌手名先省略且不挤出屏幕', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    const longArtist = '这是一个特别特别长的歌手组合名字用来测试省略号';
+    final track = kTrackA.copyWith(artist: longArtist);
+    final entry = CacheEntry(
+      id: track.id,
+      track: track,
+      file: '/fake/audio/fake.m4a',
+      size: 4096,
+      addedAt: 1767225600000,
+      atime: 1767225600000,
+      viaSource: 'kugou',
+      kbps: 320000,
+    );
+    await h.store.setString(
+      kCacheIndexKey,
+      jsonEncode(<String, Object?>{track.id: entry.toJson()}),
+    );
+    h.cacheNative.putFile(track.id, 4096);
+    await h.pump(tester, track: track, width: 360);
+    for (var i = 0; i < 6; i += 1) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final chip = find.byKey(const ValueKey<String>('player-cache-status-chip'));
+    expect(chip, findsOneWidget);
+    expect(
+      find.descendant(of: chip, matching: find.text('已缓存')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: chip, matching: find.textContaining('高品')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: chip, matching: find.textContaining('·')),
+      findsNothing,
+    );
+    final chipRect = tester.getRect(chip);
+    expect(chipRect.left, greaterThanOrEqualTo(-0.5));
+    expect(chipRect.right, lessThanOrEqualTo(360.5));
+    final artist = tester.widget<Text>(find.text(longArtist));
+    expect(artist.maxLines, 1);
+    expect(artist.overflow, TextOverflow.ellipsis);
+    // 缓存管理入口还在；播放页操作排不再出现原来的缓存药丸（自动缓存/已缓存 · 品质）。
+    expect(find.bySemanticsLabel('加入歌单'), findsOneWidget);
+    expect(find.bySemanticsLabel('音效'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点播放页音效药丸会进入 /audio-effects', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3.0;
+    h.controller;
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA],
+      index: 0,
+      origin: 'normal',
+    );
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: <RouteBase>[
+        GoRoute(path: '/', builder: (_, _) => const PlayerPage()),
+        GoRoute(
+          path: '/audio-effects',
+          builder: (_, _) =>
+              const Scaffold(body: Center(child: Text('AE_STUB'))),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          theme: kesongLightTheme,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('player-audio-effects-pill')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('AE_STUB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

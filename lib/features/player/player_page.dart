@@ -44,6 +44,7 @@ import 'widgets/player_progress.dart';
 import 'widgets/player_sheets.dart';
 import 'widgets/player_source_sheet.dart';
 import '../../core/diagnostics/kesong_navigation_log.dart';
+import '../audio_effects/audio_effects_controller.dart';
 
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
@@ -126,7 +127,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   /// 播放页/歌词页左右滑动切换上一首、下一首（与主流音乐 App 一致）。
-  /// 同时支持「快速甩动」和「慢速拖过阈值」，不会因为松手速度慢而没反应。
   void _handleHorizontalSwipe(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
     final swipeNext = velocity < -360 || _dragDx < -88;
@@ -252,6 +252,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final lyricFontScale = ref.watch(
       appSettingsProvider.select((settings) => settings.lyricTextSize.scale),
     );
+    final audioEffectsEnabled = ref.watch(
+      audioEffectsControllerProvider.select((state) => state.enabled),
+    );
 
     ref.listen<bool>(
       playerControllerProvider.select((value) => value.isPlaying),
@@ -362,6 +365,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       messenger: ScaffoldMessenger.maybeOf(context),
     );
     void onOpenCacheAction() => context.push('/cache');
+    void onOpenAudioEffectsAction() {
+      KesongHaptics.tap();
+      context.push('/audio-effects');
+    }
+
     void onOpenCommentsAction() {
       KesongHaptics.tap();
       showCommentsSheet(context, track);
@@ -528,13 +536,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                     },
                                     onCycleModePlay: controller.cyclePlayMode,
                                     onOpenQueue: () => showQueueSheet(context),
-                                    onOpenSleep: () => showSleepSheet(context),
-                                    onOpenSpeed: () => showSpeedSheet(context),
                                     onBack: _closePlayer,
                                     onToggleFavorite: onToggleFavoriteAction,
                                     onAddToPlaylist: onAddToPlaylistAction,
                                     onToggleDislike: onToggleDislikeAction,
                                     onOpenCache: onOpenCacheAction,
+                                    audioEffectsEnabled: audioEffectsEnabled,
+                                    onOpenAudioEffects:
+                                        onOpenAudioEffectsAction,
                                   )
                                 : AnimatedSwitcher(
                                     duration: reduceMotion
@@ -620,6 +629,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                             onToggleDislike:
                                                 onToggleDislikeAction,
                                             onOpenCache: onOpenCacheAction,
+                                            audioEffectsEnabled:
+                                                audioEffectsEnabled,
+                                            onOpenAudioEffects:
+                                                onOpenAudioEffectsAction,
                                           ),
                                   ),
                           ),
@@ -720,13 +733,13 @@ class _LandscapePlayerStage extends StatelessWidget {
     required this.onNextPlay,
     required this.onCycleModePlay,
     required this.onOpenQueue,
-    required this.onOpenSleep,
-    required this.onOpenSpeed,
     required this.onBack,
     required this.onToggleFavorite,
     required this.onAddToPlaylist,
     required this.onToggleDislike,
     required this.onOpenCache,
+    required this.audioEffectsEnabled,
+    required this.onOpenAudioEffects,
   });
 
   final PlayerState state;
@@ -751,13 +764,13 @@ class _LandscapePlayerStage extends StatelessWidget {
   final VoidCallback onNextPlay;
   final VoidCallback onCycleModePlay;
   final VoidCallback onOpenQueue;
-  final VoidCallback onOpenSleep;
-  final VoidCallback onOpenSpeed;
   final VoidCallback onBack;
   final VoidCallback onToggleFavorite;
   final VoidCallback onAddToPlaylist;
   final VoidCallback onToggleDislike;
   final VoidCallback onOpenCache;
+  final bool audioEffectsEnabled;
+  final VoidCallback onOpenAudioEffects;
 
   double get _duration =>
       state.duration > 0 ? state.duration : (track.duration ?? 0);
@@ -793,17 +806,6 @@ class _LandscapePlayerStage extends StatelessWidget {
     PlayMode.repeatOne => Icons.repeat_one_rounded,
     PlayMode.shuffle => Icons.shuffle_rounded,
   };
-
-  String get _sleepLabel {
-    final sleep = state.sleep;
-    if (sleep != null) {
-      if (sleep.atTrackEnd) return '本曲后';
-      if (sleep.remaining != null) {
-        return formatPlaybackTime(sleep.remaining!.inSeconds.toDouble());
-      }
-    }
-    return '定时';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1002,16 +1004,24 @@ class _LandscapePlayerStage extends StatelessWidget {
                             onTap: onAddToPlaylist,
                           ),
                           _LandToolChip(
-                            label: _sleepLabel,
-                            icon: Icons.timer_outlined,
-                            active: state.sleep != null,
-                            onTap: onOpenSleep,
+                            key: const ValueKey<String>(
+                              'player-landscape-audio-effects-chip',
+                            ),
+                            label: '音效',
+                            icon: Icons.tune_rounded,
+                            active: audioEffectsEnabled,
+                            onTap: onOpenAudioEffects,
                           ),
                           _LandToolChip(
-                            label: formatSpeed(state.speed),
-                            icon: Icons.speed_rounded,
-                            active: (state.speed - 1.0).abs() > 0.001,
-                            onTap: onOpenSpeed,
+                            key: const ValueKey<String>(
+                              'player-landscape-more-chip',
+                            ),
+                            label: '更多',
+                            icon: Icons.more_horiz_rounded,
+                            active:
+                                state.sleep != null ||
+                                (state.speed - 1.0).abs() > 0.001,
+                            onTap: () => showPlayerMoreSheet(context),
                           ),
                         ],
                       ),
@@ -1443,6 +1453,7 @@ class _LandCircleBtn extends StatelessWidget {
 /// 横屏控制台统一高度工具胶囊（视觉高 34、外扩热区 44pt，图标-only 时收成圆形小胶囊）。
 class _LandToolChip extends StatelessWidget {
   const _LandToolChip({
+    super.key,
     required this.icon,
     required this.onTap,
     this.label,
@@ -2140,6 +2151,8 @@ class _PlayerPanel extends StatelessWidget {
     required this.onAddToPlaylist,
     required this.onToggleDislike,
     required this.onOpenCache,
+    required this.audioEffectsEnabled,
+    required this.onOpenAudioEffects,
   });
 
   final Track track;
@@ -2160,11 +2173,12 @@ class _PlayerPanel extends StatelessWidget {
   final VoidCallback onAddToPlaylist;
   final VoidCallback onToggleDislike;
   final VoidCallback onOpenCache;
+  final bool audioEffectsEnabled;
+  final VoidCallback onOpenAudioEffects;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = KesongColors.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final available = constraints.maxHeight;
@@ -2202,15 +2216,12 @@ class _PlayerPanel extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              track.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.inkSoft,
-                fontSize: 15,
-              ),
+            _PlayerArtistLine(
+              artist: track.artist,
+              cacheEntry: cacheEntry,
+              cacheProgress: cacheProgress,
+              reduceMotion: reduceMotion,
+              onOpenCache: onOpenCache,
             ),
             const SizedBox(height: 10),
             _PlayerLyricPreview(
@@ -2223,13 +2234,12 @@ class _PlayerPanel extends StatelessWidget {
             _TrackActionsRow(
               isFavorite: isFavorite,
               isDisliked: isDisliked,
-              cacheEntry: cacheEntry,
-              cacheProgress: cacheProgress,
               reduceMotion: reduceMotion,
+              audioEffectsEnabled: audioEffectsEnabled,
               onToggleFavorite: onToggleFavorite,
               onAddToPlaylist: onAddToPlaylist,
               onToggleDislike: onToggleDislike,
-              onOpenCache: onOpenCache,
+              onOpenAudioEffects: onOpenAudioEffects,
             ),
             const Spacer(flex: 2),
           ],
@@ -2523,53 +2533,194 @@ class _PlayerCover extends StatelessWidget {
   }
 }
 
+class _PlayerArtistLine extends StatelessWidget {
+  const _PlayerArtistLine({
+    required this.artist,
+    required this.cacheEntry,
+    required this.cacheProgress,
+    required this.reduceMotion,
+    required this.onOpenCache,
+  });
+
+  final String artist;
+  final CacheEntry? cacheEntry;
+  final CacheProgress? cacheProgress;
+  final bool reduceMotion;
+  final VoidCallback onOpenCache;
+
+  ({String label, IconData icon, String semantic, bool error})? _status() {
+    final entry = cacheEntry;
+    if (entry != null) {
+      final label = entry.downloaded ? '已下载' : '已缓存';
+      return (
+        label: label,
+        icon: entry.downloaded
+            ? Icons.offline_pin_rounded
+            : Icons.cloud_download_outlined,
+        semantic: '$label，${entry.qualityLabel}，打开下载与缓存',
+        error: false,
+      );
+    }
+    if (cacheProgress?.isActive == true) {
+      return (
+        label: '缓存中',
+        icon: Icons.downloading_rounded,
+        semantic: '缓存中，打开下载与缓存',
+        error: false,
+      );
+    }
+    if (cacheProgress?.isError == true) {
+      return (
+        label: '缓存失败',
+        icon: Icons.cloud_off_rounded,
+        semantic: '缓存失败，打开下载与缓存',
+        error: true,
+      );
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final status = _status();
+    final artistText = Text(
+      artist,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: colors.inkSoft,
+        fontSize: 15,
+      ),
+    );
+    if (status == null) {
+      return artistText;
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        Flexible(child: artistText),
+        const SizedBox(width: 6),
+        _PlayerCacheStatusChip(
+          label: status.label,
+          icon: status.icon,
+          semanticLabel: status.semantic,
+          error: status.error,
+          onTap: onOpenCache,
+        ),
+      ],
+    );
+  }
+}
+
+class _PlayerCacheStatusChip extends StatelessWidget {
+  const _PlayerCacheStatusChip({
+    required this.label,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+    this.error = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final fg = error ? colors.danger : colors.inkSoft;
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: KesongPressable(
+          key: const ValueKey<String>('player-cache-status-chip'),
+          onTap: onTap,
+          haptic: false,
+          scale: 0.96,
+          button: false,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: KesongTouch.minTarget,
+              minWidth: KesongTouch.minTarget,
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                height: 24,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: colors.surfaceAt(0.72),
+                  borderRadius: BorderRadius.circular(KesongRadius.pill),
+                  border: Border.all(
+                    color: error
+                        ? colors.danger.withValues(alpha: 0.35)
+                        : colors.lineSoft,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(icon, size: 13, color: fg),
+                    const SizedBox(width: 4),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: fg,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(width: 1),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 14,
+                      color: error
+                          ? colors.danger.withValues(alpha: 0.8)
+                          : colors.muted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _TrackActionsRow extends StatelessWidget {
   const _TrackActionsRow({
     required this.isFavorite,
     required this.isDisliked,
-    required this.cacheEntry,
-    required this.cacheProgress,
     required this.reduceMotion,
+    required this.audioEffectsEnabled,
     required this.onToggleFavorite,
     required this.onAddToPlaylist,
     required this.onToggleDislike,
-    required this.onOpenCache,
+    required this.onOpenAudioEffects,
   });
 
   final bool isFavorite;
   final bool isDisliked;
-  final CacheEntry? cacheEntry;
-  final CacheProgress? cacheProgress;
   final bool reduceMotion;
+  final bool audioEffectsEnabled;
   final VoidCallback onToggleFavorite;
   final VoidCallback onAddToPlaylist;
   final VoidCallback onToggleDislike;
-  final VoidCallback onOpenCache;
+  final VoidCallback onOpenAudioEffects;
 
   @override
   Widget build(BuildContext context) {
-    final String cacheLabel;
-    final IconData cacheIcon;
-    var cacheActive = false;
-    final entry = cacheEntry;
-    if (entry != null) {
-      cacheLabel = entry.downloaded
-          ? '已下载 · ${entry.qualityLabel}'
-          : '已缓存 · ${entry.qualityLabel}';
-      cacheIcon = entry.downloaded
-          ? Icons.offline_pin_rounded
-          : Icons.cloud_download_outlined;
-      cacheActive = true;
-    } else if (cacheProgress?.isActive == true) {
-      cacheLabel = cacheProgress!.state == 'queued' ? '排队缓存' : '缓存中';
-      cacheIcon = Icons.downloading_rounded;
-    } else if (cacheProgress?.isError == true) {
-      cacheLabel = '缓存失败';
-      cacheIcon = Icons.cloud_off_rounded;
-    } else {
-      cacheLabel = '自动缓存';
-      cacheIcon = Icons.cloud_download_outlined;
-    }
     // 四枚药丸用 Wrap：窄屏或系统大字体时自动换行，不会把最后一枚裁到屏幕外。
     return Wrap(
       alignment: WrapAlignment.center,
@@ -2602,10 +2753,12 @@ class _TrackActionsRow extends StatelessWidget {
           onTap: onAddToPlaylist,
         ),
         _PlayerActionPill(
-          icon: cacheIcon,
-          label: cacheLabel,
-          active: cacheActive,
-          onTap: onOpenCache,
+          key: const ValueKey<String>('player-audio-effects-pill'),
+          icon: Icons.tune_rounded,
+          label: '音效',
+          active: audioEffectsEnabled,
+          reduceMotion: reduceMotion,
+          onTap: onOpenAudioEffects,
         ),
       ],
     );
@@ -2614,6 +2767,7 @@ class _TrackActionsRow extends StatelessWidget {
 
 class _PlayerActionPill extends StatefulWidget {
   const _PlayerActionPill({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -3156,6 +3310,9 @@ class _ControlsRow extends StatelessWidget {
                             child: Transform.translate(
                               key: ValueKey<bool>(playing),
                               // play_arrow_rounded 字形包围盒实测比 38dp 图标框
+                              // 偏右约 1.6dp、纵向基本居中；这里只向左补 1dp，
+                              // 保留约 0.6dp 视觉右偏（旧代码额外下沉 2.5dp，
+                              // 让播放图标整体偏低）。暂停图标左右对称不补偿。
                               offset: playing
                                   ? Offset.zero
                                   : const Offset(-1, 0),

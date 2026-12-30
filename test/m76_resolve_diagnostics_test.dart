@@ -62,6 +62,7 @@ class _StubCatalog extends MusicCatalog {
     Set<MusicSource> skip = const <MusicSource>{},
     AudioQualityPreference preference = AudioQualityPreference.lossless,
     bool Function(MusicSource source)? preferOfficialFor,
+    bool Function(Track track)? officialLastFor,
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
     bool enableCrossSourceLossless = false,

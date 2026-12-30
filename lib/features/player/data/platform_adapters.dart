@@ -30,7 +30,6 @@ class PlatformAdapter {
   final String lxDisplayName;
 
   /// 洛雪 `musicInfo` 中需要写入曲目公开标识（`id`）的字段名列表。
-  /// 例如 QQ 填 `songmid/mid/strMediaMid`，酷狗填 `hash`，酷我填 `rid/musicrid`。
   final List<String> lxIdFields;
 
   /// 洛雪 `_types` 里是否把酷狗 128K 的 `hash` 填成曲目标识。

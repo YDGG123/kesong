@@ -54,8 +54,6 @@ class PluginUpdateNoticeState {
 }
 
 /// 启动/回前台时的插件更新检查，行为对齐 App 本体自动检查：
-/// 按渠道间隔节流（开发 30 分钟、正式 12 小时），冷启动有未处理提醒时补查一次；
-/// 失败静默；忽略某个版本集合后不再显示，直到有新版本出现。
 class PluginUpdateNoticeController extends Notifier<PluginUpdateNoticeState> {
   bool _bootstrapped = false;
   bool _inFlight = false;

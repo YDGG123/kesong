@@ -329,7 +329,6 @@ PluginException lxError(String code, String message) =>
     PluginException(code, message);
 
 /// 把旧版按平台拆分来源的洛雪清单收敛为「一个脚本一个来源」。
-/// 只改内存中的清单模型，不改磁盘上的已安装文件，旧脚本无需重新导入即可继续启动。
 PluginManifest normalizeLxScriptManifest(PluginManifest manifest) {
   if (!manifest.isLxScript) return manifest;
   final sourceId = lxSourceIdFor(manifest.id);

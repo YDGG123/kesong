@@ -125,6 +125,18 @@ class KesongPluginHost {
     }
   }
 
+  /// 选择音效预设分享文件（`.json` / 文本）。
+  Future<PickedPluginFile?> pickAudioEffectsPresetFile() async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'pickAudioEffectsPresetFile',
+      );
+      return _parsePickedFile(raw);
+    } on MissingPluginException {
+      return pickLxScriptFile();
+    }
+  }
+
   Future<PickedPluginFile?> pickPluginFile() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(

@@ -111,6 +111,77 @@ Map<String, dynamic> _pluginManifestMap({
   };
 }
 
+Map<String, dynamic> _effectsManifestMap({
+  String id = 'autoeq-demo',
+  String name = 'AutoEq 扩展数据',
+  String version = '1.0.0',
+}) {
+  return <String, dynamic>{
+    'plugin': 1,
+    'id': id,
+    'name': name,
+    'version': version,
+    'host': '>=1.0.3 <2.0.0',
+    'author': 'Kesong',
+    'description': '只读音效数据示例：提供耳机校正与预设包。',
+    'capabilities': <String>['playback.effects@1'],
+    'effects': <String, dynamic>{'data': 'effects.json'},
+  };
+}
+
+Map<String, Object?> _effectsCurve({num bass = 0}) => <String, Object?>{
+  'preampDb': 0,
+  'autoPreamp': true,
+  'bands': List<Object?>.filled(10, 0),
+  'bassDb': bass,
+  'trebleDb': 0,
+  'stereoWidth': 1,
+  'limiter': true,
+};
+
+Map<String, Object?> _effectsPayload() => <String, Object?>{
+  'format': 'kesong.audioEffects.data',
+  'version': 1,
+  'presets': <Object?>[
+    <String, Object?>{
+      'pack': '音乐工作室包',
+      'items': <Object?>[
+        <String, Object?>{'name': '深夜人声', 'curve': _effectsCurve()},
+        <String, Object?>{'name': '录音棚', 'curve': _effectsCurve(bass: -1)},
+      ],
+    },
+    <String, Object?>{
+      'pack': '驾驶与通勤包',
+      'items': <Object?>[
+        <String, Object?>{'name': '车载清晰', 'curve': _effectsCurve(bass: 1.5)},
+      ],
+    },
+  ],
+  'headphoneCorrections': <Object?>[
+    <String, Object?>{
+      'id': 'hifiman-edition-xs',
+      'name': 'HiFiMAN Edition XS',
+      'brand': 'HiFiMAN',
+      'type': 'over-ear',
+      'preampDb': -6.7,
+      'filters': <Object?>[
+        <String, Object?>{'type': 'LSC', 'fcHz': 105, 'gainDb': 4, 'q': 0.71},
+        <String, Object?>{'type': 'PK', 'fcHz': 1800, 'gainDb': -2, 'q': 1.4},
+      ],
+    },
+  ],
+};
+
+Map<String, String> _effectsPluginFiles({
+  Map<String, dynamic>? manifest,
+  String? rawData,
+}) {
+  return <String, String>{
+    'plugin.json': jsonEncode(manifest ?? _effectsManifestMap()),
+    'effects.json': rawData ?? jsonEncode(_effectsPayload()),
+  };
+}
+
 PluginActivation _accountActivation() {
   return const PluginActivation(
     sources: <RegisteredSource>[
@@ -2560,5 +2631,224 @@ void main() {
     expect(updated.origin.url, packageUrl);
     expect(harness.state.entry(_pluginId)?.status, PluginStatus.running);
     await _waitFor(tester, find.text('已是最新版本 v1.0.1'));
+  });
+
+  test('音效数据插件角色标签与分组归属（含混合角色）', () {
+    final pure = PluginManifest.parse(_effectsManifestMap());
+    expect(pure.isPureEffectsDataPlugin, isTrue);
+    expect(pluginRoleLabel(pure), '音效数据插件');
+    expect(pluginInEffectsDataGroup(pure), isTrue);
+    expect(pluginInAccountGroup(pure), isFalse);
+    expect(pluginRoleIcon(pure), Icons.graphic_eq_rounded);
+    final mixed = PluginManifest.parse(<String, dynamic>{
+      ...sampleManifestMap(id: 'mixed-effects'),
+      'name': '混合插件',
+      'capabilities': <String>['playback.effects@1'],
+      'effects': <String, dynamic>{'data': 'effects.json'},
+    });
+    expect(mixed.isPureEffectsDataPlugin, isFalse);
+    expect(pluginRoleLabel(mixed), '音源插件 · 音效数据');
+    expect(pluginInEffectsDataGroup(mixed), isFalse);
+    expect(pluginInAccountGroup(mixed), isFalse);
+    expect(pluginCapabilityLabel('playback.effects@1'), '音效数据');
+  });
+
+  testWidgets('插件页分组：音效数据插件独立成组、不串组且可折叠持久化', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final effectsStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(_effectsPluginFiles()),
+    );
+    final effectsRecord = await harness.manager.installStaged(effectsStaged);
+    await harness.manager.enablePlugin(effectsRecord.id);
+    final sourceStaged = await harness.manager.stageFromBytes(
+      packTestPlugin(samplePluginFiles()),
+    );
+    final sourceRecord = await harness.manager.installStaged(sourceStaged);
+    await harness.manager.enablePlugin(sourceRecord.id);
+    expect(harness.state.effectsData['autoeq-demo']?.presetCount, 3);
+
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    await _scrollTo(
+      tester,
+      find.byKey(const ValueKey<String>('plugins-section-effects')),
+    );
+    final effectsSection = find.byKey(
+      const ValueKey<String>('plugins-section-effects'),
+    );
+    expect(effectsSection, findsOneWidget);
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('音效数据')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: effectsSection,
+        matching: find.text('只补充耳机校正与预设包，不登录、不负责任何音源'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('AutoEq 扩展数据')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('iTunes 试听')),
+      findsNothing,
+    );
+    final sourceSection = find.byKey(
+      const ValueKey<String>('plugins-section-source'),
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('AutoEq 扩展数据')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sourceSection, matching: find.text('iTunes 试听')),
+      findsOneWidget,
+    );
+
+    // 折叠后条目隐藏、标题保留，并写入分组折叠持久化。
+    final toggle = find.byKey(
+      const ValueKey<String>('plugins-group-toggle-effects'),
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('AutoEq 扩展数据')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('运行中 1/1')),
+      findsOneWidget,
+    );
+    final saved = jsonDecode(
+      harness.kv.values['kesong.plugins.group_expansion.v1']!,
+    ) as Map<String, dynamic>;
+    expect(saved['effects'], isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: effectsSection, matching: find.text('AutoEq 扩展数据')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('插件页分组：仅普通插件时不显示音效数据分组', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.installAndEnable();
+    await tester.pumpWidget(_wrap(harness.container, const PluginsPage()));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('plugins-section-effects')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('插件详情：音效数据卡展示能力标签与统计，停用后显示启用提示', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final staged = await harness.manager.stageFromBytes(
+      packTestPlugin(_effectsPluginFiles()),
+    );
+    final record = await harness.manager.installStaged(staged);
+    await harness.manager.enablePlugin(record.id);
+
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        _pluginRouter(initial: '/plugins/autoeq-demo'),
+      ),
+    );
+    await tester.pump();
+    await _waitFor(tester, find.text('AutoEq 扩展数据'));
+    expect(find.text('音效数据 · playback.effects@1'), findsOneWidget);
+    final card = find.byKey(
+      const ValueKey<String>('plugin-detail-effects-data-card'),
+    );
+    await _scrollTo(tester, card);
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('playback.effects@1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('音效数据插件')),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('只读数据')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('1 款耳机校正')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('2 个预设包')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('3 个预设')),
+      findsOneWidget,
+    );
+
+    await harness.manager.disablePlugin('autoeq-demo');
+    await tester.pumpAndSettle();
+    expect(find.text('1 款耳机校正'), findsNothing);
+    expect(find.text('启用后加载音效数据。'), findsOneWidget);
+  });
+
+  testWidgets('插件详情：音效数据损坏时展示失败提示而非统计', (tester) async {
+    await _setSurface(tester);
+    final harness = _UiHarness();
+    addTearDown(harness.dispose);
+    await harness.manager.bootstrap();
+    final staged = await harness.manager.stageFromBytes(
+      packTestPlugin(
+        _effectsPluginFiles(
+          manifest: _effectsManifestMap(id: 'autoeq-broken', name: '损坏音效数据'),
+          rawData: '{bad-json',
+        ),
+      ),
+    );
+    final record = await harness.manager.installStaged(staged);
+    await harness.manager.enablePlugin(record.id);
+    expect(harness.state.entry('autoeq-broken')?.status, PluginStatus.error);
+
+    await tester.pumpWidget(
+      _wrapRouter(
+        harness.container,
+        _pluginRouter(initial: '/plugins/autoeq-broken'),
+      ),
+    );
+    await tester.pump();
+    await _waitFor(tester, find.text('损坏音效数据'));
+    final card = find.byKey(
+      const ValueKey<String>('plugin-detail-effects-data-card'),
+    );
+    await _scrollTo(tester, card);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.text('音效数据加载失败，暂时不会出现在音效页；修正插件或重新启用后重试。'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('款耳机校正')),
+      findsNothing,
+    );
   });
 }

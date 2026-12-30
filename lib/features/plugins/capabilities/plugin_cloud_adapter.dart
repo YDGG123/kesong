@@ -309,7 +309,6 @@ class PluginCloudGateway {
   }
 
   /// 曲目来源的展示名优先取插件清单声明的来源名（如 `netease` → 网易云音乐），
-  /// 避免播放页等直接显示 `source.label` 的地方露出原始来源 id。
   MusicSource _musicSourceFor(String sourceId) {
     for (final entry in _manager.entries) {
       if (entry.status != PluginStatus.running) continue;
@@ -469,7 +468,6 @@ class PluginCloudGateway {
   }
 
   /// 支持 `recommendations@1.getRecommendationEntries` 的来源，返回发现页
-  /// 替代「私人 FM」的独立入口卡片；未实现时返回空列表，宿主沿用经典私人 FM。
   Future<List<PluginRecommendationEntry>> getRecommendationEntries(
     String sourceId,
   ) async {
@@ -510,7 +508,6 @@ class PluginCloudGateway {
   }
 
   /// 支持 `recommendations@1.getFmOptions` 的频道返回可选项目录（例如 QQ 音乐
-  /// 猜你喜欢的听歌模式与音乐风格）；未实现该方法时返回空目录。
   Future<PluginFmOptionCatalog> getFmOptions(
     String sourceId,
     String channelId,
@@ -565,7 +562,6 @@ class PluginCloudGateway {
   }
 
   /// 每日推荐「不感兴趣」的场景反馈（可选能力）；插件实现后返回替换的新歌
-  /// （可空列表）。用于没有账号级「不喜欢列表」的来源。
   Future<List<Track>> reportDailyFeedback(String sourceId, Track track) async {
     if (!supports(sourceId, 'recommendations@1', 'reportDailyFeedback')) {
       return const <Track>[];
@@ -739,7 +735,6 @@ class PluginCloudGateway {
 }
 
 /// `library@1` 的 Playlist DTO → 宿主 [CloudPlaylist]。
-/// 冻结字段：`id`(必填)、`name`(必填)、`coverUrl?`、`trackCount?`、`isOwn?`、`isLiked?`、`data?`。
 CloudPlaylist? parseCloudPlaylistDto(Object? raw) {
   if (raw is! Map) return null;
   final id = '${raw['id'] ?? ''}'.trim();

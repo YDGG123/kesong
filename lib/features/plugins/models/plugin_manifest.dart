@@ -18,6 +18,9 @@ const Set<String> kHostCapabilitiesMa = <String>{
 /// M-B 起追加的能力（M-A 清单引用会被拒）。
 const Set<String> kHostCapabilitiesMb = <String>{'auth@1'};
 
+/// 音效 V1.1 起追加的宿主数据扩展能力（只读数据，不代表可执行来源）。
+const String kHostCapabilityPlaybackEffectsV1 = 'playback.effects@1';
+
 /// 全部已知能力（用于把「未知能力」和「以后才支持的能力」区分开提示）。
 const Set<String> kKnownHostCapabilities = <String>{
   'search@1',
@@ -29,6 +32,7 @@ const Set<String> kKnownHostCapabilities = <String>{
   'recommendations@1',
   'mutations@1',
   'comments@1',
+  kHostCapabilityPlaybackEffectsV1,
 };
 
 /// 已知权限（M-B 起全部开放）。
@@ -56,11 +60,17 @@ const Set<String> kHostCapabilitiesMc = <String>{
   'comments@1',
 };
 
+/// 音效 V1.1 起宿主支持的数据扩展能力。
+const Set<String> kHostCapabilitiesV11 = <String>{
+  kHostCapabilityPlaybackEffectsV1,
+};
+
 /// 当前宿主支持的全部能力。
 const Set<String> kHostCapabilitiesAll = <String>{
   ...kHostCapabilitiesMa,
   ...kHostCapabilitiesMb,
   ...kHostCapabilitiesMc,
+  ...kHostCapabilitiesV11,
 };
 
 /// M-B 阶段允许的权限（全部四项）。
@@ -134,6 +144,8 @@ class PluginManifest {
     required this.sources,
     required this.permissions,
     required this.hosts,
+    this.capabilities = const <String>[],
+    this.effectsDataPath,
     this.hostRange,
     this.author,
     this.description,
@@ -153,7 +165,13 @@ class PluginManifest {
   final String version;
 
   /// 相对插件根目录的入口脚本路径（`/` 分隔、以 `.js` 结尾、不含 `..`）。
-  final String main;
+  final String? main;
+
+  /// 顶层声明的宿主级能力（如 `playback.effects@1`）；来源能力仍写在 `sources[].requires`。
+  final List<String> capabilities;
+
+  /// `playback.effects@1` 数据文件相对路径（仅声明了该能力时非空）。
+  final String? effectsDataPath;
 
   /// 原样保留的 host 范围表达式；省略为 null（不限制）。
   final String? hostRange;
@@ -176,6 +194,13 @@ class PluginManifest {
 
   bool get isLxScript => kind == kLxScriptKind;
 
+  bool get hasPlaybackEffectsCapability =>
+      capabilities.contains(kHostCapabilityPlaybackEffectsV1);
+
+  /// 纯音效数据插件：没有入口脚本与来源，只读提供音效数据。
+  bool get isPureEffectsDataPlugin =>
+      hasPlaybackEffectsCapability && sources.isEmpty;
+
   Iterable<String> get allSourceIds =>
       sources.map((source) => source.id).toList(growable: false);
 
@@ -186,6 +211,8 @@ class PluginManifest {
       name: name,
       version: version,
       main: main,
+      capabilities: capabilities,
+      effectsDataPath: effectsDataPath,
       hostRange: hostRange,
       author: author,
       description: description,
@@ -222,8 +249,6 @@ class PluginManifest {
   }
 
   /// 解析并校验清单；任何不合规都抛 [PluginException]，message 可直接展示。
-  ///
-  /// [installedSourceIds] 是「别的已安装插件」占用的来源 id（本插件旧版本的同 id 不算冲突）。
   static PluginManifest parse(
     Object? raw, {
     String appVersion = kAppVersion,
@@ -264,10 +289,83 @@ class PluginManifest {
       throw PluginException('manifest-invalid', '插件版本号不合法：$version（需为 x.y.z）');
     }
 
-    final main = _requireString(raw, 'main');
-    _validateRelativePath(main, field: 'main');
-    if (!main.endsWith('.js')) {
-      throw const PluginException('manifest-invalid', '入口脚本 main 必须以 .js 结尾');
+    final capabilities = _parseStringList(
+      raw['capabilities'],
+      field: 'capabilities',
+    );
+    if (capabilities.toSet().length != capabilities.length) {
+      throw const PluginException('manifest-invalid', 'capabilities 里有重复项');
+    }
+    if (capabilities.length > 8) {
+      throw const PluginException('manifest-invalid', 'capabilities 最多声明 8 项');
+    }
+    for (final capability in capabilities) {
+      if (!kKnownHostCapabilities.contains(capability)) {
+        throw PluginException('manifest-invalid', '声明了未知能力：$capability');
+      }
+      if (capability == kHostCapabilityPlaybackEffectsV1 &&
+          raw['kind'] == kLxScriptKind) {
+        throw const PluginException(
+          'manifest-invalid',
+          '$kHostCapabilityPlaybackEffectsV1 仅支持普通插件声明',
+        );
+      }
+      if (!hostCapabilities.contains(capability)) {
+        throw PluginException(
+          'unsupported-capability',
+          '该插件需要更高版本的可颂音乐支持（需要可颂音乐 ≥ 1.2.0，能力 $capability 当前不可用）',
+        );
+      }
+    }
+    final hasEffectsCapability = capabilities.contains(
+      kHostCapabilityPlaybackEffectsV1,
+    );
+    final rawSourcesForPure = raw['sources'];
+    final hasSources =
+        rawSourcesForPure is List && rawSourcesForPure.isNotEmpty;
+    final pureEffectsData =
+        hasEffectsCapability && capabilities.length == 1 && !hasSources;
+
+    String? main;
+    final rawMain = raw['main'];
+    if (rawMain == null && pureEffectsData) {
+      main = null;
+    } else {
+      final parsedMain = _requireString(raw, 'main');
+      _validateRelativePath(parsedMain, field: 'main');
+      if (!parsedMain.endsWith('.js')) {
+        throw const PluginException('manifest-invalid', '入口脚本 main 必须以 .js 结尾');
+      }
+      main = parsedMain;
+    }
+
+    String? effectsDataPath;
+    final rawEffects = raw['effects'];
+    if (rawEffects != null) {
+      if (!hasEffectsCapability) {
+        throw const PluginException(
+          'manifest-invalid',
+          '声明 effects 前需在 capabilities 里加入 $kHostCapabilityPlaybackEffectsV1',
+        );
+      }
+      if (rawEffects is! Map) {
+        throw const PluginException('manifest-invalid', 'effects 必须是对象');
+      }
+      final dataPath = _requireString(rawEffects, 'data', scope: 'effects');
+      _validateRelativePath(dataPath, field: 'effects.data');
+      if (!dataPath.endsWith('.json')) {
+        throw const PluginException(
+          'manifest-invalid',
+          'effects.data 必须是以 .json 结尾的相对路径',
+        );
+      }
+      effectsDataPath = dataPath;
+    }
+    if (hasEffectsCapability && effectsDataPath == null) {
+      throw const PluginException(
+        'manifest-invalid',
+        '声明 $kHostCapabilityPlaybackEffectsV1 时必须声明 effects.data',
+      );
     }
 
     final hostRange = _optionalString(raw, 'host');
@@ -308,7 +406,7 @@ class PluginManifest {
       if (!allowedPermissions.contains(permission)) {
         throw const PluginException(
           'unsupported-permission',
-          '该插件需要更高版本的可颂支持（需要可颂 ≥ 1.2.0）',
+          '该插件需要更高版本的可颂音乐支持（需要可颂音乐 ≥ 1.2.0）',
         );
       }
     }
@@ -370,17 +468,40 @@ class PluginManifest {
     if (kind != kPluginKind && kind != kLxScriptKind) {
       throw PluginException('manifest-invalid', '不支持的插件类型：$kind');
     }
+    if (pureEffectsData) {
+      if (kind != kPluginKind) {
+        throw const PluginException(
+          'manifest-invalid',
+          '纯音效数据插件只支持普通插件类型 plugin',
+        );
+      }
+      if (permissions.isNotEmpty) {
+        throw const PluginException(
+          'manifest-invalid',
+          '纯音效数据插件不能声明 permissions',
+        );
+      }
+      if (hosts.isNotEmpty || secrets.isNotEmpty) {
+        throw const PluginException(
+          'manifest-invalid',
+          '纯音效数据插件不能声明 hosts 或 secrets',
+        );
+      }
+    }
 
     final rawSources = raw['sources'];
-    if (rawSources is! List || rawSources.isEmpty) {
+    if (pureEffectsData) {
+      // 纯音效数据插件允许省略或传空 sources。
+    } else if (rawSources is! List || rawSources.isEmpty) {
       throw const PluginException('manifest-invalid', 'sources 必须是非空数组');
     }
-    if (rawSources.length > 8) {
+    if (!pureEffectsData && (rawSources as List).length > 8) {
       throw const PluginException('manifest-invalid', 'sources 最多声明 8 个来源');
     }
     final sources = <PluginSourceDecl>[];
     final seenSourceIds = <String>{};
-    for (final item in rawSources) {
+    final sourceItems = rawSources is List ? rawSources : const <Object?>[];
+    for (final item in sourceItems) {
       final decl = _parseSourceDecl(item);
       if (!seenSourceIds.add(decl.id)) {
         throw PluginException(
@@ -401,6 +522,12 @@ class PluginManifest {
         );
       }
       for (final capability in decl.requires) {
+        if (capability == kHostCapabilityPlaybackEffectsV1) {
+          throw const PluginException(
+            'manifest-invalid',
+            '$kHostCapabilityPlaybackEffectsV1 只能声明在顶层 capabilities',
+          );
+        }
         if (!kKnownHostCapabilities.contains(capability)) {
           throw PluginException(
             'unsupported-capability',
@@ -410,7 +537,7 @@ class PluginManifest {
         if (!hostCapabilities.contains(capability)) {
           throw PluginException(
             'unsupported-capability',
-            '该插件需要更高版本的可颂支持（需要可颂 ≥ 1.2.0，能力 $capability 当前不可用）',
+            '该插件需要更高版本的可颂音乐支持（需要可颂音乐 ≥ 1.2.0，能力 $capability 当前不可用）',
           );
         }
       }
@@ -433,6 +560,8 @@ class PluginManifest {
       permissions: List<String>.unmodifiable(permissions),
       hosts: List<String>.unmodifiable(hosts),
       secrets: List<String>.unmodifiable(secrets),
+      capabilities: List<String>.unmodifiable(capabilities),
+      effectsDataPath: effectsDataPath,
       sources: List<PluginSourceDecl>.unmodifiable(sources),
       kind: kind,
     );
@@ -556,7 +685,7 @@ class PluginManifest {
     for (final token in tokens) {
       final match = _kHostConditionPattern.firstMatch(token);
       if (match == null) {
-        return '插件声明的可颂版本范围不合法：$token';
+        return '插件声明的可颂音乐版本范围不合法：$token';
       }
       final op = match.group(1) ?? '=';
       final target = match.group(2)!;
@@ -572,8 +701,8 @@ class PluginManifest {
       if (!ok) {
         final minPart = op == '>=' || op == '>' ? target : null;
         return minPart == null
-            ? '该插件需要可颂 $range（当前 $appVersion）'
-            : '该插件需要可颂 ≥ $minPart（当前 $appVersion）';
+            ? '该插件需要可颂音乐 $range（当前 $appVersion）'
+            : '该插件需要可颂音乐 ≥ $minPart（当前 $appVersion）';
       }
     }
     return null;

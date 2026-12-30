@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/features/player/data/community_resolvers.dart';
@@ -411,31 +410,6 @@ void main() {
       expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(120));
       expect(sw.elapsedMilliseconds, lessThan(2500));
       if (!never.isCompleted) never.complete(_mp3_128);
-    });
-  });
-
-  group('M82 iOS 预加载状态机源码防回归', () {
-    test('初始 preroll 置标志位、回调校验当前 standby 且收敛改静音倍速追赶', () {
-      final source = File('ios/Runner/KesongPlayerCore.swift')
-          .readAsStringSync();
-      final seekStart = source.indexOf('private func seekStandbyForPreroll');
-      expect(seekStart, greaterThan(0));
-      final seekBody = source.substring(seekStart, seekStart + 900);
-      expect(
-        seekBody,
-        contains('preloadStartedPreroll = true'),
-        reason: '缺少该赋值会导致每个 tick 都重新 seek 打断上一次 seek，预加载必超时',
-      );
-      expect(
-        seekBody,
-        contains('guard self.preloadPlayer === standby else { return }'),
-      );
-      expect(source, isNot(contains('if diff > 0.12 {')));
-      expect(source, isNot(contains('if diff > 0.035 {')));
-      expect(
-        source,
-        contains('let factor = min(1.3, max(0.7, 1.0 - signedDiff * 0.6))'),
-      );
     });
   });
 }

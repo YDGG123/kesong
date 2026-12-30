@@ -41,7 +41,6 @@ class KesongPlayerCore(
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var disposed = false
     private var lastBuffering = false
-    private var seamlessSwitcher: KesongSeamlessSwitcher? = null
 
     // 与 Dart `_kNextTrackPrefetchLead` 对齐：后台播放时，剩余多少秒补发一次进度事件。
     private val prefetchLeadSeconds = 30.0
@@ -240,16 +239,6 @@ class KesongPlayerCore(
                 setLyricLines(call)
                 result.success(null)
             }
-            "switchWithPreload" -> {
-                runWhenConnected {
-                    val svc = KesongPlaybackService.instance
-                    if (svc == null || controller == null) {
-                        result.success(mapOf("switched" to false, "position" to 0.0, "reason" to "no-service"))
-                    } else {
-                        handleSwitchWithPreload(svc, call, result)
-                    }
-                }
-            }
             "getState" -> {
                 val c = controller
                 if (c == null) {
@@ -285,14 +274,7 @@ class KesongPlayerCore(
         }
     }
 
-    private fun cancelPendingSeamlessSwitch(method: String) {
-        if (method in setOf("load", "stop", "seek", "pause", "toggle", "play")) {
-            seamlessSwitcher?.cancel("user-$method")
-        }
-    }
-
     private fun dispatch(c: MediaController, call: MethodCall, result: MethodChannel.Result) {
-        cancelPendingSeamlessSwitch(call.method)
         when (call.method) {
             "load" -> load(c, call, result)
             "play" -> {
@@ -317,7 +299,6 @@ class KesongPlayerCore(
             "setRate" -> {
                 val raw = (call.argument<Any>("rate") as? Number)?.toDouble() ?: 1.0
                 val rate = if (raw.isFinite()) raw.coerceIn(0.5, 2.0) else 1.0
-                seamlessSwitcher?.updateRate(rate.toFloat())
                 c.setPlaybackParameters(PlaybackParameters(rate.toFloat()))
                 result.success(null)
             }
@@ -370,82 +351,6 @@ class KesongPlayerCore(
         result.success(null)
     }
 
-    private fun handleSwitchWithPreload(
-        service: KesongPlaybackService,
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        val url = call.argument<String>("url") ?: ""
-        if (url.isBlank()) {
-            result.error("bad_args", "缺少音频地址", null)
-            return
-        }
-        val switcher = (seamlessSwitcher?.takeIf { it.serviceRef() === service })
-            ?: KesongSeamlessSwitcher(service).also { seamlessSwitcher = it }
-
-        val title = call.argument<String>("title") ?: ""
-        val artist = call.argument<String>("artist") ?: ""
-        val album = call.argument<String>("album") ?: ""
-        val cover = call.argument<String>("cover") ?: ""
-        val rawRate = (call.argument<Any>("rate") as? Number)?.toDouble() ?: 1.0
-        val rate = (if (rawRate.isFinite()) rawRate.coerceIn(0.5, 2.0) else 1.0).toFloat()
-        val duration = (call.argument<Any>("duration") as? Number)?.toDouble() ?: 0.0
-        val timeoutMs = ((call.argument<Any>("timeoutMs") as? Number)?.toLong() ?: 8000L).coerceIn(1000L, 20000L)
-        val headers = headersOf(call)
-
-        val metadata = MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(artist)
-            .setAlbumTitle(album)
-            .setIsPlayable(true)
-            .apply { artworkUriOf(cover)?.let { setArtworkUri(it) } }
-            .build()
-        val mediaItem = MediaItem.Builder()
-            .setUri(uriOf(url))
-            .setMediaMetadata(metadata)
-            .build()
-
-        switcher.start(
-            mediaItem = mediaItem,
-            headers = headers,
-            rate = rate,
-            expectedDurationSec = duration,
-            timeoutMs = timeoutMs,
-        ) { switched, position, reason ->
-            mainHandler.post {
-                if (disposed) {
-                    result.success(mapOf("switched" to false, "position" to 0.0, "reason" to "disposed"))
-                    return@post
-                }
-                if (switched) {
-                    val active = service.activeExoPlayer()
-                    emit(
-                        mapOf(
-                            "type" to "time",
-                            "position" to position,
-                            "duration" to durationSeconds(active),
-                            "playing" to (active?.isPlaying ?: false),
-                        )
-                    )
-                    emit(
-                        mapOf(
-                            "type" to "state",
-                            "state" to if (active?.isPlaying == true) "playing" else "paused",
-                            "duration" to durationSeconds(active),
-                        )
-                    )
-                }
-                result.success(
-                    mapOf(
-                        "switched" to switched,
-                        "position" to position,
-                        "reason" to (reason ?: ""),
-                    )
-                )
-            }
-        }
-    }
-
     private fun uriOf(raw: String): Uri {
         val trimmed = raw.trim()
         if (trimmed.startsWith("/")) return Uri.fromFile(File(trimmed))
@@ -493,8 +398,6 @@ class KesongPlayerCore(
         if (disposed) return
         disposed = true
         mainHandler.removeCallbacks(timeTick)
-        seamlessSwitcher?.dispose()
-        seamlessSwitcher = null
         KesongPlaybackShared.remoteListener = null
         controller?.removeListener(playerListener)
         controller?.release()

@@ -50,6 +50,7 @@ class FakeCommentsGateway implements PluginCommentsGateway {
   FakeCommentsGateway({
     this.supportedSources = const <String>{'netease'},
     this.postingSources,
+    this.viewingRepliesSources,
     this.replyingSources,
     this.deletingSources,
     this.likingSources,
@@ -63,6 +64,7 @@ class FakeCommentsGateway implements PluginCommentsGateway {
 
   final Set<String> supportedSources;
   final Set<String>? postingSources;
+  final Set<String>? viewingRepliesSources;
   final Set<String>? replyingSources;
   final Set<String>? deletingSources;
   final Set<String>? likingSources;
@@ -87,6 +89,10 @@ class FakeCommentsGateway implements PluginCommentsGateway {
   @override
   bool supportsPosting(String sourceId) =>
       (postingSources ?? supportedSources).contains(sourceId);
+
+  @override
+  bool supportsViewingReplies(String sourceId) =>
+      (viewingRepliesSources ?? supportedSources).contains(sourceId);
 
   @override
   bool supportsReplying(String sourceId) =>

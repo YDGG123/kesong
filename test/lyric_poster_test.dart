@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/theme/theme.dart';
+import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/features/player/data/poster_share.dart';
 import 'package:kesong/features/player/models/lyric.dart';
 import 'package:kesong/features/player/models/poster_style.dart';
@@ -150,6 +151,8 @@ void main() {
         balanced.split('\n').map((line) => line.runes.length).toList(),
         <int>[11, 10],
       );
+      // 有空格时优先在意群处换行，不把「反反复复」这类词拆到两行。
+      expect(posterBalancedLyric('我也不想这样 反反复复 忽冷忽热'), '我也不想这样\n反反复复 忽冷忽热');
     });
 
     test('选句下标越界自动收敛', () {
@@ -166,14 +169,14 @@ void main() {
         '  稻香 / 周杰伦？*  ',
         now: DateTime(2026, 12, 17, 9, 5, 3),
       );
-      expect(name, '可颂_稻香_周杰伦_20261217_090503.png');
+      expect(name, '可颂音乐_稻香_周杰伦_20261217_090503.png');
       final empty = posterFileName(
         ' . / \\ ',
         now: DateTime(2026, 1, 2, 3, 4, 5),
       );
-      expect(empty, '可颂_歌词海报_20260102_030405.png');
+      expect(empty, '可颂音乐_歌词海报_20260102_030405.png');
       final long = posterFileName('一' * 40, now: DateTime(2026, 12, 17));
-      expect(long, '可颂_${'一' * 24}_20261217_000000.png');
+      expect(long, '可颂音乐_${'一' * 24}_20261217_000000.png');
     });
 
     test('海报选句跳过标题与制作名单，把当前句顺延到下一句真歌词', () {
@@ -223,6 +226,13 @@ void main() {
       expect(tintA.start, isNot(tintB.start));
       expect(tintA.end, isNot(tintB.end));
       expect(posterSwatchFor(PosterStyle.coverTint, null).start, isNotNull);
+      // 海报配色直接取可颂设计令牌：奶油手账=奶油浅色，夜色黑胶=午夜青提。
+      expect(cream.start, KesongColors.light.bg);
+      expect(cream.end, KesongColors.light.bgGlow);
+      expect(cream.ink, KesongColors.light.ink);
+      expect(midnight.start, KesongColors.jellyDark.bg);
+      expect(midnight.ink, KesongColors.jellyDark.ink);
+      expect(tintA.ink, KesongColors.jellyLight.ink);
     });
   });
 
@@ -260,12 +270,54 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(find.text('稻香'), findsOneWidget);
           expect(find.text('周杰伦'), findsOneWidget);
+          expect(find.text('可颂音乐'), findsWidgets);
+          expect(find.text('可颂音乐 · 耳朵的小面包房'), findsOneWidget);
           expect(find.text(posterBalancedLyric(longLyric)), findsOneWidget);
           final size = tester.getSize(find.byType(LyricPoster));
           expect(size.width, 300);
           expect(size.height, 400);
         }
       }
+    });
+
+    testWidgets('封面氛围切歌换封面色板时背景重绘，不保留上一首配色', (tester) async {
+      Future<CustomPainter> pumpFor(CoverPalette palette) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: kesongLightTheme,
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: LyricPoster(
+                    style: PosterStyle.coverTint,
+                    track: kTrackA,
+                    lyric: '随着稻香河流继续奔跑',
+                    palette: palette,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        return tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((widget) => widget.painter)
+            .whereType<CustomPainter>()
+            .firstWhere(
+              (painter) => painter.runtimeType.toString().contains(
+                '_CoverTintBackdropPainter',
+              ),
+            );
+      }
+
+      final before = await pumpFor(_palette);
+      final after = await pumpFor(_otherPalette);
+      expect(after.shouldRepaint(before), isTrue);
+      expect(before.shouldRepaint(after), isTrue);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('1x 屏幕也按至少 2x 解码海报封面，保证 1080 导出清晰', (tester) async {
@@ -395,7 +447,7 @@ void main() {
       expect(share.saved.single.bytes, <int>[1, 2, 3, 4]);
       expect(
         share.saved.single.name,
-        matches(RegExp(r'^可颂_稻香_\d{8}_\d{6}\.png$')),
+        matches(RegExp(r'^可颂音乐_稻香_\d{8}_\d{6}\.png$')),
       );
       expect(find.text('海报已保存到相册'), findsOneWidget);
 

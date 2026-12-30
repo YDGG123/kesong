@@ -172,6 +172,18 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+      // 播放分类里的音效副入口：显示当前预设与开关状态。
+      await tester.tap(
+        find.byKey(const ValueKey('settings-landscape-nav-playback')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.byKey(const ValueKey('settings-audio-effects-row')),
+        findsOneWidget,
+      );
+      expect(find.text('原声 · 已关闭'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('竖屏 390×844 与平板横屏 1024×768 不会误套横屏二级页骨架', (tester) async {

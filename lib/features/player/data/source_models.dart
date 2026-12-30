@@ -51,7 +51,6 @@ class PlaylistSearchResult {
 }
 
 /// 可选能力：支持搜索歌单和读取公开歌单曲目（`search@1` 兼容扩展）。
-/// 不改 [MusicSourceClient] 原接口，第三方/测试替身不必全部跟着升级。
 abstract interface class PlaylistSourceClient {
   Future<PlaylistSearchResult> searchPlaylists(
     String keyword, {
@@ -80,7 +79,6 @@ class LyricFetch {
 }
 
 /// 单个音源客户端必须提供的三件事：搜索、取流、歌词。
-/// 酷狗、QQ、酷我各自实现一份；聚合层只依赖这个接口。
 abstract interface class MusicSourceClient {
   MusicSource get source;
 
@@ -99,7 +97,6 @@ abstract interface class MusicSourceClient {
 }
 
 /// 可选能力：支持按用户音质偏好取流的官方客户端。
-/// 不改 MusicSourceClient 原接口，第三方/测试替身不必全部跟着升级。
 abstract interface class QualityAwareSourceClient {
   Future<PlayUrl> resolveWithQuality(
     Track track,

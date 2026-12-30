@@ -24,8 +24,8 @@ const String kDefaultOfficialPluginSourceUrl = kPluginSourceUrlOverride != ''
           : kReleasePluginSourceIndexUrl);
 
 const String kDefaultOfficialPluginSourceName = kIsDevUpdateChannel
-    ? '可颂官方插件（开发版）'
-    : '可颂官方插件';
+    ? '可颂音乐官方插件（开发版）'
+    : '可颂音乐官方插件';
 
 /// 两个内置渠道的官方插件源地址；切换正式/开发渠道后用于清理旧渠道残留。
 const Set<String> kBuiltInOfficialPluginSourceUrls = <String>{
@@ -34,7 +34,6 @@ const Set<String> kBuiltInOfficialPluginSourceUrls = <String>{
 };
 
 /// 判断 [url] 是否是另一个渠道（或旧 override）留下的官方插件源。
-/// 自定义插件源地址不命中内置官方地址或当前默认地址，不会被误清理。
 bool isStaleOfficialPluginSource(String url, String currentDefaultUrl) {
   final value = url.trim();
   final current = currentDefaultUrl.trim();

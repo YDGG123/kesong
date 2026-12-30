@@ -491,8 +491,10 @@ void main() {
       expect(find.bySemanticsLabel('不喜欢'), findsOneWidget);
       expect(find.text('喜欢'), findsOneWidget);
       expect(find.text('加入歌单'), findsOneWidget);
-      expect(find.text('定时'), findsOneWidget);
-      expect(find.text('1.0x'), findsOneWidget);
+      expect(find.text('音效'), findsOneWidget);
+      expect(find.text('更多'), findsOneWidget);
+      expect(find.text('定时'), findsNothing);
+      expect(find.text('1.0x'), findsNothing);
       expect(tester.takeException(), isNull);
 
       // 点主控暂停按钮切换暂停状态。
@@ -501,8 +503,8 @@ void main() {
       expect(h.state.status, PlaybackStatus.paused);
       expect(tester.takeException(), isNull);
 
-      // 点倍速胶囊弹出横屏右侧抽屉（不再居中弹药丸），选 1.25x 后自动关闭。
-      await tester.tap(find.text('1.0x'));
+      // 点「更多」先弹右侧抽屉，睡眠定时与倍速各一行；再点倍速进二级抽屉选 1.25x。
+      await tester.tap(find.text('更多'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       final drawerFinder = find.byKey(
@@ -517,6 +519,15 @@ void main() {
         find.byKey(const Key('kesong-sheet-landscape-frame')),
         findsNothing,
       );
+      expect(find.text('睡眠定时'), findsOneWidget);
+      expect(find.text('播放倍速'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('player-more-speed-row')),
+      );
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('播放倍速'), findsOneWidget);
       await tester.tap(find.text('1.25x'));
       for (var i = 0; i < 25; i++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -592,22 +603,29 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(LyricStage), findsOneWidget);
-      // 宽屏下右卡与封面态同为完整控制台（含加入歌单/定时/倍速工具胶囊）。
+      // 宽屏下右卡与封面态同为完整控制台（含加入歌单/音效/更多工具胶囊）。
       expect(find.text('加入歌单'), findsOneWidget);
-      expect(find.text('1.0x'), findsOneWidget);
+      expect(find.text('音效'), findsOneWidget);
+      expect(find.text('更多'), findsOneWidget);
       final lyricRect = tester.getRect(find.byType(LyricStage));
       final consoleRect = tester.getRect(find.text('加入歌单'));
       expect(lyricRect.center.dx, lessThan(consoleRect.center.dx));
       expect(tester.takeException(), isNull);
 
-      // 右卡点倍速弹右侧抽屉，选中后歌词态保持。
-      await tester.tap(find.text('1.0x'));
+      // 右卡点「更多」→「播放倍速」弹右侧抽屉，选中后歌词态保持。
+      await tester.tap(find.text('更多'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(
         find.byKey(const Key('kesong-sheet-landscape-drawer')),
         findsOneWidget,
       );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('player-more-speed-row')),
+      );
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.tap(find.text('1.25x'));
       for (var i = 0; i < 25; i++) {
         await tester.pump(const Duration(milliseconds: 50));

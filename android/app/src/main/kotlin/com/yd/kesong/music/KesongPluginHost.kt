@@ -103,6 +103,12 @@ class KesongPluginHost(private val activity: Activity, messenger: BinaryMessenge
                 "application/json",
                 "application/octet-stream",
             ))
+            "pickAudioEffectsPresetFile" -> openPicker(result, "选择音效预设文件", "effect.json", arrayOf(
+                "application/json",
+                "text/plain",
+                "text/*",
+                "application/octet-stream",
+            ))
             else -> result.notImplemented()
         }
     }

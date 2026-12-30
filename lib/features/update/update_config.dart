@@ -1,5 +1,4 @@
 /// 更新通道：默认正式通道；构建时传 `--dart-define=KESONG_UPDATE_CHANNEL=dev`
-/// 打开开发通道，只读开发仓库的清单与安装包。
 const String kUpdateChannel = String.fromEnvironment(
   'KESONG_UPDATE_CHANNEL',
   defaultValue: 'release',

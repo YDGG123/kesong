@@ -18,7 +18,7 @@ enum CommentSort {
   final String label;
 }
 
-/// 宿主对 `comments@1` 的冻结契约：单页最多 50 条，首版仅网易云实现。
+/// 宿主对 `comments@1` 的冻结契约：单页最多 50 条，由各来源插件按实际能力实现方法。
 class PluginCommentsGateway {
   PluginCommentsGateway(this._manager);
 
@@ -52,6 +52,14 @@ class PluginCommentsGateway {
   bool supports(String sourceId) {
     final cap = capabilityFor(sourceId);
     return cap != null && cap.hasMethod('getComments');
+  }
+
+  /// 插件是否实现了楼中楼列表读取（决定「N 条回复」展开入口是否显示）。
+  bool supportsViewingReplies(String sourceId) {
+    final cap = capabilityFor(sourceId);
+    return cap != null &&
+        cap.hasMethod('getComments') &&
+        cap.hasMethod('getReplies');
   }
 
   /// 插件是否实现了发表主楼评论（评论区输入栏据此显隐）。
@@ -113,7 +121,12 @@ class PluginCommentsGateway {
         timeout: timeout,
       );
     } on PluginException catch (error) {
-      throw _mapPluginError(error, writing: writing, action: action);
+      throw _mapPluginError(
+        error,
+        writing: writing,
+        action: action,
+        shortSource: _shortSourceName(track.source),
+      );
     } on CommentFailure {
       rethrow;
     } catch (_) {
@@ -155,7 +168,6 @@ class PluginCommentsGateway {
   }
 
   /// 发表主楼评论；插件返回的 `comment` 缺失时仍视为成功但返回 `null`，
-  /// 由控制器决定刷新列表而不是丢弃已发布内容。
   Future<SongComment?> postComment(Track track, String content) async {
     final raw = await _invoke(
       track,
@@ -233,10 +245,15 @@ SongComment? _parseWriteComment(Object? raw) {
   return parseSongCommentDto(raw['comment']);
 }
 
+String _shortSourceName(MusicSource source) {
+  return source.id == 'netease' ? '网易云' : source.label;
+}
+
 CommentFailure _mapPluginError(
   PluginException error, {
   bool writing = false,
   String action = '评论操作',
+  String shortSource = '音乐平台',
 }) {
   final message = error.message.trim();
   switch (error.code) {
@@ -256,11 +273,17 @@ CommentFailure _mapPluginError(
             : (writing ? '$action太频繁，请稍后再试' : '评论加载太频繁，请稍后再试'),
       );
     case PluginErrorCodes.authRequired:
+      final String fallback;
+      if (!writing) {
+        fallback = '查看评论需要先在$shortSource登录';
+      } else if (action == '点赞评论') {
+        fallback = '点赞评论需要先在$shortSource登录';
+      } else {
+        fallback = '$action需要先登录$shortSource';
+      }
       return CommentFailure(
         'auth-required',
-        writing && message.isNotEmpty
-            ? message
-            : (action == '点赞评论' ? '点赞评论需要先在网易云登录' : '查看评论需要先在网易云登录'),
+        writing && message.isNotEmpty ? message : fallback,
       );
     case PluginErrorCodes.unsupported:
       return CommentFailure(
@@ -311,13 +334,13 @@ SongCommentPage parseCommentPage(Object? raw) {
 /// 解析单条评论 DTO；缺少 `id` 或 `content` 的空条目丢弃。
 SongComment? parseSongCommentDto(Object? raw) {
   if (raw is! Map) return null;
-  final id = _idString(raw['id']);
+  final id = _idString(raw['id'], max: 160);
   final content = _string(raw['content'], max: 2000);
   if (id.isEmpty || content.isEmpty) return null;
   final userRaw = raw['user'];
   final user = userRaw is Map ? userRaw : const <Object?, Object?>{};
   var nickname = _string(user['nickname'], max: 80);
-  if (nickname.isEmpty) nickname = '网易云用户';
+  if (nickname.isEmpty) nickname = '音乐用户';
   final userId = _idString(user['id']);
   final avatarUrl = _safeImageUrl(user['avatarUrl']);
   final createdAtRaw = raw['createdAtMs'];
@@ -332,7 +355,7 @@ SongComment? parseSongCommentDto(Object? raw) {
   SongCommentReplyTo? replyTo;
   if (replyToRaw is Map) {
     final ref = SongCommentReplyTo(
-      commentId: _idString(replyToRaw['commentId']),
+      commentId: _idString(replyToRaw['commentId'], max: 160),
       nickname: _string(replyToRaw['nickname'], max: 80),
       content: _string(replyToRaw['content'], max: 500),
     );
@@ -353,9 +376,9 @@ SongComment? parseSongCommentDto(Object? raw) {
   );
 }
 
-String _idString(Object? raw) {
+String _idString(Object? raw, {int max = 64}) {
   if (raw is num && raw.isFinite) return raw.round().toString();
-  return _string(raw, max: 64);
+  return _string(raw, max: max);
 }
 
 String _string(Object? raw, {required int max}) {

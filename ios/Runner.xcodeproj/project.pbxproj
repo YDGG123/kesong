@@ -12,6 +12,9 @@
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		A1B2C3D4E5F60718293A4B01 /* KesongPlayerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* KesongPlayerCore.swift */; };
+		D1D2C3D4E5F60718293A4B01 /* KesongAudioEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D2C3D4E5F60718293A4B02 /* KesongAudioEffects.swift */; };
+		D1D2C3D4E5F60718293A4B03 /* KesongAudioTap.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1D2C3D4E5F60718293A4B04 /* KesongAudioTap.mm */; };
+		D1D2C3D4E5F60718293A4B05 /* kesong_dsp.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1D2C3D4E5F60718293A4B06 /* kesong_dsp.cpp */; };
 		A1B2C3D4E5F60718293A4B31 /* KesongShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B32 /* KesongShare.swift */; };
 		A1B2C3D4E5F60718293A4B03 /* KesongAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B04 /* KesongAccount.swift */; };
 		B1B2C3D4E5F60718293A4B01 /* KesongCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F60718293A4B02 /* KesongCache.swift */; };
@@ -59,6 +62,10 @@
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B02 /* KesongPlayerCore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KesongPlayerCore.swift; sourceTree = "<group>"; };
+		D1D2C3D4E5F60718293A4B02 /* KesongAudioEffects.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KesongAudioEffects.swift; sourceTree = "<group>"; };
+		D1D2C3D4E5F60718293A4B04 /* KesongAudioTap.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = KesongAudioTap.mm; sourceTree = "<group>"; };
+		D1D2C3D4E5F60718293A4B06 /* kesong_dsp.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = kesong_dsp.cpp; path = ../../native/dsp/kesong_dsp.cpp; sourceTree = "<group>"; };
+		D1D2C3D4E5F60718293A4B07 /* KesongAudioTap.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = KesongAudioTap.h; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B32 /* KesongShare.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KesongShare.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B04 /* KesongAccount.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KesongAccount.swift; sourceTree = "<group>"; };
 		B1B2C3D4E5F60718293A4B02 /* KesongCache.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = KesongCache.swift; sourceTree = "<group>"; };
@@ -141,6 +148,10 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				A1B2C3D4E5F60718293A4B02 /* KesongPlayerCore.swift */,
+				D1D2C3D4E5F60718293A4B02 /* KesongAudioEffects.swift */,
+				D1D2C3D4E5F60718293A4B07 /* KesongAudioTap.h */,
+				D1D2C3D4E5F60718293A4B04 /* KesongAudioTap.mm */,
+				D1D2C3D4E5F60718293A4B06 /* kesong_dsp.cpp */,
 				A1B2C3D4E5F60718293A4B32 /* KesongShare.swift */,
 				A1B2C3D4E5F60718293A4B04 /* KesongAccount.swift */,
 				B1B2C3D4E5F60718293A4B02 /* KesongCache.swift */,
@@ -311,6 +322,9 @@
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				A1B2C3D4E5F60718293A4B01 /* KesongPlayerCore.swift in Sources */,
+				D1D2C3D4E5F60718293A4B01 /* KesongAudioEffects.swift in Sources */,
+				D1D2C3D4E5F60718293A4B03 /* KesongAudioTap.mm in Sources */,
+				D1D2C3D4E5F60718293A4B05 /* kesong_dsp.cpp in Sources */,
 				A1B2C3D4E5F60718293A4B31 /* KesongShare.swift in Sources */,
 				A1B2C3D4E5F60718293A4B03 /* KesongAccount.swift in Sources */,
 				B1B2C3D4E5F60718293A4B01 /* KesongCache.swift in Sources */,
@@ -421,6 +435,10 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yd.kesong.music;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../native/dsp",
+				);
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
@@ -602,6 +620,10 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yd.kesong.music;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../native/dsp",
+				);
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -624,6 +646,10 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.yd.kesong.music;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../native/dsp",
+				);
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";

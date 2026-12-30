@@ -605,7 +605,7 @@ class _DownloadedView extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      state.fileName ?? '可颂安装包',
+                      state.fileName ?? '可颂音乐安装包',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge,

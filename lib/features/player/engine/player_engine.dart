@@ -135,30 +135,6 @@ class LoadRequest {
   };
 }
 
-/// 后台静音预加载并无缝换流（crossfade）的结果。
-class SeamlessSwitchResult {
-  const SeamlessSwitchResult({
-    required this.switched,
-    required this.position,
-    this.reason = '',
-  });
-
-  factory SeamlessSwitchResult.fromMap(Map<Object?, Object?> map) {
-    final pos = map['position'];
-    return SeamlessSwitchResult(
-      switched: map['switched'] == true,
-      position: pos is num && pos.isFinite ? pos.toDouble() : 0,
-      reason: '${map['reason'] ?? ''}',
-    );
-  }
-
-  final bool switched;
-
-  /// 换流完成时刻原生播放头的实际位置（秒）。
-  final double position;
-  final String reason;
-}
-
 class LyricCue {
   const LyricCue({required this.time, required this.text});
 
@@ -173,21 +149,6 @@ abstract class PlayerEngine {
   Stream<EngineEvent> get events;
 
   Future<void> load(LoadRequest request);
-
-  /// 后台静音预加载目标流并对齐进度后无缝换流（交叉淡入淡出）。
-  /// 默认实现为不支持（返回 `unsupported`），原生内核覆写。
-  Future<SeamlessSwitchResult> switchWithPreload(
-    LoadRequest request, {
-    Duration timeout = const Duration(seconds: 8),
-  }) {
-    return Future<SeamlessSwitchResult>.value(
-      const SeamlessSwitchResult(
-        switched: false,
-        position: 0,
-        reason: 'unsupported',
-      ),
-    );
-  }
 
   Future<void> play();
   Future<void> pause();

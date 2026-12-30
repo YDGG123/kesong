@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -24,6 +25,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** 原生播放内核与 Dart/会话共享的歌词与请求头状态（同一进程内）。 */
 object KesongPlaybackShared {
@@ -59,7 +61,22 @@ private const val UA =
 class LyricPlayer(
     base: Player,
     private val metadataProvider: () -> MediaMetadata,
-) : SwitchablePlayer(base) {
+) : ForwardingPlayer(base) {
+    private val listeners = CopyOnWriteArrayList<Player.Listener>()
+
+    override fun addListener(listener: Player.Listener) {
+        if (!listeners.contains(listener)) {
+            listeners.add(listener)
+            super.addListener(listener)
+        }
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        if (listeners.remove(listener)) {
+            super.removeListener(listener)
+        }
+    }
+
     override fun getMediaMetadata(): MediaMetadata = metadataProvider()
 
     fun dispatchMetadata(metadata: MediaMetadata) {
@@ -75,9 +92,6 @@ class LyricPlayer(
  */
 class KesongPlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
-    private var standbyExo: ExoPlayer? = null
-    private var standbyHeaders: Map<String, String> = emptyMap()
-    private var corePlayerListener: Player.Listener? = null
     private var session: MediaSession? = null
     private var lyricPlayer: LyricPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -127,6 +141,7 @@ class KesongPlaybackService : MediaSessionService() {
                 .setDataSourceFactory(dataSourceFactory)
             return ExoPlayer.Builder(this)
                 .setMediaSourceFactory(mediaSourceFactory)
+                .setRenderersFactory(KesongRenderersFactory(this))
                 .setAudioAttributes(audioAttributes, handleFocus)
                 .setHandleAudioBecomingNoisy(handleFocus)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -134,9 +149,6 @@ class KesongPlaybackService : MediaSessionService() {
         }
 
         player = buildExo({ KesongPlaybackShared.headers }, handleFocus = true)
-        // 备用播放器只做后台静音预加载与预滚动：绝不抢占音频焦点、不处理拔耳机噪声。
-        standbyExo = buildExo({ standbyHeaders }, handleFocus = false)
-        standbyExo?.volume = 0f
 
         val exo = player!!
         val wrapped = LyricPlayer(exo) { buildMetadata() }
@@ -259,7 +271,6 @@ class KesongPlaybackService : MediaSessionService() {
                 syncLyric()
             }
         }
-        corePlayerListener = coreListener
         exo.addListener(coreListener)
 
         mainHandler.postDelayed(notificationTicker, 100)
@@ -285,8 +296,6 @@ class KesongPlaybackService : MediaSessionService() {
         lyricPlayer = null
         player?.release()
         player = null
-        standbyExo?.release()
-        standbyExo = null
         super.onDestroy()
     }
 
@@ -333,52 +342,6 @@ class KesongPlaybackService : MediaSessionService() {
         if (metadata == lastDispatched) return
         lastDispatched = metadata
         lyricPlayer?.dispatchMetadata(metadata)
-    }
-
-    // MARK: - 后台无损预加载与无缝换流支持
-
-    fun activeExoPlayer(): ExoPlayer? = player
-
-    fun standbyExoPlayer(): ExoPlayer? = standbyExo
-
-    fun lyricPlayerProxy(): LyricPlayer? = lyricPlayer
-
-    fun setStandbyRequestHeaders(headers: Map<String, String>) {
-        standbyHeaders = headers
-    }
-
-    /**
-     * 把当前 MediaSession 的 LyricPlayer 指向备用 ExoPlayer，并交换主/备槽位引用。
-     * MediaSession 与 MediaController 本身不重建，锁屏/蓝牙控制保持连续。
-     */
-    fun switchActiveToStandby(syncSharedHeaders: Boolean) {
-        val old = player ?: return
-        val next = standbyExo ?: return
-        lyricPlayer?.switchTarget(next, true)
-        player = next
-        standbyExo = old
-
-        corePlayerListener?.let { listener ->
-            old.removeListener(listener)
-            next.addListener(listener)
-        }
-        val md = next.mediaMetadata
-        if (md != null) {
-            trackTitle = md.title?.toString() ?: trackTitle
-            artist = md.artist?.toString() ?: artist
-            album = md.albumTitle?.toString() ?: album
-            if (md.artworkUri != null) coverUri = md.artworkUri
-        }
-        lyricLine = lyricTextAt((next.currentPosition.coerceAtLeast(0L)) / 1000.0)
-        lastDispatched = null
-        dispatchMetadata()
-        if (syncSharedHeaders) {
-            KesongPlaybackShared.headers = standbyHeaders
-        }
-    }
-
-    fun syncSharedHeadersFromStandby() {
-        KesongPlaybackShared.headers = standbyHeaders
     }
 
     companion object {

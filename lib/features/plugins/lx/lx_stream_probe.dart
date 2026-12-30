@@ -28,7 +28,6 @@ int? probeBitrateBps(int? totalBytes, double seconds) {
 }
 
 /// 从魔数识别音频容器格式；识别不出再退回 URL 后缀或 Content-Type。
-/// 魔数能证明是 MP3 时返回 `mp3`，能证明是 `fLaC` 时返回 `flac`。
 String probeAudioFormat({
   required String url,
   String contentType = '',
@@ -95,7 +94,6 @@ String probeAudioFormat({
 }
 
 /// 判断响应是否明显不是音频（错误页/JSON 报错）。
-/// 只要魔数能证明是音频就一律放行（兼容 `application/x-flac`、错标 `audio/x-ogg` 的 CDN）。
 bool isNonAudioStream({
   required String contentType,
   required List<int> headBytes,

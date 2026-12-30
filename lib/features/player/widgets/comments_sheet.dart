@@ -359,7 +359,9 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
     );
     final gateway = ref.watch(pluginCommentsGatewayProvider);
     final canPost = gateway.supportsPosting(sourceId);
-    final canReply = loggedIn && gateway.supportsReplying(sourceId);
+    final canViewReplies = gateway.supportsViewingReplies(sourceId);
+    final canReply =
+        loggedIn && canViewReplies && gateway.supportsReplying(sourceId);
     final canDelete = loggedIn && gateway.supportsDeleting(sourceId);
     final canLike = gateway.supportsLiking(sourceId);
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
@@ -512,6 +514,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
               child: _buildBody(
                 compactLandscape,
                 canReply: canReply,
+                canViewReplies: canViewReplies,
                 canDelete: canDelete,
                 canLike: canLike,
                 loggedIn: loggedIn,
@@ -861,6 +864,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
   Widget _buildBody(
     bool compactLandscape, {
     required bool canReply,
+    required bool canViewReplies,
     required bool canDelete,
     required bool canLike,
     required bool loggedIn,
@@ -876,9 +880,9 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
         icon: needsLogin ? Icons.lock_outline_rounded : Icons.cloud_off_rounded,
         mascot: KesongMascotPose.sleep,
         compact: true,
-        title: needsLogin ? '查看评论需要先在网易云登录' : '评论没加载出来',
+        title: needsLogin ? '查看评论需要先在$shortSource登录' : '评论没加载出来',
         message: needsLogin
-            ? '在插件页登录网易云账号后，再回来看看评论吧。'
+            ? '在插件页登录$shortSource账号后，再回来看看评论吧。'
             : (c.error ?? '网络开小差了，稍后再试试。'),
         actionLabel: '重试',
         actionIcon: Icons.refresh_rounded,
@@ -896,7 +900,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
         title: '还没有评论',
         message: loggedIn
             ? '这首歌还没有评论，来说第一句吧。'
-            : '这首歌暂时还没有评论，去网易云音乐 App 抢占第一条吧。',
+            : '这首歌暂时还没有评论，去$shortSource写第一条吧。',
       );
     }
     return ListView.builder(
@@ -924,6 +928,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
         return _CommentItem(
           key: ValueKey<String>('comment-${comment.id}'),
           comment: comment,
+          canViewReplies: canViewReplies,
           replies: c.repliesOf(comment.id),
           onToggleReplies: () => c.toggleReplies(comment.id),
           onRetryReplies: () => c.retryReplies(comment.id),
@@ -1073,6 +1078,7 @@ class _CommentItem extends StatelessWidget {
   const _CommentItem({
     super.key,
     required this.comment,
+    this.canViewReplies = true,
     required this.replies,
     required this.onToggleReplies,
     required this.onRetryReplies,
@@ -1089,6 +1095,7 @@ class _CommentItem extends StatelessWidget {
   });
 
   final SongComment comment;
+  final bool canViewReplies;
   final CommentReplyBlock? replies;
   final VoidCallback onToggleReplies;
   final VoidCallback onRetryReplies;
@@ -1110,7 +1117,8 @@ class _CommentItem extends StatelessWidget {
     final block = replies;
     final expanded = block?.expanded == true;
     final replyCount = comment.replyCount;
-    final showReplyEntry = replyCount == null || replyCount > 0 || expanded;
+    final showReplyEntry =
+        canViewReplies && (replyCount == null || replyCount > 0 || expanded);
     final replyLabel = replyCount != null && replyCount > 0
         ? '$replyCount 条回复'
         : '回复';

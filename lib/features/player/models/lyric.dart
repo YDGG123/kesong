@@ -64,8 +64,6 @@ class LyricDocument {
   }
 
   /// 当前行里每个字的演唱进度（0~1）。没有词级时间轴返回 null。
-  ///
-  /// 纯函数，方便自绘歌词和单测共用，避免 UI 与解析各算一份。
   static double wordProgress(LyricWord word, double cursor) {
     final span = word.end - word.time;
     if (span <= 0) return cursor >= word.time ? 1 : 0;
@@ -123,7 +121,6 @@ LyricDocument parseLyric(String raw, {String? format}) {
 }
 
 /// 按声明格式解析；若声明格式与内容不符导致解析为空，再按内容自动识别兜底，
-/// 避免插件格式字段异常时整首歌词直接消失。严格校验仍用 [parseLyric]。
 LyricDocument parseLyricResilient(String raw, {String? format}) {
   final parsed = parseLyric(raw, format: format);
   if (!parsed.isEmpty) return parsed;
@@ -164,8 +161,6 @@ LyricDocument parseKrc(String raw) {
 }
 
 /// 解析网易云 YRC 文本。
-///
-/// 行头 `[行起点ms,行时长ms]`，正文每个字前 `(字起点ms,字时长ms,0)`，时间戳为绝对值。
 LyricDocument parseYrc(String raw) {
   final out = <LyricLine>[];
   for (final rawLine in _normalizeLyric(raw).split(RegExp(r'\r?\n'))) {
@@ -197,8 +192,6 @@ LyricDocument parseYrc(String raw) {
 }
 
 /// 解析 QQ 音乐 QRC 文本。
-///
-/// 行头 `[行起点ms,行时长ms]`，正文每个词后 `(字起点ms,字时长ms)`，时间戳为绝对值。
 LyricDocument parseQrc(String raw) {
   final out = <LyricLine>[];
   for (final rawLine in _normalizeLyric(raw).split(RegExp(r'\r?\n'))) {

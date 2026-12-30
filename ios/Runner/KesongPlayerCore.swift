@@ -22,24 +22,8 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
 
-    // 后台无损预加载与无缝换流（独立备用 AVPlayer，就绪对齐前不触碰主播放器）
-    private var preloadPlayer: AVPlayer?
-    private var preloadItem: AVPlayerItem?
-    private var preloadTimer: Timer?
-    private var preloadTimeoutTimer: Timer?
-    private var preloadCompletion: ((Bool, Double, String) -> Void)?
-    private var preloadInitiallyPlaying = false
-    private var preloadStartedPreroll = false
-    private var preloadSeekingPreroll = false
-    private var preloadLastRealignAt = Date.distantPast
-    private var preloadPausedSeekIssued = false
-    private var preloadPausedSeekAt = Date.distantPast
-    private var preloadPausedTarget: Double = 0
-    private var preloadDurationChecked = false
     private var mainSeekGeneration = 0
     private var mainSeekInFlight = false
-    private var crossfadeTimer: Timer?
-    private var isCrossfading = false
 
     private var title = ""
     private var artist = ""
@@ -89,12 +73,12 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         configureAudioSession()
         setupRemoteCommands()
         observeSystemNotifications()
+        KesongAudioEffects.shared.onConfigChanged = { [weak self] in
+            self?.refreshAudioTap()
+        }
     }
 
     deinit {
-        cancelPreloadSwitch(reason: "deinit")
-        crossfadeTimer?.invalidate()
-        crossfadeTimer = nil
         detachObservers()
         NotificationCenter.default.removeObserver(self)
     }
@@ -128,8 +112,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         switch call.method {
         case "load":
             loadTrack(args, result: result)
-        case "switchWithPreload":
-            switchWithPreload(args, result: result)
         case "play":
             play(result: result)
         case "pause":
@@ -165,7 +147,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         mainSeekGeneration += 1
         mainSeekInFlight = false
         prefetchHintSent = false
-        cancelPreloadSwitch(reason: "load")
         guard let rawUrl = args["url"] as? String, let url = resolveUrl(rawUrl) else {
             result(FlutterError(code: "bad_url", message: "缺少播放地址", details: nil))
             return
@@ -210,7 +191,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     }
 
     private func play(result: @escaping FlutterResult) {
-        cancelPreloadSwitch(reason: "play")
         guard let player = player else {
             result(FlutterError(code: "no_track", message: "还没有装载歌曲", details: nil))
             return
@@ -248,7 +228,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     }
 
     private func performPause() {
-        cancelPreloadSwitch(reason: "pause")
         player?.pause()
         wantsPlayback = false
         interruptionShouldResume = false
@@ -258,7 +237,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     }
 
     private func seek(_ args: [String: Any], result: @escaping FlutterResult) {
-        cancelPreloadSwitch(reason: "seek")
         guard let player = player, let position = (args["position"] as? NSNumber)?.doubleValue else {
             result(FlutterError(code: "bad_args", message: "缺少播放位置", details: nil))
             return
@@ -315,9 +293,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         if let player = player, player.rate > 0 {
             player.rate = clamped
         }
-        if let standby = preloadPlayer, standby.rate != 0 {
-            standby.rate = clamped
-        }
         updateNowPlaying(rate: player?.rate ?? 0)
         result(["rate": Double(clamped)])
     }
@@ -325,7 +300,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     private func stop(result: @escaping FlutterResult) {
         wantsPlayback = false
         interruptionShouldResume = false
-        cancelPreloadSwitch(reason: "stop")
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         detachObservers()
@@ -336,307 +310,13 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         result(nil)
     }
 
-    // MARK: - 后台无损预加载与无缝换流
-
-    private func switchWithPreload(_ args: [String: Any], result: @escaping FlutterResult) {
-        cancelPreloadSwitch(reason: "replaced")
-        guard let rawUrl = args["url"] as? String, let url = resolveUrl(rawUrl) else {
-            result(["switched": false, "position": 0.0, "reason": "bad-url"])
-            return
-        }
-        guard let mainPlayer = player, mainPlayer.currentItem != nil else {
-            result(["switched": false, "position": 0.0, "reason": "no-main"])
-            return
-        }
-
-        let mainHeaders = args["headers"] as? [String: String] ?? [:]
-        let asset: AVURLAsset
-        if url.isFileURL || mainHeaders.isEmpty {
-            asset = AVURLAsset(url: url)
-        } else {
-            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": mainHeaders])
-        }
-        let item = AVPlayerItem(asset: asset)
-        item.audioTimePitchAlgorithm = .timeDomain
-
-        let standby = AVPlayer(playerItem: item)
-        standby.automaticallyWaitsToMinimizeStalling = true
-        standby.volume = 0
-        standby.pause()
-
-        if let rate = (args["rate"] as? NSNumber)?.floatValue, rate.isFinite {
-            playbackRate = max(0.5, min(2.0, rate))
-        }
-
-        preloadPlayer = standby
-        preloadItem = item
-        preloadInitiallyPlaying = mainPlayer.rate > 0
-        preloadStartedPreroll = false
-        preloadSeekingPreroll = false
-        preloadPausedSeekIssued = false
-        preloadDurationChecked = false
-
-        activateSession()
-        let timeoutMs = (args["timeoutMs"] as? NSNumber)?.doubleValue ?? 8000
-        let timeoutSec = max(1.0, min(20.0, timeoutMs / 1000.0))
-        let timeoutTimer = Timer(timeInterval: timeoutSec, repeats: false) { [weak self] _ in
-            guard let self = self else { return }
-            self.finishPreload(switched: false, position: 0, reason: "timeout")
-        }
-        RunLoop.main.add(timeoutTimer, forMode: .common)
-        preloadTimeoutTimer = timeoutTimer
-
-        let completionClosure: (Bool, Double, String) -> Void = { switched, pos, reason in
-            result([
-                "switched": switched,
-                "position": pos,
-                "reason": reason,
-            ])
-        }
-        preloadCompletion = completionClosure
-
-        let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
-            self?.tickPreloadSwitch()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        preloadTimer = timer
-    }
-
-    private func cancelPreloadSwitch(reason: String) {
-        if isCrossfading {
-            // crossfade 只改音量、不改变新流播放状态，让 150ms 交接自然结束即可。
-            return
-        }
-        guard preloadCompletion != nil || preloadPlayer != nil else { return }
-        finishPreload(switched: false, position: 0, reason: reason)
-    }
-
-    private func finishPreload(switched: Bool, position: Double, reason: String) {
-        preloadTimer?.invalidate()
-        preloadTimer = nil
-        preloadTimeoutTimer?.invalidate()
-        preloadTimeoutTimer = nil
-
-        if !switched {
-            if let standby = preloadPlayer {
-                standby.pause()
-                standby.volume = 1.0
-                standby.replaceCurrentItem(with: nil)
-            }
-        }
-        preloadPlayer = nil
-        preloadItem = nil
-        preloadSeekingPreroll = false
-        preloadStartedPreroll = false
-
-        let completion = preloadCompletion
-        preloadCompletion = nil
-        completion?(switched, position, reason)
-    }
-
-    private func bufferedAheadSeconds(item: AVPlayerItem, at position: Double) -> Double {
-        for value in item.loadedTimeRanges {
-            let range = value.timeRangeValue
-            let start = range.start.seconds
-            let end = CMTimeAdd(range.start, range.duration).seconds
-            if start.isFinite && end.isFinite && start <= position + 0.1 && end >= position {
-                return max(0, end - position)
-            }
-        }
-        return 0
-    }
-
-    private func tickPreloadSwitch() {
-        guard !isCrossfading, let standby = preloadPlayer, let item = preloadItem,
-              let mainPlayer = player, mainPlayer !== standby else { return }
-
-        switch item.status {
-        case .failed:
-            finishPreload(switched: false, position: 0, reason: "standby-failed")
-            return
-        case .readyToPlay:
-            break
-        default:
-            return
-        }
-
-        if !preloadDurationChecked {
-            preloadDurationChecked = true
-            let newDur = item.duration.seconds
-            let mainItemDur = mainPlayer.currentItem?.duration.seconds ?? 0
-            let mainDur = (mainItemDur.isFinite && mainItemDur > 0) ? mainItemDur : duration
-            if newDur.isFinite && newDur > 0 && mainDur.isFinite && mainDur > 0 && abs(newDur - mainDur) > 1.5 {
-                finishPreload(switched: false, position: 0, reason: "duration-mismatch")
-                return
-            }
-        }
-
-        let subPosRaw = standby.currentTime().seconds
-        let subPos = (subPosRaw.isFinite && subPosRaw > 0) ? subPosRaw : 0
-        let mainPos = currentPosition()
-
-        if preloadInitiallyPlaying {
-            // 预加载途中用户主动暂停了主播放器：取消本次换流。
-            if mainPlayer.rate == 0 {
-                finishPreload(switched: false, position: 0, reason: "user-paused")
-                return
-            }
-            if preloadSeekingPreroll { return }
-
-            if !preloadStartedPreroll {
-                seekStandbyForPreroll(standby, to: mainPos)
-                return
-            }
-            if standby.rate == 0 {
-                standby.playImmediately(atRate: playbackRate)
-                standby.volume = 0
-            }
-            // 首次 preroll 之后改用静音倍速追赶，不再每 0.3s 零容差 seek 打断网络流缓冲。
-            let signedDiff = subPos - mainPos
-            let absDiff = abs(signedDiff)
-            if absDiff > 1.5 {
-                // 流中途重新缓冲导致的大偏差，每 1.5s 最多兜底 seek 一次并补偿 0.2s 网络延迟。
-                if Date().timeIntervalSince(preloadLastRealignAt) >= 1.5 {
-                    seekStandbyForPreroll(standby, to: mainPos + 0.2)
-                }
-                return
-            }
-            if absDiff > 0.06 {
-                let factor = min(1.3, max(0.7, 1.0 - signedDiff * 0.6))
-                let targetRate = playbackRate * Float(factor)
-                if abs(standby.rate - targetRate) > 0.01 {
-                    standby.playImmediately(atRate: targetRate)
-                    standby.volume = 0
-                }
-                return
-            }
-            if abs(standby.rate - playbackRate) > 0.005 {
-                standby.playImmediately(atRate: playbackRate)
-                standby.volume = 0
-            }
-            if bufferedAheadSeconds(item: item, at: subPos) >= 0.5 {
-                beginPreloadCrossfade(standby: standby, item: item)
-            }
-        } else {
-            if !preloadPausedSeekIssued {
-                preloadPausedSeekIssued = true
-                preloadPausedTarget = mainPos
-                preloadPausedSeekAt = Date()
-                standby.pause()
-                standby.seek(to: CMTime(seconds: max(0, mainPos), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-                return
-            }
-            if Date().timeIntervalSince(preloadPausedSeekAt) >= 0.06 && abs(subPos - preloadPausedTarget) <= 0.4 {
-                performPausedPreloadSwitch(standby: standby, item: item)
-            } else if Date().timeIntervalSince(preloadPausedSeekAt) >= 0.4 {
-                preloadPausedSeekAt = Date()
-                standby.seek(to: CMTime(seconds: max(0, mainPos), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            }
-        }
-    }
-
-    private func seekStandbyForPreroll(_ standby: AVPlayer, to position: Double) {
-        preloadStartedPreroll = true
-        preloadSeekingPreroll = true
-        preloadLastRealignAt = Date()
-        let target = CMTime(seconds: max(0, position), preferredTimescale: 600)
-        standby.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak standby] finished in
-            DispatchQueue.main.async {
-                guard let self = self, let standby = standby else { return }
-                self.preloadSeekingPreroll = false
-                guard self.preloadPlayer === standby else { return }
-                if finished {
-                    standby.playImmediately(atRate: self.playbackRate)
-                    standby.volume = 0
-                }
-            }
-        }
-    }
-
-    private func performPausedPreloadSwitch(standby: AVPlayer, item: AVPlayerItem) {
-        guard let oldPlayer = player else {
-            finishPreload(switched: false, position: 0, reason: "no-main")
-            return
-        }
-        isCrossfading = true
-        detachObservers()
-        oldPlayer.pause()
-        oldPlayer.volume = 1.0
-
-        standby.volume = 1.0
-        standby.pause()
-        self.player = standby
-        let newDur = item.duration.seconds
-        if newDur.isFinite && newDur > 0 { duration = newDur }
-        lastBuffering = false
-        isCrossfading = false
-
-        attachObservers(to: item)
-        updateNowPlaying(rate: 0)
-        let pos = currentPosition()
-        emit(["type": "time", "position": pos, "duration": duration, "playing": false])
-        sendState("paused")
-
-        // 清理备用引用字段但绝不 pause 已转正的新播放器
-        finishPreload(switched: true, position: pos, reason: "")
-        oldPlayer.replaceCurrentItem(with: nil)
-    }
-
-    private func beginPreloadCrossfade(standby: AVPlayer, item: AVPlayerItem) {
-        guard let oldPlayer = player, oldPlayer !== standby else { return }
-        // 在进入交接前先摘掉旧流观察器，再把主引用切到 standby 并挂上新观察器。
-        // 从这一刻起，外部 pause / seek / remote 命令全部作用在新流上。
-        detachObservers()
-        self.player = standby
-        let newDur = item.duration.seconds
-        if newDur.isFinite && newDur > 0 { duration = newDur }
-        lastBuffering = false
-        isCrossfading = true
-
-        attachObservers(to: item)
-        updateNowPlaying(rate: standby.rate)
-
-        var step = 0
-        let totalSteps = 10
-        let timer = Timer(timeInterval: 0.016, repeats: true) { [weak self, weak oldPlayer, weak standby] timerRef in
-            guard let self = self, let oldPlayer = oldPlayer, let standby = standby else {
-                timerRef.invalidate()
-                return
-            }
-            step += 1
-            let ratio = Float(step) / Float(totalSteps)
-            standby.volume = min(1, ratio)
-            oldPlayer.volume = max(0, 1 - ratio)
-            if step >= totalSteps {
-                timerRef.invalidate()
-                self.crossfadeTimer = nil
-                oldPlayer.volume = 1.0
-                oldPlayer.pause()
-
-                // 若用户在 150ms 内切了歌（load 可能复用同一 AVPlayer 替换 item），绝不去动新歌也不误报成功。
-                let stillCurrent = (self.player === standby) && (standby.currentItem === item)
-                standby.volume = 1.0
-                self.isCrossfading = false
-
-                // 先摘掉旧流 item 释放解码资源（oldPlayer 不被外部 load 复用，因为 load 复用的是切换后的 self.player）
-                oldPlayer.replaceCurrentItem(with: nil)
-
-                if stillCurrent {
-                    self.updateNowPlaying(rate: standby.rate)
-                    let pos = self.currentPosition()
-                    self.emit(["type": "time", "position": pos, "duration": self.duration, "playing": standby.rate > 0])
-                    self.sendState(standby.rate > 0 ? "playing" : "paused")
-                    self.finishPreload(switched: true, position: pos, reason: "")
-                } else {
-                    self.finishPreload(switched: false, position: 0, reason: "replaced-during-crossfade")
-                }
-            }
-        }
-        crossfadeTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
     // MARK: - 观测
+
+    /// 配置变化后若当前 item 已就绪但尚未挂上音频 tap，立即补挂。
+    func refreshAudioTap() {
+        guard let item = player?.currentItem, item.status == .readyToPlay else { return }
+        KesongAudioEffects.shared.attachIfNeeded(to: item)
+    }
 
     private func attachObservers(to item: AVPlayerItem) {
         detachObservers()
@@ -659,6 +339,11 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
                 let seconds = observed.duration.seconds
                 if seconds.isFinite && seconds > 0 {
                     self.duration = seconds
+                }
+                DispatchQueue.main.async { [weak self, weak observed] in
+                    guard let self = self, let observed = observed,
+                          self.player?.currentItem === observed else { return }
+                    KesongAudioEffects.shared.attachIfNeeded(to: observed)
                 }
                 self.updateNowPlaying(rate: self.player?.rate ?? 0)
                 self.emit([
@@ -768,7 +453,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
             guard let self = self, let player = self.player else { return .commandFailed }
-            self.cancelPreloadSwitch(reason: "remote-play")
             self.activateSession()
             player.play()
             player.rate = self.playbackRate
@@ -837,7 +521,6 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
                 // 不手动暂停：AVPlayer 会自动响应音频会话打断，进程保持存活，
                 // 后台才能及时收到 ended 通知。这里只取消预加载换流并同步 UI/锁屏状态。
                 let wasPlaying = self.wantsPlayback || (self.player?.rate ?? 0) > 0
-                self.cancelPreloadSwitch(reason: "interruption")
                 self.interruptionShouldResume = wasPlaying
                 if wasPlaying {
                     self.updateNowPlaying(rate: 0)

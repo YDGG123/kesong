@@ -44,6 +44,10 @@ class AppSettings {
     this.cacheLimitBytes = kDefaultCacheLimitBytes,
     this.accountPlaylistsExpanded = true,
     this.downloadWifiOnly = false,
+    this.audioEffectsEnabled = false,
+    this.audioEffectPresetId = 'flat',
+    this.audioEffectWidth = 1.0,
+    this.audioEffectLimiter = true,
   });
 
   final ThemeMode themeMode;
@@ -65,6 +69,18 @@ class AppSettings {
   /// 批量离线下载是否只在 Wi-Fi（含有线网络）下进行。
   final bool downloadWifiOnly;
 
+  /// 音效主开关（平滑旁路；关闭时完全透传）。
+  final bool audioEffectsEnabled;
+
+  /// 当前选中的音效预设 id（内置或自定义）。
+  final String audioEffectPresetId;
+
+  /// 当前声场宽度（0..1.5，1 为原样），与音效草稿保持同步。
+  final double audioEffectWidth;
+
+  /// 峰值限幅开关，与音效草稿保持同步。
+  final bool audioEffectLimiter;
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     KesongThemeStyle? themeStyle,
@@ -76,6 +92,10 @@ class AppSettings {
     int? cacheLimitBytes,
     bool? accountPlaylistsExpanded,
     bool? downloadWifiOnly,
+    bool? audioEffectsEnabled,
+    String? audioEffectPresetId,
+    double? audioEffectWidth,
+    bool? audioEffectLimiter,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -89,6 +109,10 @@ class AppSettings {
       accountPlaylistsExpanded:
           accountPlaylistsExpanded ?? this.accountPlaylistsExpanded,
       downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
+      audioEffectsEnabled: audioEffectsEnabled ?? this.audioEffectsEnabled,
+      audioEffectPresetId: audioEffectPresetId ?? this.audioEffectPresetId,
+      audioEffectWidth: audioEffectWidth ?? this.audioEffectWidth,
+      audioEffectLimiter: audioEffectLimiter ?? this.audioEffectLimiter,
     );
   }
 
@@ -103,6 +127,10 @@ class AppSettings {
     'cacheLimitBytes': cacheLimitBytes,
     'accountPlaylistsExpanded': accountPlaylistsExpanded,
     'downloadWifiOnly': downloadWifiOnly,
+    'audioEffectsEnabled': audioEffectsEnabled,
+    'audioEffectPresetId': audioEffectPresetId,
+    'audioEffectWidth': audioEffectWidth,
+    'audioEffectLimiter': audioEffectLimiter,
   };
 
   /// 宽松解析：字段缺失、类型不对或主题名未知都回退默认值，不因为脏数据崩溃。
@@ -121,6 +149,10 @@ class AppSettings {
     final swipeSwitch = json['swipeSwitchEnabled'];
     final playlistsExpanded = json['accountPlaylistsExpanded'];
     final downloadWifiOnly = json['downloadWifiOnly'];
+    final effectsEnabled = json['audioEffectsEnabled'];
+    final effectPreset = json['audioEffectPresetId'];
+    final effectWidth = json['audioEffectWidth'];
+    final effectLimiter = json['audioEffectLimiter'];
     return AppSettings(
       themeMode: themeMode ?? ThemeMode.system,
       themeStyle: KesongThemeStyle.fromName(json['themeStyle']),
@@ -136,6 +168,15 @@ class AppSettings {
           ? playlistsExpanded
           : true,
       downloadWifiOnly: downloadWifiOnly is bool ? downloadWifiOnly : false,
+      audioEffectsEnabled: effectsEnabled is bool ? effectsEnabled : false,
+      audioEffectPresetId:
+          effectPreset is String && effectPreset.trim().isNotEmpty
+          ? effectPreset
+          : 'flat',
+      audioEffectWidth: effectWidth is num && effectWidth.isFinite
+          ? effectWidth.toDouble().clamp(0.0, 1.5).toDouble()
+          : 1.0,
+      audioEffectLimiter: effectLimiter is bool ? effectLimiter : true,
     );
   }
 
@@ -168,7 +209,11 @@ class AppSettings {
         other.qualityPreference == qualityPreference &&
         other.cacheLimitBytes == cacheLimitBytes &&
         other.accountPlaylistsExpanded == accountPlaylistsExpanded &&
-        other.downloadWifiOnly == downloadWifiOnly;
+        other.downloadWifiOnly == downloadWifiOnly &&
+        other.audioEffectsEnabled == audioEffectsEnabled &&
+        other.audioEffectPresetId == audioEffectPresetId &&
+        other.audioEffectWidth == audioEffectWidth &&
+        other.audioEffectLimiter == audioEffectLimiter;
   }
 
   @override
@@ -183,6 +228,10 @@ class AppSettings {
     cacheLimitBytes,
     accountPlaylistsExpanded,
     downloadWifiOnly,
+    audioEffectsEnabled,
+    audioEffectPresetId,
+    audioEffectWidth,
+    audioEffectLimiter,
   );
 }
 
@@ -192,7 +241,6 @@ final initialAppSettingsProvider = Provider<AppSettings>(
 );
 
 /// 后台仍未完成的启动读取。首帧预读超时时，等它返回后再补挂本地设置；
-/// 测试或不需要补挂时为 null。
 final initialAppSettingsLoadProvider = Provider<Future<AppSettings>?>(
   (ref) => null,
 );
@@ -286,6 +334,25 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (state.downloadWifiOnly == enabled) return;
     _userChanged = true;
     state = state.copyWith(downloadWifiOnly: enabled);
+    _persist();
+  }
+
+  /// 音效控制器同步主开关 / 预设 / 宽度 / 限幅，合并成一次写盘。
+  void syncAudioEffectSettings({
+    bool? enabled,
+    String? presetId,
+    double? width,
+    bool? limiter,
+  }) {
+    final next = state.copyWith(
+      audioEffectsEnabled: enabled,
+      audioEffectPresetId: presetId,
+      audioEffectWidth: width,
+      audioEffectLimiter: limiter,
+    );
+    if (next == state) return;
+    _userChanged = true;
+    state = next;
     _persist();
   }
 }
