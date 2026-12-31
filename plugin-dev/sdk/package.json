@@ -1,0 +1,11 @@
+{
+  "name": "@kesong/plugin-sdk",
+  "version": "0.1.0",
+  "description": "可颂音乐第三方插件 TypeScript 类型声明（开发期类型，不含运行时依赖）",
+  "types": "index.d.ts",
+  "files": [
+    "index.d.ts",
+    "README.md"
+  ],
+  "license": "MIT"
+}

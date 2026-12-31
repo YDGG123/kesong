@@ -21,6 +21,7 @@
   <a href="#download">Download</a> ·
   <a href="#build">Build</a> ·
   <a href="#tech-stack">Tech Stack</a> ·
+  <a href="#plugin-dev">Plugin Dev</a> ·
   <a href="#license">License</a>
 </p>
 
@@ -58,6 +59,7 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
 - **Native audio core**: Android Kotlin + Media3 and iOS Swift + AVPlayer, with background playback, lock-screen controls, headset controls and Bluetooth lyrics.
 - **Two themes & Susu**: Cream Bakery and Jelly Glass, with light, dark and system modes.
 - **In-app updates**: check, download and verify new builds while keeping local data; Android opens the system installer, iOS hands off to the system share sheet.
+- **Plugin extensibility**: extend sources, accounts, lyrics, comments and audio-effect data through `.mplugin` plugins, with specs and tooling for third-party developers in [`plugin-dev/`](plugin-dev/README.md); see [Plugin Development](#plugin-dev).
 
 <a id="download"></a>
 ## Download
@@ -113,6 +115,26 @@ Android release signing reads `android/key.properties`, which is ignored by Git 
 - Native audio: Android Kotlin + Media3 / iOS Swift + AVPlayer
 - Local storage and encryption: `crypto`, `encrypt`, native Keychain / SharedPreferences
 
+<a id="plugin-dev"></a>
+## Plugin Development
+
+Kesong Music can be extended with `.mplugin` plugins. Third-party developers can add music sources, accounts, lyrics, comments, audio-effect data packs and more. Specs, SDK and tooling live in [`plugin-dev/`](plugin-dev/README.md):
+
+- [Plugin development docs](plugin-dev/README.md): plugin basics, host API and capability specs
+- [Account plugin spec](plugin-dev/capabilities/account.md): login, cloud playlists, liked songs and per-source data isolation
+- [TypeScript declarations](plugin-dev/sdk/README.md): `@kesong/plugin-sdk` (development-time types, not bundled into plugins)
+- [JSON Schema](plugin-dev/schema/README.md): validation for `plugin.json` and `effects.json`
+- [Local CLI (`kesong-plugin`)](plugin-dev/cli/README.md): Node.js validation, packaging, signing and key generation
+- [Example plugins](plugin-dev/examples/README.md): minimal source, account, comments and audio-effects templates
+
+```bash
+cd plugin-dev
+node cli/kesong-plugin.mjs validate examples/minimal-source
+node cli/kesong-plugin.mjs pack examples/minimal-source -o /tmp/acme-minimal-source.mplugin
+```
+
+Install the generated `.mplugin` from the app's Plugins page. Third-party plugins should use their own signing key and a non-reserved source id; reserved ids (`kugou`, `qq`, `netease`, etc.) are only for built-in official plugins.
+
 ## Project Layout
 
 ```text
@@ -123,6 +145,7 @@ lib/
 android/          Kotlin native bridge, Media3 playback service and system integration
 ios/              Swift native playback core, cache, sharing and permission bridge
 docs/             Architecture, update notes and open-source references
+plugin-dev/       Third-party plugin docs, TypeScript types, JSON Schemas, CLI and examples
 scripts/          Quality checks and release build scripts
 test/             Unit and UI flow tests
 ```
@@ -130,6 +153,7 @@ test/             Unit and UI flow tests
 ## Documentation
 
 - [Website · ydgg123.cv](https://ydgg123.cv/)
+- [Plugin development docs](plugin-dev/README.md)
 - [Architecture](docs/architecture.md)
 - [Roadmap and update history](docs/roadmap.md)
 - [Open-source references and licenses](docs/OPEN_SOURCE_REFERENCES.md)

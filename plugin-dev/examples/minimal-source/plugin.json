@@ -1,0 +1,22 @@
+{
+  "plugin": 1,
+  "id": "acme-minimal-source",
+  "name": "Acme 最小示例音源",
+  "version": "0.1.0",
+  "host": ">=1.0.15 <2.0.0",
+  "main": "main.js",
+  "author": "Acme",
+  "description": "最小可用的第三方音源插件模板：搜索 + 播放取流，不含账号与歌词评论。",
+  "homepage": "https://example.com/acme-minimal-source",
+  "locales": "locales",
+  "sources": [
+    {
+      "id": "acme-demo",
+      "name": "Acme 示例音源",
+      "shortName": "Acme",
+      "color": "#E58A73",
+      "requires": ["search@1", "playback.audio@1"],
+      "enableNotice": "这是一个本地示例音源，返回的歌曲与播放地址都是占位数据。"
+    }
+  ]
+}

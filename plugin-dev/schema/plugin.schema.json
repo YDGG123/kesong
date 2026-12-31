@@ -1,0 +1,185 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "可颂音乐插件清单 plugin.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["plugin", "id", "name", "version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "plugin": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^\\s*(?:(?:>=|<=|>|<|=)?\\s*(?:\\d+\\.\\d+\\.\\d+|\\*))(?:\\s+(?:>=|<=|>|<|=)?\\s*(?:\\d+\\.\\d+\\.\\d+|\\*))*\\s*$"
+    },
+    "main": {
+      "type": "string",
+      "pattern": "^[^/\\\\][^\\\\]*\\.js$"
+    },
+    "author": { "type": "string" },
+    "description": { "type": "string", "maxLength": 500 },
+    "homepage": { "$ref": "#/definitions/httpsUrl" },
+    "repository": { "$ref": "#/definitions/httpsUrl" },
+    "bugs": { "$ref": "#/definitions/httpsUrl" },
+    "updateURL": { "$ref": "#/definitions/httpsUrl" },
+    "locales": { "type": "string", "minLength": 1 },
+    "kind": { "const": "plugin" },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["net", "storage", "secrets", "ui.web"] }
+    },
+    "hosts": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(\\*|(\\*\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*)$"
+      }
+    },
+    "secrets": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 1,
+      "items": { "const": "playback.effects@1" }
+    },
+    "effects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data"],
+      "properties": {
+        "data": {
+          "type": "string",
+          "pattern": "^[^/\\\\][^\\\\]*\\.json$"
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/definitions/source" }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "permissions": { "contains": { "const": "net" } }
+        },
+        "required": ["permissions"]
+      },
+      "then": {
+        "properties": {
+          "hosts": { "minItems": 1 }
+        },
+        "required": ["hosts"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "permissions": { "contains": { "const": "secrets" } }
+        },
+        "required": ["permissions"]
+      },
+      "then": {
+        "properties": {
+          "secrets": { "minItems": 1 }
+        },
+        "required": ["secrets"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "secrets": { "minItems": 1 }
+        },
+        "required": ["secrets"]
+      },
+      "then": {
+        "properties": {
+          "permissions": { "contains": { "const": "secrets" } }
+        },
+        "required": ["permissions"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "capabilities": { "contains": { "const": "playback.effects@1" } }
+        },
+        "required": ["capabilities"]
+      },
+      "then": {
+        "required": ["effects"]
+      }
+    },
+    {
+      "if": { "required": ["effects"] },
+      "then": {
+        "properties": {
+          "capabilities": { "contains": { "const": "playback.effects@1" } }
+        },
+        "required": ["capabilities"]
+      }
+    }
+  ],
+  "definitions": {
+    "httpsUrl": {
+      "type": "string",
+      "pattern": "^https://"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "requires"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 6 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "requires": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "search@1",
+              "songs@1",
+              "playback.audio@1",
+              "lyrics@1",
+              "comments@1",
+              "auth@1",
+              "library@1",
+              "recommendations@1",
+              "mutations@1"
+            ]
+          }
+        },
+        "enableNotice": { "type": "string", "maxLength": 200 }
+      }
+    }
+  }
+}

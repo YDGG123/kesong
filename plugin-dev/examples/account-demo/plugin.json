@@ -1,0 +1,23 @@
+{
+  "plugin": 1,
+  "id": "acme-account-demo",
+  "name": "Acme 账号示例插件",
+  "version": "0.1.0",
+  "host": ">=1.0.15 <2.0.0",
+  "main": "main.js",
+  "author": "Acme",
+  "description": "本地演示用第三方账号插件模板：模拟扫码登录、云端歌单、我喜欢与红心写入。",
+  "homepage": "https://example.com/acme-account-demo",
+  "permissions": ["storage", "secrets"],
+  "secrets": ["session"],
+  "sources": [
+    {
+      "id": "acme-account",
+      "name": "Acme 示例账号",
+      "shortName": "Acme",
+      "color": "#E58A73",
+      "requires": ["auth@1", "library@1", "mutations@1"],
+      "enableNotice": "这是本地示例账号，仅用于演示账号插件流程；二维码会在几秒后自动确认。"
+    }
+  ]
+}

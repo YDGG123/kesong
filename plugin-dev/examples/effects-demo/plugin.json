@@ -1,0 +1,14 @@
+{
+  "plugin": 1,
+  "id": "acme-effects-demo",
+  "name": "Acme 音效示例预设包",
+  "version": "0.1.0",
+  "host": ">=1.0.15 <2.0.0",
+  "author": "Acme",
+  "description": "纯音效数据插件示例：提供一组 10 段 EQ 预设与一条示例耳机校正。",
+  "homepage": "https://example.com/acme-effects-demo",
+  "capabilities": ["playback.effects@1"],
+  "effects": {
+    "data": "effects.json"
+  }
+}

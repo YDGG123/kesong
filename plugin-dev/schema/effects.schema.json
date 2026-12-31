@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "可颂音乐音效数据文件 effects.json（playback.effects@1）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": { "const": "kesong.audioEffects.data" },
+    "version": { "const": 1 },
+    "presets": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pack", "items"],
+        "properties": {
+          "pack": { "type": "string", "minLength": 1, "maxLength": 32 },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "curve"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 12 },
+                "curve": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "preampDb",
+                    "autoPreamp",
+                    "bands",
+                    "bassDb",
+                    "trebleDb",
+                    "stereoWidth",
+                    "limiter"
+                  ],
+                  "properties": {
+                    "preampDb": { "type": "number", "minimum": -12, "maximum": 6 },
+                    "autoPreamp": { "type": "boolean" },
+                    "bands": {
+                      "type": "array",
+                      "minItems": 10,
+                      "maxItems": 10,
+                      "items": { "type": "number", "minimum": -12, "maximum": 12 }
+                    },
+                    "bassDb": { "type": "number", "minimum": -12, "maximum": 12 },
+                    "trebleDb": { "type": "number", "minimum": -12, "maximum": 12 },
+                    "stereoWidth": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                    "limiter": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "headphoneCorrections": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "preampDb", "filters"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^/\\\\:]+$"
+          },
+          "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+          "brand": { "type": "string", "maxLength": 32 },
+          "type": {
+            "type": "string",
+            "pattern": "^(over-ear|overear|over_ear|in-ear|inear|in_ear)$"
+          },
+          "preampDb": { "type": "number", "minimum": -24, "maximum": 0 },
+          "filters": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "fcHz", "gainDb", "q"],
+              "properties": {
+                "type": { "enum": ["PK", "LSC", "HSC"] },
+                "fcHz": { "type": "number", "minimum": 20, "maximum": 20000 },
+                "gainDb": { "type": "number", "minimum": -18, "maximum": 18 },
+                "q": { "type": "number", "minimum": 0.1, "maximum": 20 }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "properties": { "presets": { "minItems": 1 } },
+      "required": ["presets"]
+    },
+    {
+      "properties": { "headphoneCorrections": { "minItems": 1 } },
+      "required": ["headphoneCorrections"]
+    }
+  ]
+}

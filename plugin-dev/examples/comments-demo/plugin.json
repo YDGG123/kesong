@@ -1,0 +1,21 @@
+{
+  "plugin": 1,
+  "id": "acme-comments-demo",
+  "name": "Acme 评论示例插件",
+  "version": "0.1.0",
+  "host": ">=1.0.15 <2.0.0",
+  "main": "main.js",
+  "author": "Acme",
+  "description": "本地演示用第三方评论插件模板：搜索示例歌曲并演示评论只读、发评、回复、删除与点赞。",
+  "homepage": "https://example.com/acme-comments-demo",
+  "sources": [
+    {
+      "id": "acme-comments",
+      "name": "Acme 评论示例",
+      "shortName": "Acme评",
+      "color": "#E58A73",
+      "requires": ["search@1", "playback.audio@1", "comments@1"],
+      "enableNotice": "这是本地示例来源，评论数据只保存在当前 App 运行期间，重启后恢复初始示例。"
+    }
+  ]
+}

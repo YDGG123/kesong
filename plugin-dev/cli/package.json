@@ -1,0 +1,16 @@
+{
+  "name": "@kesong/plugin-cli",
+  "version": "0.1.0",
+  "description": "可颂音乐第三方插件本地校验、打包、签名工具（仅使用 Node.js 内置模块）",
+  "type": "module",
+  "bin": {
+    "kesong-plugin": "./kesong-plugin.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "kesong-plugin.mjs"
+  ],
+  "license": "MIT"
+}

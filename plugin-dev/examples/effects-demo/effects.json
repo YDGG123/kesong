@@ -1,0 +1,48 @@
+{
+  "format": "kesong.audioEffects.data",
+  "version": 1,
+  "presets": [
+    {
+      "pack": "Acme 示例预设",
+      "items": [
+        {
+          "name": "暖声",
+          "curve": {
+            "preampDb": -2.0,
+            "autoPreamp": true,
+            "bands": [1.5, 1.2, 0.8, 0.2, 0.0, 0.0, 0.0, 0.4, 0.9, 1.4],
+            "bassDb": 1.5,
+            "trebleDb": 1.0,
+            "stereoWidth": 1.05,
+            "limiter": true
+          }
+        },
+        {
+          "name": "清澈",
+          "curve": {
+            "preampDb": -1.0,
+            "autoPreamp": true,
+            "bands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            "bassDb": 0.0,
+            "trebleDb": 2.0,
+            "stereoWidth": 1.0,
+            "limiter": true
+          }
+        }
+      ]
+    }
+  ],
+  "headphoneCorrections": [
+    {
+      "id": "acme-demo-over-ear",
+      "name": "Acme 示例耳机",
+      "brand": "Acme",
+      "type": "over-ear",
+      "preampDb": -6.0,
+      "filters": [
+        { "type": "PK", "fcHz": 1000, "gainDb": 2.5, "q": 1.0 },
+        { "type": "LSC", "fcHz": 100, "gainDb": -1.5, "q": 0.7 }
+      ]
+    }
+  ]
+}

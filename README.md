@@ -22,6 +22,7 @@
   <a href="#本地构建">本地构建</a> ·
   <a href="#项目结构">项目结构</a> ·
   <a href="#文档">文档</a> ·
+  <a href="#插件开发">插件开发</a> ·
   <a href="#开源许可">开源许可</a>
 </p>
 
@@ -55,6 +56,7 @@
 - **原生音频内核**：Android Kotlin + Media3，iOS Swift + AVPlayer；支持后台播放、锁屏控制、耳机线控与蓝牙歌词。
 - **双主题与酥酥**：奶油烘焙 / 琉璃果冻两套皮肤，支持浅色、深色与跟随系统，吉祥物「酥酥」贯穿全站。
 - **App 内更新**：检查新版、下载并校验安装包，覆盖安装保留本地数据；Android 调起系统安装器，iOS 交给系统分享面板。
+- **插件扩展**：通过 `.mplugin` 插件接入音源、账号、歌词、评论与音效数据等内容，第三方可基于 [`plugin-dev/`](plugin-dev/README.md) 中的规范与工具链开发，详见[插件开发](#插件开发)。
 
 ## 下载安装
 
@@ -103,6 +105,25 @@ Android 正式签名通过 `android/key.properties` 读取，该文件与 keysto
 
 iOS 使用 Xcode 打开 `ios/Runner.xcworkspace` 配置签名后归档；自用未签名包可构建后打包为 IPA，用常用的签名安装工具或侧载工具安装。
 
+## 插件开发
+
+可颂音乐支持通过 `.mplugin` 插件扩展能力，音源、账号、歌词、评论、音效数据等都可以由插件提供。面向第三方开发者的规范、SDK 与工具链放在 [`plugin-dev/`](plugin-dev/README.md)：
+
+- [插件开发文档总览](plugin-dev/README.md)：插件基础、宿主 API 与各能力规范
+- [第三方账号插件规范](plugin-dev/capabilities/account.md)：登录、云端歌单、「我喜欢」与多平台数据隔离
+- [TypeScript 类型声明](plugin-dev/sdk/README.md)：`@kesong/plugin-sdk`（开发期类型，不进入插件包）
+- [JSON Schema](plugin-dev/schema/README.md)：`plugin.json` 与 `effects.json` 结构校验
+- [本地 CLI（`kesong-plugin`）](plugin-dev/cli/README.md)：纯 Node.js 校验、打包、签名与密钥生成
+- [示例插件](plugin-dev/examples/README.md)：最小音源、账号、评论、音效数据四个模板
+
+```bash
+cd plugin-dev
+node cli/kesong-plugin.mjs validate examples/minimal-source
+node cli/kesong-plugin.mjs pack examples/minimal-source -o /tmp/acme-minimal-source.mplugin
+```
+
+生成的 `.mplugin` 可在 App 的插件页手动安装。第三方插件请使用自己的签名密钥和保留来源 id 之外的来源 id；`kugou`、`qq`、`netease` 等保留来源 id 仅限内置官方插件使用。
+
 ## 项目结构
 
 ```text
@@ -113,6 +134,7 @@ lib/
 android/           Kotlin 原生桥接、Media3 播放服务与系统集成
 ios/               Swift 原生播放内核、缓存、分享与权限桥接
 docs/              架构说明、更新记录与开源许可说明
+plugin-dev/        第三方插件开发规范、SDK 类型、Schema、CLI 与示例
 scripts/           质量门禁与正式构建脚本
 test/              单元测试与界面流程测试
 ```
@@ -128,6 +150,7 @@ test/              单元测试与界面流程测试
 ## 文档
 
 - [官网 · ydgg123.cv](https://ydgg123.cv/)
+- [插件开发文档](plugin-dev/README.md)
 - [架构说明](docs/architecture.md)
 - [更新记录](docs/roadmap.md)
 - [参考来源与许可说明](docs/OPEN_SOURCE_REFERENCES.md)
