@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="README.md">简体中文</a> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <a href="#界面">界面</a> ·
   <a href="#功能亮点">功能亮点</a> ·
   <a href="#下载安装">下载安装</a> ·
@@ -17,6 +21,10 @@
   <a href="#项目结构">项目结构</a> ·
   <a href="#文档">文档</a> ·
   <a href="#开源许可">开源许可</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/kesong-demo.gif" width="100%" alt="可颂音乐演示：发现、播放、逐字歌词、实时音效、歌词海报、三平台评论与离线下载" />
 </p>
 
 ## 界面

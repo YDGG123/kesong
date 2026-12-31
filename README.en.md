@@ -1,0 +1,148 @@
+<p align="center">
+  <img src="assets/branding/app_icon.webp" width="112" alt="Kesong Music app icon" />
+</p>
+
+<h1 align="center">Kesong Music</h1>
+
+<p align="center">
+  <strong>A little bakery for your ears.</strong><br />
+  An open-source, install-and-play music player for Android and iOS, built with Flutter.
+</p>
+
+<p align="center">
+  <a href="README.md">简体中文</a> · English
+</p>
+
+<p align="center">
+  <a href="#demo">Demo</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#download">Download</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#tech-stack">Tech Stack</a> ·
+  <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/kesong-demo.gif" width="100%" alt="Kesong Music demo: discover, player, word-by-word lyrics, real-time audio effects, lyric posters, comments and offline downloads" />
+</p>
+
+<a id="demo"></a>
+## Demo
+
+Kesong Music is designed to feel warm and playful without sacrificing playback reliability. It has two hand-crafted themes — **Cream Bakery** and **Jelly Glass** — alongside the app mascot, Susu.
+
+<p align="center">
+  <img src="docs/screenshots/m13.2-cream-discover-covers.png" width="22%" alt="Cream Bakery · Discover" />
+  &nbsp;
+  <img src="docs/screenshots/m13.2-cream-player.png" width="22%" alt="Cream Bakery · Player" />
+  &nbsp;
+  <img src="docs/screenshots/m13-jelly-discover.png" width="22%" alt="Jelly Glass · Discover" />
+  &nbsp;
+  <img src="docs/screenshots/m13.2-jelly-player.png" width="22%" alt="Jelly Glass · Player" />
+</p>
+
+<a id="features"></a>
+## Features
+
+- **Plugin-based multi-source search & fallback**: searches songs and playlists across Kugou, QQ Music and NetEase Cloud Music, with duplicate merging and cross-source matching.
+- **Accounts & cloud playlists**: sign in to supported music platforms to sync cloud playlists, favorites and account data.
+- **Comments**: browse hot and latest comments with nested replies across NetEase Cloud Music, QQ Music and Kugou; logged-in users can post and delete their own comments, reply to nested comments on supported platforms, and like comments on NetEase Cloud Music.
+- **Private FM & daily recommendations**: independent station selection and playback with continuously refreshed recommendations.
+- **Word-by-word lyrics & posters**: KRC karaoke highlighting, tap-a-line to seek, swipe to skip, lyric offset calibration and three lyric poster styles.
+- **Real-time audio effects & headphone correction**: 10-band equalizer, low/high shelves, stereo width, preamp and limiter; 12 built-in presets, custom preset import/export and AutoEq profiles for 24 headphones.
+- **Offline playback**: automatic audio, cover and lyric caching; multi-select or whole-playlist batch downloads with pause, resume and retry. Downloaded tracks are kept and excluded from automatic cache eviction.
+- **Native audio core**: Android Kotlin + Media3 and iOS Swift + AVPlayer, with background playback, lock-screen controls, headset controls and Bluetooth lyrics.
+- **Two themes & Susu**: Cream Bakery and Jelly Glass, with light, dark and system modes.
+- **In-app updates**: check, download and verify new builds while keeping local data; Android opens the system installer, iOS hands off to the system share sheet.
+
+<a id="download"></a>
+## Download
+
+Installers are published on [GitHub Releases](https://github.com/YDGG123/kesong/releases) and [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases). Users in mainland China may prefer Gitee.
+
+| Platform (current release 1.0.15) | Package | Notes |
+| --- | --- | --- |
+| Android | [`arm64-v8a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-arm64-v8a.apk) | Most modern 64-bit phones · 14.0 MB |
+| Android | [`armeabi-v7a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-armeabi-v7a.apk) | Older 32-bit devices · 13.7 MB |
+| iOS | [Unsigned IPA](https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-unsigned.ipa) | 14.5 MB · install with a signing or sideloading tool |
+
+- Android 7.0+ (API 24+) and iOS 15.0+.
+- Checksums are available in [update.json](update.json) and on the Release pages; in-app updates verify file size and SHA-256 automatically.
+
+<a id="build"></a>
+## Build
+
+### Requirements
+
+- Flutter 3.50 / Dart 3.14
+- JDK 17
+- Android SDK 36 (minSdk 24)
+- macOS + Xcode (for iOS)
+
+### Check and run
+
+```bash
+flutter pub get
+flutter run
+bash scripts/check.sh
+```
+
+### Build Android release packages
+
+```bash
+bash scripts/build_release.sh
+```
+
+Outputs:
+
+- `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`
+- `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk`
+
+Android release signing reads `android/key.properties`, which is ignored by Git together with the keystore. For iOS, open `ios/Runner.xcworkspace` in Xcode, configure signing and archive; to build an unsigned IPA for personal use, package the build and install it with your preferred signing or sideloading tool.
+
+<a id="tech-stack"></a>
+## Tech Stack
+
+- Flutter 3.50 / Dart 3.14
+- State management: Riverpod 3
+- Routing: go_router 18
+- Native audio: Android Kotlin + Media3 / iOS Swift + AVPlayer
+- Local storage and encryption: `crypto`, `encrypt`, native Keychain / SharedPreferences
+
+## Project Layout
+
+```text
+lib/
+  app/            App entry, routing, theme tokens and global settings
+  core/           Shared widgets, haptics, local storage and app info
+  features/       search / player / account / library / settings / update / design
+android/          Kotlin native bridge, Media3 playback service and system integration
+ios/              Swift native playback core, cache, sharing and permission bridge
+docs/             Architecture, update notes and open-source references
+scripts/          Quality checks and release build scripts
+test/             Unit and UI flow tests
+```
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Roadmap and update history](docs/roadmap.md)
+- [Open-source references and licenses](docs/OPEN_SOURCE_REFERENCES.md)
+- [QQ Music login sources and license notes](docs/QQ_LOGIN_SOURCES.md)
+
+## Contributing
+
+Issues and pull requests are welcome. Before submitting code, run:
+
+```bash
+bash scripts/check.sh
+```
+
+Please do not commit account credentials, signing keys, `android/key.properties` or build artifacts. When reporting a bug, include your device model, OS version, steps to reproduce and screenshots where possible.
+
+<a id="license"></a>
+## License
+
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE).
+
+Kesong Music is an unofficial third-party client and is not affiliated with Kugou, QQ Music, NetEase Cloud Music or any other platform. Music and related content remain the property of their respective platforms and rights holders. Please comply with platform terms of service and local laws.
