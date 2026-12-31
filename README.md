@@ -14,6 +14,8 @@
 </p>
 
 <p align="center">
+  <a href="https://ydgg123.cv/">官网</a> ·
+  <a href="https://ydgg123.cv/gallery.html">界面画廊</a> ·
   <a href="#界面">界面</a> ·
   <a href="#功能亮点">功能亮点</a> ·
   <a href="#下载安装">下载安装</a> ·
@@ -39,7 +41,7 @@
   <img src="docs/screenshots/m13.2-jelly-player.png" width="22%" alt="琉璃果冻 · 播放" />
 </p>
 
-<p align="center"><sub>奶油烘焙 · 琉璃果冻</sub></p>
+<p align="center"><sub>奶油烘焙 · 琉璃果冻，两套主题四种心情。更多实机界面见 <a href="https://ydgg123.cv/gallery.html">官网界面画廊</a>。</sub></p>
 
 ## 功能亮点
 
@@ -125,6 +127,7 @@ test/              单元测试与界面流程测试
 
 ## 文档
 
+- [官网 · ydgg123.cv](https://ydgg123.cv/)
 - [架构说明](docs/architecture.md)
 - [更新记录](docs/roadmap.md)
 - [参考来源与许可说明](docs/OPEN_SOURCE_REFERENCES.md)

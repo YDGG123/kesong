@@ -14,6 +14,8 @@
 </p>
 
 <p align="center">
+  <a href="https://ydgg123.cv/">Website</a> ·
+  <a href="https://ydgg123.cv/gallery.html">Gallery</a> ·
   <a href="#demo">Demo</a> ·
   <a href="#features">Features</a> ·
   <a href="#download">Download</a> ·
@@ -40,6 +42,8 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
   &nbsp;
   <img src="docs/screenshots/m13.2-jelly-player.png" width="22%" alt="Jelly Glass · Player" />
 </p>
+
+<p align="center"><sub>Cream Bakery · Jelly Glass — two themes, four moods. See more real screenshots in the <a href="https://ydgg123.cv/gallery.html">website gallery</a>.</sub></p>
 
 <a id="features"></a>
 ## Features
@@ -125,6 +129,7 @@ test/             Unit and UI flow tests
 
 ## Documentation
 
+- [Website · ydgg123.cv](https://ydgg123.cv/)
 - [Architecture](docs/architecture.md)
 - [Roadmap and update history](docs/roadmap.md)
 - [Open-source references and licenses](docs/OPEN_SOURCE_REFERENCES.md)
