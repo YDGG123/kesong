@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../player/data/audio_format_guard.dart';
 import '../../player/data/community_resolvers.dart';
 import '../../player/data/kesong_http.dart';
 import '../../player/data/platform_adapters.dart';
@@ -254,6 +255,10 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
   var format = formatRaw is String && formatRaw.trim().isNotEmpty
       ? formatRaw.trim().toLowerCase()
       : 'mp3';
+  final encrypted = encryptedAudioFormat(url: url, format: format);
+  if (encrypted.isNotEmpty) {
+    throw SourceException('音源返回了加密音频格式（$encrypted），无法直接播放');
+  }
   final headers = <String, String>{};
   final headersRaw = raw['headers'];
   if (headersRaw is Map) {
@@ -281,27 +286,77 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
       ? viaLabelRaw.trim()
       : null;
 
+  final backups = <String>[];
+  final backupsRaw = raw['backupUrls'];
+  if (backupsRaw is List) {
+    for (final item in backupsRaw) {
+      if (item is! String) continue;
+      final candidate = item.trim();
+      if (candidate.isEmpty ||
+          candidate == url ||
+          backups.contains(candidate)) {
+        continue;
+      }
+      final parsed = Uri.tryParse(candidate);
+      if (parsed == null ||
+          !parsed.hasScheme ||
+          (parsed.scheme != 'http' && parsed.scheme != 'https') ||
+          encryptedAudioFormat(url: candidate).isNotEmpty) {
+        continue;
+      }
+      backups.add(candidate);
+      if (backups.length >= 8) break;
+    }
+  }
+
   final seconds = track.duration ?? 0;
+  var chosenUrl = url;
+  var chosenBackups = backups;
   // shim 已对返回的 URL 实测过码率时不再重复探测，避免起播多发一倍 Range 请求。
   final verifiedByPlugin = raw['bitrateVerified'] == true;
   if (!verifiedByPlugin && probe != null && seconds > 0) {
-    try {
-      final probed = await probe(
-        url,
-        seconds: seconds,
-        format: format,
-        headers: headers,
-      );
+    Future<PlayUrl?> tryProbe(String target) async {
+      try {
+        return await probe(
+          target,
+          seconds: seconds,
+          format: format,
+          headers: headers,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    PlayUrl? probed = await tryProbe(url);
+    if (probed == null && backups.isNotEmpty) {
+      // 主地址探测失败（超时、HTTP 错误、Content-Type 异常等）时，服务端给了
+      // 备用 CDN 就先试备用地址；最多试 2 个，避免坏链把起播拖太久。
+      for (final backup in backups.take(2)) {
+        final candidate = await tryProbe(backup);
+        if (candidate != null) {
+          chosenUrl = backup;
+          chosenBackups = backups
+              .where((item) => item != backup)
+              .toList(growable: false);
+          probed = candidate;
+          onTrace?.call(
+            '主地址探测失败，改用备用地址（${Uri.tryParse(backup)?.host ?? '备用'}）',
+          );
+          break;
+        }
+      }
+    }
+    if (probed != null) {
       // 实测码率优先于插件自报的名义码率（避免官方/脚本硬编码码率与实际文件不符）。
       if (probed.bitrate != null && probed.bitrate! > 0) {
         bitrate = probed.bitrate;
       }
       partial = partial || probed.partial;
       if (probed.format.isNotEmpty) format = probed.format;
-    } catch (_) {
-      // 探测失败（超时、HTTP 错误、Content-Type 异常等）不误杀链接：
-      // 保留候选交给竞速排序（未知码率排在明确高品之后、明确 128K 之前）。
     }
+    // 探测全部失败（超时、HTTP 错误、Content-Type 异常等）不误杀链接：
+    // 保留主地址和备用地址，交给后续起播看门狗重试。
   }
   if (bitrate != null && bitrate > 0 && bitrate < kMinPlayableAudioBitrate) {
     throw SourceException(
@@ -310,11 +365,12 @@ Future<PlayUrl> playUrlFromAudioSourceDto(
   }
   if (quality != null) onTrace?.call('实际音质：$quality');
   return PlayUrl(
-    url: url,
+    url: chosenUrl,
     format: format,
     bitrate: bitrate,
     headers: headers,
     partial: partial,
+    backupUrls: List<String>.unmodifiable(chosenBackups),
     lineSource: lineSource,
     lineLabel: lineLabel,
   );

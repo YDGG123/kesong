@@ -41,6 +41,7 @@ class AppSettings {
     this.swipeSwitchEnabled = true,
     this.lyricTextSize = LyricTextSize.standard,
     this.qualityPreference = AudioQualityPreference.high,
+    this.searchAuditionQuality,
     this.cacheLimitBytes = kDefaultCacheLimitBytes,
     this.accountPlaylistsExpanded = true,
     this.downloadWifiOnly = false,
@@ -59,6 +60,9 @@ class AppSettings {
   final bool swipeSwitchEnabled;
   final LyricTextSize lyricTextSize;
   final AudioQualityPreference qualityPreference;
+
+  /// 搜索页单独设置的播放音质；null 表示跟随全局 [qualityPreference]。
+  final AudioQualityPreference? searchAuditionQuality;
 
   /// 自动缓存上限（字节），只限制边听边缓存的自动缓存。
   final int cacheLimitBytes;
@@ -81,6 +85,8 @@ class AppSettings {
   /// 峰值限幅开关，与音效草稿保持同步。
   final bool audioEffectLimiter;
 
+  static const Object _unsetSearchAudition = Object();
+
   AppSettings copyWith({
     ThemeMode? themeMode,
     KesongThemeStyle? themeStyle,
@@ -89,6 +95,7 @@ class AppSettings {
     bool? swipeSwitchEnabled,
     LyricTextSize? lyricTextSize,
     AudioQualityPreference? qualityPreference,
+    Object? searchAuditionQuality = _unsetSearchAudition,
     int? cacheLimitBytes,
     bool? accountPlaylistsExpanded,
     bool? downloadWifiOnly,
@@ -105,6 +112,10 @@ class AppSettings {
       swipeSwitchEnabled: swipeSwitchEnabled ?? this.swipeSwitchEnabled,
       lyricTextSize: lyricTextSize ?? this.lyricTextSize,
       qualityPreference: qualityPreference ?? this.qualityPreference,
+      searchAuditionQuality:
+          identical(searchAuditionQuality, _unsetSearchAudition)
+          ? this.searchAuditionQuality
+          : searchAuditionQuality as AudioQualityPreference?,
       cacheLimitBytes: cacheLimitBytes ?? this.cacheLimitBytes,
       accountPlaylistsExpanded:
           accountPlaylistsExpanded ?? this.accountPlaylistsExpanded,
@@ -124,6 +135,7 @@ class AppSettings {
     'swipeSwitchEnabled': swipeSwitchEnabled,
     'lyricTextSize': lyricTextSize.name,
     'qualityPreference': qualityPreference.name,
+    'searchAuditionQuality': searchAuditionQuality?.name,
     'cacheLimitBytes': cacheLimitBytes,
     'accountPlaylistsExpanded': accountPlaylistsExpanded,
     'downloadWifiOnly': downloadWifiOnly,
@@ -153,6 +165,9 @@ class AppSettings {
     final effectPreset = json['audioEffectPresetId'];
     final effectWidth = json['audioEffectWidth'];
     final effectLimiter = json['audioEffectLimiter'];
+    final searchAudition = AudioQualityPreference.tryFromName(
+      json['searchAuditionQuality'],
+    );
     return AppSettings(
       themeMode: themeMode ?? ThemeMode.system,
       themeStyle: KesongThemeStyle.fromName(json['themeStyle']),
@@ -163,6 +178,7 @@ class AppSettings {
       qualityPreference: AudioQualityPreference.fromName(
         json['qualityPreference'],
       ),
+      searchAuditionQuality: searchAudition,
       cacheLimitBytes: normalizeCacheLimitBytes(json['cacheLimitBytes']),
       accountPlaylistsExpanded: playlistsExpanded is bool
           ? playlistsExpanded
@@ -207,6 +223,7 @@ class AppSettings {
         other.swipeSwitchEnabled == swipeSwitchEnabled &&
         other.lyricTextSize == lyricTextSize &&
         other.qualityPreference == qualityPreference &&
+        other.searchAuditionQuality == searchAuditionQuality &&
         other.cacheLimitBytes == cacheLimitBytes &&
         other.accountPlaylistsExpanded == accountPlaylistsExpanded &&
         other.downloadWifiOnly == downloadWifiOnly &&
@@ -225,6 +242,7 @@ class AppSettings {
     swipeSwitchEnabled,
     lyricTextSize,
     qualityPreference,
+    searchAuditionQuality,
     cacheLimitBytes,
     accountPlaylistsExpanded,
     downloadWifiOnly,
@@ -312,6 +330,14 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (state.qualityPreference == preference) return;
     _userChanged = true;
     state = state.copyWith(qualityPreference: preference);
+    _persist();
+  }
+
+  /// 搜索页单独设置的播放音质；传 null 恢复跟随全局设置。
+  void setSearchAuditionQuality(AudioQualityPreference? preference) {
+    if (state.searchAuditionQuality == preference) return;
+    _userChanged = true;
+    state = state.copyWith(searchAuditionQuality: preference);
     _persist();
   }
 

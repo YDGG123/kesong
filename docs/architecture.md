@@ -65,7 +65,7 @@ features/          按功能垂直切片
 
 ## 应用内整包更新
 
-- 正式包读取 Gitee 发布仓的 `update.json`，失败时自动回退 GitHub；`KESONG_UPDATE_MANIFEST_URL` 可注入逗号分隔列表覆盖。
+- 编译期分正式/开发通道（`KESONG_UPDATE_CHANNEL`）：正式包只读 Gitee 发布仓 `update.json`（失败回退 GitHub），开发包只读公开开发仓 `kesong-dev` 的 `update-dev.json`；`KESONG_UPDATE_MANIFEST_URL` 可注入逗号分隔列表覆盖。
 - 自动检查只做「自动检查 + 轻提醒 + 手动确认」：壳层冷启动首帧后 1.5 秒触发一次、回前台按间隔补查（正式 12 小时 / 开发 30 分钟），失败静默；发现新版只在「我的」tab、我的页顶部可关闭更新条、设置按钮圆点与关于卡行尾提示，发现页不出现更新横幅。
 - 安装包下载按 `url` → `mirrors` 顺序尝试，下载后强校验 `sha256`/`size`；主面板只显示最新 `notes`，旧版本从 `history` 的「查看更新历史」弹窗展示。Android 走 `FileProvider` + `ACTION_VIEW` 调系统安装器并处理安装权限；iOS 用 `UIActivityViewController` 分享 IPA 交给 TrollStore。
 

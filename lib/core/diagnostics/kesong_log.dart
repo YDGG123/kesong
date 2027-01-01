@@ -31,6 +31,7 @@ const Map<String, String> kKesongLogCategoryLabels = <String, String>{
   'playback': '播放',
   'resolve': '取流',
   'plugin': '插件',
+  'cache': '缓存',
   'update': '更新',
   'crash': '异常',
 };

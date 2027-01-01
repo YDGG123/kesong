@@ -114,11 +114,12 @@ export interface Playlist {
   id: string;
   name: string;
   coverUrl?: string;
+  /** 推荐歌单 / 公开歌单展示的作者或推荐语 */
   creator?: string;
   trackCount?: number;
   playCount?: number;
   description?: string;
-  /** 插件私有数据，UTF-8 ≤16 KB */
+  /** 插件私有数据，UTF-8 ≤16 KB；推荐歌单读曲目时由宿主原样回传 */
   data?: JsonObject;
   /** 账号歌单：缺省 true */
   isOwn?: boolean;
@@ -156,6 +157,8 @@ export interface AudioSourceDto {
   headers?: Record<string, string>;
   quality?: string;
   partial?: boolean;
+  /** 同一解析结果的备用音频直链，主地址拉流失败时宿主优先切到这些地址重试 */
+  backupUrls?: string[];
   bitrateVerified?: boolean;
 }
 
@@ -377,6 +380,13 @@ export interface RecommendationsCapability {
   getFmChannels(): Promise<FmChannel[]>;
   getFmTracks(channelId: string, optionId?: string): Promise<SongPage>;
   getRecommendationEntries?(): Promise<RecommendationEntry[]>;
+  /**
+   * 可选；返回当前账号的个性化推荐歌单（公开歌单 DTO）。
+   * 宿主在发现页「账号歌单」下方展示横向区块，点卡片时把该歌单 DTO 原样
+   * 交给本来源 `search@1.getPlaylistTracks(playlist, page, pageSize)` 读取曲目，
+   * 因此返回的 `id` 必须能被自己的 `getPlaylistTracks` 打开，平台私有参数放 `data`。
+   */
+  getRecommendedPlaylists?(): Promise<Playlist[]>;
   getFmOptions?(channelId: string): Promise<FmOption[]>;
   reportFmFeedback?(song: Song, report: JsonValue): Promise<void>;
 }

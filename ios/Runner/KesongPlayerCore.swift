@@ -352,7 +352,13 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
                     "duration": self.duration,
                 ])
             case .failed:
-                let message = observed.error?.localizedDescription ?? "音频加载失败"
+                let nsError = observed.error as NSError?
+                let message: String
+                if let error = nsError {
+                    message = "\(error.localizedDescription)（\(error.domain) \(error.code)）"
+                } else {
+                    message = "音频加载失败"
+                }
                 self.emit([
                     "type": "state",
                     "state": "error",

@@ -18,6 +18,8 @@ import '../../core/widgets/kesong_landscape_secondary.dart';
 import '../../core/widgets/kesong_page_header.dart';
 import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_pressable.dart';
+import '../announcement/announcement_controller.dart';
+import '../announcement/announcement_sheet.dart';
 import '../audio_effects/audio_effects_controller.dart';
 import '../plugins/manager/plugin_manager.dart';
 import '../player/models/quality_preference.dart';
@@ -48,6 +50,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final updateNoticeVersion = ref.watch(
       updateControllerProvider.select((state) => state.noticeVersion),
     );
+    final announcementUnreadCount = ref.watch(
+      announcementControllerProvider.select((state) => state.unreadCount),
+    );
     final pluginState = ref.watch(pluginManagerProvider);
     final pluginSubtitle = pluginState.runningCount > 0
         ? '已启用 ${pluginState.runningCount} 个'
@@ -70,6 +75,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         theme: theme,
         version: version,
         updateNoticeVersion: updateNoticeVersion,
+        announcementUnreadCount: announcementUnreadCount,
         pluginSubtitle: pluginSubtitle,
         audioEffectsDetail: audioEffectsDetail,
         audioEffectsEnabled: audioEffects.enabled,
@@ -257,6 +263,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Column(
                         children: <Widget>[
+                          _buildAnnouncementRow(
+                            context,
+                            colors,
+                            unreadCount: announcementUnreadCount,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
                           _SettingRow(
                             key: const ValueKey<String>('settings-website-row'),
                             icon: Icons.language_rounded,
@@ -407,6 +423,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     required ThemeData theme,
     required AppVersion version,
     required String? updateNoticeVersion,
+    required int announcementUnreadCount,
     required String pluginSubtitle,
     required String audioEffectsDetail,
     required bool audioEffectsEnabled,
@@ -612,6 +629,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Column(
             children: <Widget>[
+              _buildAnnouncementRow(
+                context,
+                colors,
+                unreadCount: announcementUnreadCount,
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
               _SettingRow(
                 key: const ValueKey<String>('settings-website-row'),
                 icon: Icons.language_rounded,
@@ -730,6 +753,45 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         children: panel,
       ),
     );
+  }
+
+  Widget _buildAnnouncementRow(
+    BuildContext context,
+    KesongColors colors, {
+    required int unreadCount,
+  }) {
+    return _SettingRow(
+      key: const ValueKey<String>('settings-announcements-row'),
+      icon: Icons.campaign_rounded,
+      iconBackground: colors.coolStart.withValues(
+        alpha: colors.isJelly ? 0.52 : 0.62,
+      ),
+      iconForeground: colors.coolInk,
+      title: '公告',
+      subtitle: '官方通知与更新',
+      highlighted: unreadCount > 0,
+      trailingWidget: unreadCount > 0
+          ? _AnnouncementUnreadPill(
+              key: const Key('settings-announcements-unread'),
+              count: unreadCount,
+            )
+          : null,
+      onTap: () => _openAnnouncements(context, ref),
+    );
+  }
+
+  Future<void> _openAnnouncements(BuildContext context, WidgetRef ref) async {
+    KesongHaptics.selection();
+    final result = await showAnnouncementSheet(context);
+    if (!context.mounted) return;
+    switch (result) {
+      case AnnouncementSheetResult.plugins:
+        context.push('/plugins');
+      case AnnouncementSheetResult.update:
+        await showUpdateSheet(context);
+      case null:
+        break;
+    }
   }
 
   Future<void> _openWebsite(BuildContext context, WidgetRef ref) async {
@@ -1866,20 +1928,30 @@ class _SettingRow extends StatelessWidget {
   const _SettingRow({
     super.key,
     this.icon,
+    this.iconBackground,
+    this.iconForeground,
     this.leading,
     required this.title,
     this.subtitle,
     this.trailingText,
+    this.trailingWidget,
     this.trailingEmphasis = false,
+    this.highlighted = false,
     this.onTap,
   });
 
   final IconData? icon;
+  final Color? iconBackground;
+  final Color? iconForeground;
   final Widget? leading;
   final String title;
   final String? subtitle;
   final String? trailingText;
+  final Widget? trailingWidget;
   final bool trailingEmphasis;
+
+  /// 有未读等重要提示时，行底加一层很淡的浅蓝渐变，不影响其它普通行。
+  final bool highlighted;
   final VoidCallback? onTap;
 
   @override
@@ -1887,7 +1959,26 @@ class _SettingRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
 
-    final content = Padding(
+    final content = Container(
+      decoration: highlighted
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(KesongRadius.md),
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                stops: const <double>[0.0, 0.86],
+                colors: <Color>[
+                  Color.alphaBlend(
+                    colors.coolStart.withValues(
+                      alpha: colors.isJelly ? 0.55 : 0.62,
+                    ),
+                    colors.surface,
+                  ),
+                  colors.surfaceAt(0),
+                ],
+              ),
+            )
+          : null,
       padding: const EdgeInsets.symmetric(
         horizontal: KesongSpace.md,
         vertical: 13,
@@ -1897,7 +1988,11 @@ class _SettingRow extends StatelessWidget {
           if (leading != null)
             leading!
           else if (icon != null)
-            _IconBadge(icon: icon!),
+            _IconBadge(
+              icon: icon!,
+              background: iconBackground,
+              foreground: iconForeground,
+            ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1911,6 +2006,7 @@ class _SettingRow extends StatelessWidget {
               ],
             ),
           ),
+          ?trailingWidget,
           if (trailingText != null)
             Text(
               trailingText!,
@@ -1937,12 +2033,57 @@ class _SettingRow extends StatelessWidget {
   }
 }
 
+class _AnnouncementUnreadPill extends StatelessWidget {
+  const _AnnouncementUnreadPill({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final label = count > 99 ? '99+ 条未读' : '$count 条未读';
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: colors.accentSoft,
+        borderRadius: BorderRadius.circular(KesongRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(
+              color: colors.accent,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.accentInk,
+              fontWeight: FontWeight.w800,
+              fontSize: 10.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _IconBadge extends StatelessWidget {
-  const _IconBadge({this.icon, this.glyph})
+  const _IconBadge({this.icon, this.glyph, this.background, this.foreground})
     : assert(icon != null || glyph != null);
 
   final IconData? icon;
   final Widget? glyph;
+  final Color? background;
+  final Color? foreground;
 
   @override
   Widget build(BuildContext context) {
@@ -1952,10 +2093,11 @@ class _IconBadge extends StatelessWidget {
       height: 34,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: colors.surfaceSoft,
+        color: background ?? colors.surfaceSoft,
         borderRadius: BorderRadius.circular(KesongRadius.sm),
       ),
-      child: glyph ?? Icon(icon!, size: 18, color: colors.accentInk),
+      child:
+          glyph ?? Icon(icon!, size: 18, color: foreground ?? colors.accentInk),
     );
   }
 }

@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/app/theme/theme.dart';
+import 'package:kesong/app/theme/tokens.dart';
+import 'package:kesong/core/diagnostics/kesong_log.dart';
 import 'package:kesong/core/storage/key_value_store.dart';
 import 'package:kesong/features/account/active_account.dart';
 import 'package:kesong/features/account/public_playlist_page.dart';
@@ -17,9 +20,11 @@ import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/engine/playback_clock.dart';
+import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/search_playlist.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
+import 'package:kesong/features/player/widgets/track_actions_sheet.dart';
 import 'package:kesong/features/plugins/capabilities/plugin_source_adapter.dart';
 import 'package:kesong/features/plugins/models/plugin_error.dart';
 import 'package:kesong/features/plugins/models/plugin_manifest.dart';
@@ -214,6 +219,7 @@ class _Harness {
     Widget home, {
     double width = 390,
     double height = 844,
+    ThemeData? theme,
   }) async {
     _setViewSize(tester, width, height);
     await tester.pumpWidget(
@@ -221,7 +227,7 @@ class _Harness {
         container: container,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: kesongLightTheme,
+          theme: theme ?? kesongLightTheme,
           home: Material(child: home),
         ),
       ),
@@ -1932,6 +1938,207 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('这张歌单太长'), findsOneWidget);
+    });
+  });
+
+  group('搜索播放音质与单曲指定 UI', () {
+    testWidgets('搜索页胶囊开四档弹层、更多菜单写单曲指定、下载导出按生效档位', (tester) async {
+      final kTrackA = _track(MusicSource.kugou, 'hashA', '稻香');
+      final kTrackB = _track(MusicSource.kugou, 'hashB', '晴天');
+      final catalog = MusicCatalog(
+        clients: {
+          MusicSource.kugou: FakeKugouClient(
+            onSearch: (keyword) async =>
+                SearchResult(tracks: <Track>[kTrackA, kTrackB], total: 2),
+          ),
+          MusicSource.qq: FakeSourceClient(MusicSource.qq),
+          MusicSource.kuwo: FakeSourceClient(MusicSource.kuwo),
+        },
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      final settings = harness.container.read(appSettingsProvider.notifier);
+      settings.setQualityPreference(AudioQualityPreference.high);
+      await harness.pump(
+        tester,
+        const Scaffold(body: SearchPage()),
+        width: 360,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byType(TextField).first);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).first, '晴天');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // 每行仍只有一个更多按钮，摘要行右侧是搜索音质胶囊。
+      expect(find.byType(TrackMoreButton), findsNWidgets(2));
+      expect(find.byKey(const Key('search-quality-entry')), findsOneWidget);
+      expect(find.text('搜索音质 · 跟随'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('search-quality-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-quality-sheet')), findsOneWidget);
+      expect(find.text('搜索播放音质'), findsOneWidget);
+      expect(
+        find.byKey(const Key('search-quality-option-follow')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('search-quality-option-standard')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('search-quality-option-high')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('search-quality-option-lossless')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('search-quality-option-lossless')));
+      await tester.pumpAndSettle();
+      expect(
+        harness.container.read(appSettingsProvider).searchAuditionQuality,
+        AudioQualityPreference.lossless,
+      );
+      expect(find.text('搜索音质 · 无损'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // 打开现有更多菜单：出现播放音质四档，原有操作都还在。
+      await tester.tap(find.byType(TrackMoreButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byKey(const Key('track-quality-block')), findsOneWidget);
+      expect(find.text('跟随搜索 · 无损'), findsOneWidget);
+      for (final label in <String>['下一首播放', '喜欢', '加入歌单', '下载', '导出歌曲']) {
+        expect(find.text(label), findsOneWidget, reason: '原有操作 $label 应保留');
+      }
+      expect(find.text('按无损导出'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('track-quality-option-standard')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const Key('track-actions-sheet')), findsNothing);
+      final player = harness.container.read(playerControllerProvider);
+      expect(player.queueOrigin, 'search');
+      expect(player.track?.id, kTrackA.id);
+      expect(player.pinnedQuality, <String, AudioQualityPreference>{
+        kTrackA.id: AudioQualityPreference.standard,
+      });
+      expect(player.playbackPreference, AudioQualityPreference.standard);
+      expect(player.qualityOrigin, PlaybackQualityOrigin.pinned);
+
+      // 再开菜单显示已指定，选择跟随搜索清除指定，回到搜索音质。
+      await tester.tap(find.byType(TrackMoreButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('已指定 · 标准'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('track-quality-option-follow')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final afterFollow = harness.container.read(playerControllerProvider);
+      expect(afterFollow.pinnedQuality, isEmpty);
+      expect(afterFollow.playbackPreference, AudioQualityPreference.lossless);
+      expect(afterFollow.qualityOrigin, PlaybackQualityOrigin.searchAudition);
+
+      // 单曲菜单下载按生效档位：全局是高品、搜索音质是无损，下载应解析无损。
+      final logBefore = KesongLog.instance.memoryCount;
+      await tester.tap(find.byType(TrackMoreButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.text('下载'));
+      await tester.pump();
+      for (var i = 0; i < 30; i += 1) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (harness.container
+                .read(cacheControllerProvider)
+                .entries[kTrackA.id] !=
+            null) {
+          break;
+        }
+      }
+      expect(
+        harness.container.read(cacheControllerProvider).entries[kTrackA.id],
+        isNotNull,
+      );
+      final downloadResolve = KesongLog.instance.entries
+          .skip(logBefore)
+          .where(
+            (entry) =>
+                entry.event == 'resolve.start' && entry.fields['title'] == '稻香',
+          )
+          .toList();
+      expect(downloadResolve, isNotEmpty);
+      expect(downloadResolve.last.fields['preference'], 'lossless');
+
+      // 导出确认卡以生效档位作为初始选中，卡内仍可临时改档。
+      await tester.tap(find.byType(TrackMoreButton).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.text('导出歌曲'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byKey(const Key('audio-export-sheet')), findsOneWidget);
+      expect(find.textContaining('优先无损，没有就依次降'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('audio-export-quality-standard')));
+      await tester.pump();
+      expect(find.textContaining('选较低码率'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('audio-export-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('搜索音质胶囊与更多菜单在横屏 926×428 和琉璃深色下不溢出', (tester) async {
+      final catalog = MusicCatalog(
+        clients: {
+          MusicSource.kugou: FakeKugouClient(
+            onSearch: (keyword) async => SearchResult(
+              tracks: <Track>[
+                _track(MusicSource.kugou, 'hashA', '稻香'),
+                _track(MusicSource.kugou, 'hashB', '晴天'),
+              ],
+              total: 2,
+            ),
+          ),
+          MusicSource.qq: FakeSourceClient(MusicSource.qq),
+          MusicSource.kuwo: FakeSourceClient(MusicSource.kuwo),
+        },
+      );
+      final harness = _Harness(catalog: catalog);
+      harness.cleanup(tester);
+      await harness.pump(
+        tester,
+        const Scaffold(body: SearchPage()),
+        width: 926,
+        height: 428,
+        theme: kesongThemeFor(KesongThemeStyle.jelly, Brightness.dark),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      final searchController = harness.container.read(
+        searchControllerProvider.notifier,
+      );
+      await searchController.setSource(MusicSource.kugou);
+      await searchController.submit('晴天');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-quality-entry')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('search-quality-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-quality-sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('search-quality-option-high')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byType(TrackMoreButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byKey(const Key('track-quality-block')), findsOneWidget);
+      expect(find.text('跟随搜索 · 高品'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

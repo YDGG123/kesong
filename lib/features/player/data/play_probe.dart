@@ -1,4 +1,5 @@
 import '../../plugins/lx/lx_stream_probe.dart';
+import 'audio_format_guard.dart';
 import '../models/track.dart';
 import 'kesong_http.dart';
 import 'source_models.dart';
@@ -17,6 +18,10 @@ Future<PlayUrl> probePlayUrl(
       !uri.hasScheme ||
       (uri.scheme != 'http' && uri.scheme != 'https')) {
     throw const SourceException('播放地址格式不对');
+  }
+  final encrypted = encryptedAudioFormat(url: raw, format: format);
+  if (encrypted.isNotEmpty) {
+    throw SourceException('音源返回了加密音频格式（$encrypted），无法直接播放');
   }
 
   final probe = await http.probe(uri, headers: headers);

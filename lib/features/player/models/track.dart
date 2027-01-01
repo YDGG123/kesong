@@ -354,11 +354,15 @@ class PlayUrl {
     this.bitrate,
     this.headers = const <String, String>{},
     this.partial = false,
+    this.backupUrls = const <String>[],
     this.lineSource,
     this.lineLabel,
   });
 
   final String url;
+
+  /// 同一解析结果里的备用音频直链（如酷狗接口返回的 backupUrl）。
+  final List<String> backupUrls;
   final String format;
   final int? bitrate;
   final Map<String, String> headers;

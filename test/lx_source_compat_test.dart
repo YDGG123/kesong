@@ -96,7 +96,7 @@ HostBridge _bridge(
   Map<String, dynamic> manifest,
   _FakeTransport transport, {
   bool lxAllowHttp = false,
-  int lxMaxConcurrent = 8,
+  int lxMaxConcurrent = 16,
   int lxMaxResponseBytes = 4 * 1024 * 1024,
   PluginCookieJar? cookies,
   List<String>? logs,
@@ -818,6 +818,39 @@ lx.send(lx.EVENT_NAMES.inited, {});
       );
       gate.complete();
       expect(((await slow) as Map<String, Object?>)['ok'], isTrue);
+    });
+
+    test('默认洛雪总并发为 16，9 个不同主机的并发请求不再被旧上限 8 拒绝', () async {
+      final gates = <Completer<void>>[];
+      final transport = _FakeTransport((req) async {
+        final gate = Completer<void>();
+        gates.add(gate);
+        await gate.future;
+        return _resp(200, body: '{"ok":true}');
+      });
+      final bridge = _bridge(_lxManifestMap(), transport, lxAllowHttp: true);
+      expect(bridge.lxMaxConcurrent, 16);
+      final futures = List<Future<Object?>>.generate(
+        9,
+        (i) => bridge.handle(
+          HostRequest(
+            id: i + 1,
+            name: 'lx.fetch',
+            args: <Object?>['https://h$i.example.com/a'],
+          ),
+        ),
+      );
+      for (var i = 0; i < 20 && transport.requests.length < 9; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(transport.requests, hasLength(9));
+      for (final gate in gates) {
+        gate.complete();
+      }
+      final results = await Future.wait(futures);
+      for (final raw in results) {
+        expect((raw! as Map<String, Object?>)['ok'], isTrue);
+      }
     });
 
     test('缺少 net 权限时拒绝', () async {

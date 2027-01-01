@@ -7,20 +7,25 @@ import 'plugin_http_transport.dart';
 /// 风控冷却时抛出的错误文案前缀（也供播放器失败链路识别，跳过原地立即重试）。
 const String kUpstreamCooldownErrorPrefix = '上游接口风控冷却中';
 
-/// 上游触发全局限速时的错误文案。
-const String kUpstreamRateLimitError = '上游接口繁忙，请求过于频繁';
+/// 本地上游并发限流时的错误文案（区别于上游 429 / 风控冷却）。
+const String kUpstreamRateLimitError = '同一上游并发已达上限（本地限流），请稍后再试';
+
+/// 兼容旧日志/旧错误串的限流文案。
+const String _legacyUpstreamRateLimitError = '上游接口繁忙，请求过于频繁';
 
 /// 判断错误信息是否属于上游限流/风控冷却类失败。
 bool isUpstreamThrottleMessage(String? message) {
   if (message == null || message.isEmpty) return false;
   return message.contains(kUpstreamCooldownErrorPrefix) ||
       message.contains(kUpstreamRateLimitError) ||
+      message.contains(_legacyUpstreamRateLimitError) ||
       message.contains('账号被风控') ||
       message.contains('cookie异常');
 }
 
 class _UpstreamHostPolicy {
   const _UpstreamHostPolicy({
+    required this.key,
     required this.maxConcurrent,
     required this.burst,
     required this.refillPerSecond,
@@ -28,8 +33,11 @@ class _UpstreamHostPolicy {
     required this.maxCooldown,
     this.minStartInterval = Duration.zero,
     this.cookieRiskCooldown = Duration.zero,
+    this.handleRiskMessages = true,
   });
 
+  /// 共享状态桶的键：同一策略域名（含其子域）共用一份并发、令牌桶与冷却。
+  final String key;
   final int maxConcurrent;
   final int burst;
   final double refillPerSecond;
@@ -41,6 +49,9 @@ class _UpstreamHostPolicy {
 
   /// Cookie/账号级风控专用冷却时长（>0 时生效）：凭据失效不是降速能恢复的，
   final Duration cookieRiskCooldown;
+
+  /// 是否为显式高风险策略：只有显式策略解析风控文案、做在途合并与长冷却；
+  final bool handleRiskMessages;
 }
 
 class _HostThrottleState {
@@ -67,11 +78,15 @@ class PluginUpstreamThrottle {
   /// 默认全 App 共享单例，让洛雪脚本与普通插件共用同一份上游预算。
   static final PluginUpstreamThrottle shared = PluginUpstreamThrottle();
 
+  /// 未列入高风险策略表的普通主机：只限制同一 host 的并发数，不做间隔/令牌桶限速。
+  static const int _defaultMaxConcurrent = 6;
+
   static final Map<String, _UpstreamHostPolicy> _hostPolicies =
       <String, _UpstreamHostPolicy>{
         // vkeys 对并发极敏感（多个洛雪脚本都会内置调用）：串行单发 + 最小间隔，
         // 配合 dedupKey 在途合并，避免多脚本并发把同一上游打到风控封号。
         'vkeys.cn': _UpstreamHostPolicy(
+          key: 'vkeys.cn',
           maxConcurrent: 1,
           burst: 1,
           refillPerSecond: 2.5,
@@ -80,7 +95,49 @@ class PluginUpstreamThrottle {
           baseCooldown: const Duration(seconds: 120),
           maxCooldown: const Duration(seconds: 300),
         ),
+        // 平台开放接口风控较严：按平台策略域名共享状态（子域共用一份并发与冷却），
+        // 并发 3、短最小间隔、普通冷却 60s→120s→180s，Cookie/账号级风控 10 分钟。
+        'y.qq.com': _UpstreamHostPolicy(
+          key: 'y.qq.com',
+          maxConcurrent: 3,
+          burst: 3,
+          refillPerSecond: 1.5,
+          minStartInterval: Duration(milliseconds: 120),
+          cookieRiskCooldown: Duration(minutes: 10),
+          baseCooldown: const Duration(seconds: 60),
+          maxCooldown: const Duration(seconds: 180),
+        ),
+        'music.163.com': _UpstreamHostPolicy(
+          key: 'music.163.com',
+          maxConcurrent: 3,
+          burst: 4,
+          refillPerSecond: 2.0,
+          minStartInterval: Duration(milliseconds: 100),
+          cookieRiskCooldown: Duration(minutes: 10),
+          baseCooldown: const Duration(seconds: 60),
+          maxCooldown: const Duration(seconds: 180),
+        ),
+        'kugou.com': _UpstreamHostPolicy(
+          key: 'kugou.com',
+          maxConcurrent: 3,
+          burst: 4,
+          refillPerSecond: 2.0,
+          minStartInterval: Duration(milliseconds: 80),
+          cookieRiskCooldown: Duration(minutes: 10),
+          baseCooldown: const Duration(seconds: 60),
+          maxCooldown: const Duration(seconds: 180),
+        ),
       };
+
+  static _UpstreamHostPolicy _defaultPolicy(String host) => _UpstreamHostPolicy(
+    key: host,
+    maxConcurrent: _defaultMaxConcurrent,
+    burst: 1 << 30,
+    refillPerSecond: 1000000,
+    baseCooldown: const Duration(seconds: 60),
+    maxCooldown: const Duration(seconds: 300),
+    handleRiskMessages: false,
+  );
 
   final DateTime Function() _clock;
   final Future<void> Function(Duration) _sleep;
@@ -108,26 +165,32 @@ class PluginUpstreamThrottle {
     return null;
   }
 
-  _HostThrottleState _stateOf(String host) =>
-      _states.putIfAbsent(host, _HostThrottleState.new);
+  _HostThrottleState _stateOf(String stateKey) =>
+      _states.putIfAbsent(stateKey, _HostThrottleState.new);
 
-  /// 当前域名的剩余冷却时间；不在冷却中返回 `null`。
+  static String _stateKeyForHost(String host) {
+    final lower = host.toLowerCase();
+    return _policyForHost(lower)?.key ?? lower;
+  }
+
+  /// 当前域名所属策略桶的剩余冷却时间；不在冷却中返回 `null`。
   Duration? cooldownRemaining(Uri uri) {
-    final state = _states[uri.host.toLowerCase()];
+    final state = _states[_stateKeyForHost(uri.host)];
     final until = state?.cooldownUntil;
     if (until == null) return null;
     final remain = until.difference(_clock());
     return remain.inMicroseconds > 0 ? remain : null;
   }
 
-  /// 测试或恢复用：清空指定域名冷却与限速状态（不传 host 清空全部）。
+  /// 测试或恢复用：清空指定域名所属策略桶的冷却与限速状态（不传 host 清空全部）。
   void reset([String? host]) {
     if (host == null) {
       _states.clear();
       _inFlight.clear();
     } else {
-      _states.remove(host.toLowerCase());
-      final prefix = '${host.toLowerCase()}\n';
+      final key = _stateKeyForHost(host);
+      _states.remove(key);
+      final prefix = '$key\n';
       _inFlight.removeWhere((key, _) => key.startsWith(prefix));
     }
   }
@@ -183,28 +246,12 @@ class PluginUpstreamThrottle {
     String? dedupKey,
   }) async {
     final host = uri.host.toLowerCase();
-    final policy = _policyForHost(host);
-    if (policy == null) {
-      // 非重点限流域：仅对 HTTP 429 做冷却保护，不做令牌桶限速。
-      final existingCooldown = cooldownRemaining(uri);
-      if (existingCooldown != null) {
-        throw PluginException(
-          PluginErrorCodes.network,
-          '$kUpstreamCooldownErrorPrefix（${uri.host}，约 ${existingCooldown.inSeconds + 1}s 后恢复）',
-        );
-      }
-      final response = await send();
-      if (response.status == 429) {
-        final duration = _cooldownDurationFrom(response);
-        final alreadyCooling = cooldownRemaining(uri) != null;
-        _enterCooldown(host, duration, policy: null, escalate: !alreadyCooling);
-        if (!alreadyCooling) onCooldownStarted?.call(duration);
-      }
-      return response;
-    }
+    final explicitPolicy = _policyForHost(host);
+    final policy = explicitPolicy ?? _defaultPolicy(host);
 
-    if (dedupKey != null && dedupKey.isNotEmpty) {
-      final inFlightKey = '$host\n$dedupKey';
+    // 在途合并只对显式高风险策略域名生效（普通域名仍按各自请求独立发出）。
+    if (explicitPolicy != null && dedupKey != null && dedupKey.isNotEmpty) {
+      final inFlightKey = '${policy.key}\n$dedupKey';
       final existing = _inFlight[inFlightKey];
       if (existing != null) {
         return await existing;
@@ -239,8 +286,7 @@ class PluginUpstreamThrottle {
     Future<PluginHttpResponseData> Function() send, {
     void Function(Duration cooldown)? onCooldownStarted,
   }) async {
-    final host = uri.host.toLowerCase();
-    final state = _stateOf(host);
+    final state = _stateOf(policy.key);
     if (state.tokens < 0) {
       state.tokens = (burstOverride ?? policy.burst).toDouble();
     }
@@ -292,8 +338,12 @@ class PluginUpstreamThrottle {
 
     try {
       final response = await send();
-      if (isRiskResponse(response)) {
+      final isLimitedRisk =
+          response.status == 429 ||
+          (policy.handleRiskMessages && isRiskResponse(response));
+      if (isLimitedRisk) {
         final accountRisk =
+            policy.handleRiskMessages &&
             policy.cookieRiskCooldown > Duration.zero &&
             isAccountRiskResponse(response);
         final duration = accountRisk
@@ -303,14 +353,14 @@ class PluginUpstreamThrottle {
             : _nextCooldown(policy, state);
         final alreadyCooling = cooldownRemaining(uri) != null;
         _enterCooldown(
-          host,
+          policy.key,
           duration,
-          policy: policy,
           escalate: !alreadyCooling,
-          escalateLevel: !accountRisk,
+          escalateLevel: policy.handleRiskMessages && !accountRisk,
         );
         if (!alreadyCooling) onCooldownStarted?.call(duration);
-      } else if (response.status >= 200 &&
+      } else if (policy.handleRiskMessages &&
+          response.status >= 200 &&
           response.status < 300 &&
           cooldownRemaining(uri) == null) {
         // 冷却结束后的正常返回说明上游已恢复，清零退避级数。
@@ -342,14 +392,13 @@ class PluginUpstreamThrottle {
   }
 
   void _enterCooldown(
-    String host,
+    String stateKey,
     Duration duration, {
-    required _UpstreamHostPolicy? policy,
     bool escalate = true,
     bool escalateLevel = true,
   }) {
     if (!escalate) return;
-    final state = _stateOf(host);
+    final state = _stateOf(stateKey);
     final now = _clock();
     state.cooldownUntil = now.add(duration);
     if (escalateLevel) {

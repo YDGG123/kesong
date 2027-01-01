@@ -22,13 +22,17 @@ import '../models/cache_models.dart';
 /// 导出歌曲的完整流程：确认音质与预计来源 → 逐首准备缓存 → 交给原生导出。
 Future<void> showAudioExportFlow(
   BuildContext context,
-  List<Track> tracks,
-) async {
+  List<Track> tracks, {
+  AudioQualityPreference? initialPreference,
+}) async {
   if (tracks.isEmpty) return;
   final container = ProviderScope.containerOf(context, listen: false);
   final prepared = await showKesongSheet<PreparedAudioExport>(
     context: context,
-    builder: (_) => _AudioExportSheet(tracks: List<Track>.of(tracks)),
+    builder: (_) => _AudioExportSheet(
+      tracks: List<Track>.of(tracks),
+      initialPreference: initialPreference,
+    ),
   );
   if (prepared == null || !context.mounted) return;
   await _dispatchExport(context, container, prepared);
@@ -114,9 +118,10 @@ class PreparedAudioExport {
 }
 
 class _AudioExportSheet extends ConsumerStatefulWidget {
-  const _AudioExportSheet({required this.tracks});
+  const _AudioExportSheet({required this.tracks, this.initialPreference});
 
   final List<Track> tracks;
+  final AudioQualityPreference? initialPreference;
 
   @override
   ConsumerState<_AudioExportSheet> createState() => _AudioExportSheetState();
@@ -133,7 +138,9 @@ class _AudioExportSheetState extends ConsumerState<_AudioExportSheet> {
   @override
   void initState() {
     super.initState();
-    _preference = ref.read(appSettingsProvider).qualityPreference;
+    _preference =
+        widget.initialPreference ??
+        ref.read(appSettingsProvider).qualityPreference;
     _total = widget.tracks.length;
   }
 
@@ -565,32 +572,37 @@ class _QualityChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
-    return KesongPressable(
-      key: Key('audio-export-quality-${preference.name}'),
-      onTap: onTap,
-      haptic: false,
-      scale: 0.96,
-      child: AnimatedContainer(
-        duration: KesongMotion.fast,
-        height: KesongTouch.minTarget,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? colors.accentSoft : colors.surfaceSoft,
-          borderRadius: BorderRadius.circular(KesongRadius.pill),
-          border: Border.all(
-            color: selected
-                ? colors.accent.withValues(alpha: 0.55)
-                : colors.lineSoft,
-            width: selected ? 1.4 : 1,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '导出音质：$_shortLabel',
+      child: KesongPressable(
+        key: Key('audio-export-quality-${preference.name}'),
+        onTap: onTap,
+        haptic: false,
+        scale: 0.96,
+        child: AnimatedContainer(
+          duration: KesongMotion.fast,
+          height: KesongTouch.minTarget,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? colors.accentSoft : colors.surfaceSoft,
+            borderRadius: BorderRadius.circular(KesongRadius.pill),
+            border: Border.all(
+              color: selected
+                  ? colors.accent.withValues(alpha: 0.55)
+                  : colors.lineSoft,
+              width: selected ? 1.4 : 1,
+            ),
           ),
-        ),
-        child: Text(
-          _shortLabel,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: selected ? colors.accentInk : colors.inkSoft,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          child: Text(
+            _shortLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? colors.accentInk : colors.inkSoft,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            ),
           ),
         ),
       ),

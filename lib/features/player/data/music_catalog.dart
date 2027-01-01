@@ -209,6 +209,7 @@ class MusicCatalog {
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
+    Set<String> skipResolverNames = const <String>{},
     AudioQualityPreference preference = AudioQualityPreference.lossless,
     bool Function(MusicSource source)? preferOfficialFor,
     bool Function(Track track)? officialLastFor,
@@ -234,6 +235,7 @@ class MusicCatalog {
         'alts': track.alts.length,
         'resolvers': resolvers.length,
         'skip': skip.map((source) => source.id).toList(growable: false),
+        'skipResolvers': skipResolverNames.toList(growable: false),
       },
       attemptId: attemptId,
     );
@@ -252,6 +254,7 @@ class MusicCatalog {
         track,
         initialTried: tried,
         errors: errors,
+        skipResolverNames: skipResolverNames,
         preferOfficialFor: preferOfficialFor,
         onPreferredOfficialFailed: onPreferredOfficialFailed,
         attemptId: attemptId,
@@ -280,6 +283,7 @@ class MusicCatalog {
       trace: trace,
       errors: errors,
       preference: preference,
+      skipResolverNames: skipResolverNames,
       preferOfficialFor: preferOfficialFor,
       officialLastFor: officialLastFor,
       onPreferredOfficialFailed: onPreferredOfficialFailed,
@@ -311,6 +315,7 @@ class MusicCatalog {
         track,
         preference,
         trace: trace,
+        skipResolverNames: skipResolverNames,
         attemptId: attemptId,
       );
       if (cross != null) {
@@ -344,6 +349,7 @@ class MusicCatalog {
         trace: trace,
         errors: errors,
         preference: preference,
+        skipResolverNames: skipResolverNames,
         preferOfficialFor: preferOfficialFor,
         officialLastFor: officialLastFor,
         onPreferredOfficialFailed: onPreferredOfficialFailed,
@@ -476,6 +482,7 @@ class MusicCatalog {
     Track track, {
     required Set<MusicSource> initialTried,
     required List<String> errors,
+    Set<String> skipResolverNames = const <String>{},
     bool Function(MusicSource source)? preferOfficialFor,
     void Function(MusicSource source)? onPreferredOfficialFailed,
     String? attemptId,
@@ -563,6 +570,7 @@ class MusicCatalog {
               trace: trace,
               errors: errors,
               preference: AudioQualityPreference.lossless,
+              skipResolverNames: skipResolverNames,
               preferOfficialFor: preferOfficialFor,
               onPreferredOfficialFailed: onPreferredOfficialFailed,
               attemptId: attemptId,
@@ -615,6 +623,7 @@ class MusicCatalog {
                 preferOfficial: false,
                 maxResolvers: 2,
                 raceTimeoutOverride: raceTimeout,
+                skipResolverNames: skipResolverNames,
                 attemptId: attemptId,
                 onOfficialFallback: onOfficialFallback,
               );
@@ -702,6 +711,7 @@ class MusicCatalog {
   List<CommunityResolver> _lineResolversFor(
     MusicSource target, {
     List<String>? skippedCooling,
+    Set<String> skipResolverNames = const <String>{},
   }) {
     final matchedIndices = <int>[];
     for (var i = 0; i < resolvers.length; i++) {
@@ -711,6 +721,7 @@ class MusicCatalog {
           ? (resolver as OpenCommunityResolver).accepts(target)
           : resolver.supports.contains(target);
       if (!accepts) continue;
+      if (skipResolverNames.contains(resolver.name)) continue;
       final cooling = switch (resolver) {
         UpstreamCooldownAwareResolver aware => aware.isUpstreamCoolingDown,
         _ => false,
@@ -732,6 +743,7 @@ class MusicCatalog {
     Track origin,
     AudioQualityPreference preference, {
     required List<String> trace,
+    Set<String> skipResolverNames = const <String>{},
     String? attemptId,
   }) async {
     if (crossPlatformTimeout <= Duration.zero ||
@@ -748,7 +760,11 @@ class MusicCatalog {
     final candidates = <MusicSource, Track>{};
 
     List<CommunityResolver> providersFor(MusicSource target) =>
-        _lineResolversFor(target, skippedCooling: skippedCooling);
+        _lineResolversFor(
+          target,
+          skippedCooling: skippedCooling,
+          skipResolverNames: skipResolverNames,
+        );
 
     log.info(
       'resolve',
@@ -920,6 +936,7 @@ class MusicCatalog {
         candidate,
         preference,
         preferOfficial: false,
+        skipResolverNames: skipResolverNames,
         attemptId: attemptId,
         raceTimeoutOverride: remaining,
         includeOfficial: false,
@@ -1154,6 +1171,7 @@ class MusicCatalog {
     required List<String> trace,
     required List<String> errors,
     required AudioQualityPreference preference,
+    Set<String> skipResolverNames = const <String>{},
     bool Function(MusicSource source)? preferOfficialFor,
     bool Function(Track track)? officialLastFor,
     void Function(MusicSource source)? onPreferredOfficialFailed,
@@ -1174,6 +1192,7 @@ class MusicCatalog {
         preferOfficial: preferOfficialFor?.call(target.source) ?? false,
         deferOfficial: officialLastFor?.call(target) ?? false,
         onPreferredOfficialFailed: onPreferredOfficialFailed,
+        skipResolverNames: skipResolverNames,
         attemptId: attemptId,
         raceTimeoutOverride: raceTimeoutOverride,
         onOfficialFallback: onOfficialFallback,
@@ -1211,6 +1230,7 @@ class MusicCatalog {
     required bool preferOfficial,
     bool deferOfficial = false,
     void Function(MusicSource source)? onPreferredOfficialFailed,
+    Set<String> skipResolverNames = const <String>{},
     String? attemptId,
     int? maxResolvers,
     Duration? raceTimeoutOverride,
@@ -1250,6 +1270,25 @@ class MusicCatalog {
       if (cooling) coolingSkipped.add(resolver.name);
       return cooling;
     });
+    final retrySkipped = <String>[];
+    matchedResolvers.removeWhere((resolver) {
+      final skip = skipResolverNames.contains(resolver.name);
+      if (skip) retrySkipped.add(resolver.name);
+      return skip;
+    });
+    if (retrySkipped.isNotEmpty) {
+      log.info(
+        'resolve',
+        'resolve.retry_skip',
+        message: '重试本次播放，跳过上次失败的解析器：${retrySkipped.join('、')}',
+        fields: <String, Object?>{
+          'source': target.source.id,
+          'skipped': retrySkipped,
+          'remainingResolvers': matchedResolvers.length,
+        },
+        attemptId: attemptId,
+      );
+    }
     if (coolingSkipped.isNotEmpty) {
       log.info(
         'resolve',

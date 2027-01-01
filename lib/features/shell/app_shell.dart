@@ -11,6 +11,7 @@ import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_bottom_nav.dart';
 import '../../core/widgets/kesong_responsive.dart';
 import '../player/widgets/mini_player.dart';
+import '../announcement/announcement_controller.dart';
 import '../plugins/manager/plugin_update_notice.dart';
 import '../update/update_controller.dart';
 
@@ -39,6 +40,7 @@ class _AppShellState extends ConsumerState<AppShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(ref.read(announcementControllerProvider.notifier).bootstrap());
     unawaited(
       ref.read(pluginUpdateNoticeControllerProvider.notifier).bootstrap(),
     );
@@ -61,6 +63,11 @@ class _AppShellState extends ConsumerState<AppShell>
             .read(pluginUpdateNoticeControllerProvider.notifier)
             .autoCheckIfDue(coldStart: true),
       );
+      unawaited(
+        ref
+            .read(announcementControllerProvider.notifier)
+            .autoCheckIfDue(coldStart: true),
+      );
     });
   }
 
@@ -71,6 +78,9 @@ class _AppShellState extends ConsumerState<AppShell>
     unawaited(ref.read(updateControllerProvider.notifier).autoCheckIfDue());
     unawaited(
       ref.read(pluginUpdateNoticeControllerProvider.notifier).autoCheckIfDue(),
+    );
+    unawaited(
+      ref.read(announcementControllerProvider.notifier).autoCheckIfDue(),
     );
   }
 
@@ -90,6 +100,9 @@ class _AppShellState extends ConsumerState<AppShell>
     final hasPluginUpdateNotice = ref.watch(
       pluginUpdateNoticeProvider.select((updates) => updates.isNotEmpty),
     );
+    final hasAnnouncementUnread = ref.watch(
+      announcementControllerProvider.select((state) => state.hasUnread),
+    );
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final compactLandscape = kesongIsCompactLandscape(context);
     final navItems = <KesongNavItem>[
@@ -102,7 +115,8 @@ class _AppShellState extends ConsumerState<AppShell>
         label: '我的',
         icon: Icons.favorite_border_rounded,
         activeIcon: Icons.favorite_rounded,
-        showBadge: hasUpdateNotice || hasPluginUpdateNotice,
+        showBadge:
+            hasUpdateNotice || hasPluginUpdateNotice || hasAnnouncementUnread,
       ),
     ];
     void selectBranch(int index) => navigationShell.goBranch(

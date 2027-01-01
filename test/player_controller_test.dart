@@ -42,6 +42,7 @@ class _Harness {
     FakeKugouClient? kugou,
     FakeSourceClient? qq,
     FakeSourceClient? kuwo,
+    Duration? startupTimeout,
   }) : store = store ?? MemoryKeyValueStore(),
        engine = engine ?? FakePlayerEngine(),
        kugou = kugou ?? FakeKugouClient(),
@@ -53,6 +54,8 @@ class _Harness {
         keyValueStoreProvider.overrideWithValue(this.store),
         playbackClockProvider.overrideWithValue(clock),
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        if (startupTimeout != null)
+          playbackStartupTimeoutProvider.overrideWithValue(startupTimeout),
         playerEngineProvider.overrideWithValue(this.engine),
         musicCatalogProvider.overrideWithValue(
           buildTestCatalog(kugou: this.kugou, qq: this.qq, kuwo: this.kuwo),
@@ -321,6 +324,79 @@ void main() {
     expect(h.state.status, PlaybackStatus.playing);
     expect(h.state.errorMessage, isNull);
     h.dispose();
+  });
+
+  test('播放内核加载失败后，原地重试会跳过刚失败的解析器并换下一个', () async {
+    final store = MemoryKeyValueStore();
+    final engine = FakePlayerEngine();
+    final clock = PlaybackClock(nowMicros: () => 0);
+    final kugou = FakeKugouClient(
+      onResolve: (_) async => throw const SourceException('官方源无可用播放地址'),
+    );
+    var badCalls = 0;
+    var goodCalls = 0;
+    final catalog = MusicCatalog(
+      clients: <MusicSource, MusicSourceClient>{MusicSource.kugou: kugou},
+      resolvers: <CommunityResolver>[
+        _TestResolver(
+          name: '墨澜聚合音源',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) async {
+            badCalls++;
+            return const PlayUrl(
+              url: 'https://cdn.test/bad.flac',
+              format: 'flac',
+              bitrate: 1000000,
+            );
+          },
+        ),
+        _TestResolver(
+          name: '煎饼搜',
+          supports: <MusicSource>{MusicSource.kugou},
+          onResolve: (_) async {
+            goodCalls++;
+            // 首次竞速故意慢一点，让“墨澜”先被选中并在内核加载时失败。
+            await Future<void>.delayed(const Duration(milliseconds: 40));
+            return const PlayUrl(
+              url: 'https://cdn.test/good.flac',
+              format: 'flac',
+              bitrate: 1000000,
+            );
+          },
+        ),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyValueStoreProvider.overrideWithValue(store),
+        playbackClockProvider.overrideWithValue(clock),
+        playbackRetryDelayProvider.overrideWithValue(Duration.zero),
+        playerEngineProvider.overrideWithValue(engine),
+        musicCatalogProvider.overrideWithValue(catalog),
+      ],
+    );
+    addTearDown(container.dispose);
+    engine.loadErrorFor = (request) =>
+        request.url.contains('bad.flac') ? 'Cannot Open' : null;
+
+    final controller = container.read(playerControllerProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    await controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+
+    expect(engine.loads.map((r) => r.url).toList(), <String>[
+      'https://cdn.test/bad.flac',
+      'https://cdn.test/good.flac',
+    ]);
+    expect(goodCalls, 2); // 首次竞速发起一次（输给墨澜），重试只再调煎饼搜一次
+    expect(badCalls, 1); // 重试跳过墨澜，不再重复选坏源
+    final state = container.read(playerControllerProvider);
+    expect(state.status, PlaybackStatus.playing);
+    expect(state.errorMessage, isNull);
+    expect(state.resolverName, '煎饼搜');
   });
 
   test('播放中引擎报错会先原地重试一次，恢复后留在当前曲', () async {
@@ -1917,6 +1993,346 @@ void main() {
       ),
     );
     await Future<void>.delayed(Duration.zero);
+  });
+
+  test('起播看门狗：取流成功但一直没进度时自动重试，并切到备用地址', () async {
+    final h = _Harness(startupTimeout: const Duration(milliseconds: 40));
+    await h.boot();
+    const primary = 'https://bad-cdn.test/audio/hashA.mp3?sign=1';
+    const backup = 'https://backup-cdn.test/audio/hashA.mp3?sign=2';
+    var resolveCount = 0;
+    h.kugou.onResolve = (_) async {
+      resolveCount += 1;
+      return const PlayUrl(
+        url: primary,
+        backupUrls: <String>[backup],
+        format: 'mp3',
+        bitrate: 320000,
+      );
+    };
+
+    await h.controller.playTrack(kTrackA, queue: <Track>[kTrackA, kTrackB]);
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.engine.loads.single.url, primary);
+
+    // 内核一直不吐真实进度（模拟 AVPlayer 卡在等待数据且不报错）。
+    for (var i = 0; i < 80 && h.engine.loads.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await h.flush();
+    expect(h.engine.loads, hasLength(2));
+    expect(h.engine.loads.last.url, backup);
+    expect(resolveCount, 2);
+    final logs = KesongLog.instance.entries
+        .map((entry) => entry.event)
+        .toList();
+    expect(logs, contains('playback.startup.timeout'));
+    expect(logs, contains('playback.stream.switch_backup'));
+    h.dispose();
+  });
+
+  test('起播看门狗：真实播放进度到达后不触发重试', () async {
+    final before = KesongLog.instance.memoryCount;
+    final h = _Harness(startupTimeout: const Duration(milliseconds: 60));
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 0.5, duration: 223, playing: true),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await h.flush();
+    expect(h.engine.loads, hasLength(1));
+    expect(h.state.status, PlaybackStatus.playing);
+    final events = KesongLog.instance.entries
+        .skip(before)
+        .map((entry) => entry.event)
+        .toList();
+    expect(
+      events,
+      containsAll(<String>['playback.engine.ready', 'playback.engine.started']),
+    );
+    expect(events, isNot(contains('playback.startup.timeout')));
+    h.dispose();
+  });
+
+  test('起播看门狗：用户主动暂停后不判失败；恢复播放后重新计时', () async {
+    final before = KesongLog.instance.memoryCount;
+    final h = _Harness(startupTimeout: const Duration(milliseconds: 50));
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    await h.controller.toggle();
+    expect(h.state.status, PlaybackStatus.paused);
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    await h.flush();
+    expect(h.engine.loads, hasLength(1));
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(
+      KesongLog.instance.entries.skip(before).map((entry) => entry.event),
+      isNot(contains('playback.startup.timeout')),
+    );
+    h.dispose();
+  });
+
+  group('搜索播放音质与单曲指定', () {
+    test('三层优先级：单曲指定 > 搜索音质 > 全局；当前曲不因改设置重载，切非搜索队列清空指定', () async {
+      final h = _Harness();
+      await h.boot();
+      final settings = h.container.read(appSettingsProvider.notifier);
+      settings.setQualityPreference(AudioQualityPreference.high);
+      settings.setSearchAuditionQuality(AudioQualityPreference.lossless);
+
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+        origin: 'search',
+      );
+      expect(h.state.playbackPreference, AudioQualityPreference.lossless);
+      expect(h.state.qualityOrigin, PlaybackQualityOrigin.searchAudition);
+
+      // 改搜索音质不打断、不重载当前曲。
+      final loadsBefore = h.engine.loads.length;
+      settings.setSearchAuditionQuality(AudioQualityPreference.standard);
+      await h.flush();
+      expect(h.engine.loads.length, loadsBefore);
+      expect(h.state.playbackPreference, AudioQualityPreference.lossless);
+      expect(h.state.qualityOrigin, PlaybackQualityOrigin.searchAudition);
+
+      // 下一首立刻使用新的搜索音质。
+      await h.controller.next();
+      await h.flush();
+      expect(h.state.track, kTrackB);
+      expect(h.state.playbackPreference, AudioQualityPreference.standard);
+      expect(h.state.qualityOrigin, PlaybackQualityOrigin.searchAudition);
+
+      // 单曲指定优先于搜索音质。
+      await h.controller.playTrack(
+        kTrackB,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 1,
+        origin: 'search',
+        setPin: true,
+        pinQuality: AudioQualityPreference.lossless,
+      );
+      expect(h.state.pinnedQuality, <String, AudioQualityPreference>{
+        kTrackB.id: AudioQualityPreference.lossless,
+      });
+      expect(h.state.playbackPreference, AudioQualityPreference.lossless);
+      expect(h.state.qualityOrigin, PlaybackQualityOrigin.pinned);
+
+      // 同一搜索队列里重建播放，另一首未指定曲的指定仍保留且按搜索音质。
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+        origin: 'search',
+      );
+      expect(h.state.pinnedQuality.containsKey(kTrackB.id), isTrue);
+      expect(h.state.playbackPreference, AudioQualityPreference.standard);
+      expect(h.state.qualityOrigin, PlaybackQualityOrigin.searchAudition);
+      expect(
+        h.controller.effectivePreferenceFor(kTrackB, contextOrigin: 'search'),
+        AudioQualityPreference.lossless,
+      );
+
+      // 切到歌单等非搜索队列：落回全局并清空单曲指定。
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+        origin: 'playlist',
+      );
+      expect(h.state.pinnedQuality, isEmpty);
+      expect(h.state.playbackPreference, AudioQualityPreference.high);
+      expect(h.state.qualityOrigin, PlaybackQualityOrigin.global);
+      expect(
+        h.controller.effectivePreferenceFor(kTrackB, contextOrigin: 'search'),
+        AudioQualityPreference.standard,
+      );
+      h.dispose();
+    });
+
+    test('清空待播保留搜索队列来源并清理被移除曲目的指定；FM 仍退回普通队列', () async {
+      final h = _Harness();
+      await h.boot();
+      final settings = h.container.read(appSettingsProvider.notifier);
+      settings.setQualityPreference(AudioQualityPreference.high);
+      settings.setSearchAuditionQuality(AudioQualityPreference.lossless);
+
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB, kTrackC],
+        index: 0,
+        origin: 'search',
+        setPin: true,
+        pinQuality: AudioQualityPreference.standard,
+      );
+      expect(h.controller.clearUpcoming(), 2);
+      expect(h.state.queueOrigin, 'search');
+      expect(h.state.queue.map((item) => item.id), <String>[kTrackA.id]);
+      expect(h.state.pinnedQuality, <String, AudioQualityPreference>{
+        kTrackA.id: AudioQualityPreference.standard,
+      });
+
+      await h.controller.playTrack(
+        kTrackB,
+        queue: <Track>[kTrackB, kTrackC],
+        index: 0,
+        origin: 'fm',
+      );
+      expect(h.state.pinnedQuality, isEmpty);
+      expect(h.controller.clearUpcoming(), 1);
+      expect(h.state.queueOrigin, 'normal');
+
+      final empty = _Harness();
+      await empty.boot();
+      empty.container
+          .read(appSettingsProvider.notifier)
+          .setSearchAuditionQuality(AudioQualityPreference.lossless);
+      empty.controller.playNext(kTrackA, originWhenEmpty: 'search');
+      await empty.flush();
+      expect(empty.state.queueOrigin, 'search');
+      expect(empty.state.track, kTrackA);
+      expect(empty.state.playbackPreference, AudioQualityPreference.lossless);
+      expect(empty.state.qualityOrigin, PlaybackQualityOrigin.searchAudition);
+      empty.dispose();
+      h.dispose();
+    });
+
+    test('单曲指定随搜索队列会话保存恢复；损坏或未知档位会忽略', () async {
+      final store = MemoryKeyValueStore();
+      final h = _Harness(store: store);
+      await h.boot();
+      final settings = h.container.read(appSettingsProvider.notifier);
+      settings.setQualityPreference(AudioQualityPreference.high);
+      settings.setSearchAuditionQuality(AudioQualityPreference.lossless);
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+        origin: 'search',
+        setPin: true,
+        pinQuality: AudioQualityPreference.standard,
+      );
+      await h.flush();
+      final rawSession = store.values['kesong.player.session.v1'];
+      expect(rawSession, isNotNull);
+      final payload = jsonDecode(rawSession!) as Map<String, dynamic>;
+      expect(payload['queueOrigin'], 'search');
+      expect(payload['pinnedQuality'], <String, Object?>{
+        kTrackA.id: 'standard',
+      });
+      h.dispose();
+
+      final restored = _Harness(store: store);
+      await restored.boot();
+      expect(restored.state.queueOrigin, 'search');
+      expect(restored.state.pinnedQuality, <String, AudioQualityPreference>{
+        kTrackA.id: AudioQualityPreference.standard,
+      });
+      await restored.controller.resume();
+      await restored.flush();
+      expect(
+        restored.state.playbackPreference,
+        AudioQualityPreference.standard,
+      );
+      expect(restored.state.qualityOrigin, PlaybackQualityOrigin.pinned);
+      restored.dispose();
+
+      payload['pinnedQuality'] = <String, Object?>{
+        kTrackA.id: 'ultra',
+        kTrackB.id: 320,
+        kTrackC.id: 'lossless',
+      };
+      await store.setString('kesong.player.session.v1', jsonEncode(payload));
+      final corrupted = _Harness(store: store);
+      await corrupted.boot();
+      final corruptedSettings = corrupted.container.read(
+        appSettingsProvider.notifier,
+      );
+      corruptedSettings.setQualityPreference(AudioQualityPreference.high);
+      corruptedSettings.setSearchAuditionQuality(
+        AudioQualityPreference.lossless,
+      );
+      expect(corrupted.state.pinnedQuality, isEmpty);
+      await corrupted.controller.resume();
+      await corrupted.flush();
+      expect(
+        corrupted.state.playbackPreference,
+        AudioQualityPreference.lossless,
+      );
+      expect(
+        corrupted.state.qualityOrigin,
+        PlaybackQualityOrigin.searchAudition,
+      );
+      corrupted.dispose();
+    });
+
+    test('下一首预取使用目标的生效档位：未指定用搜索音质，已指定用单曲指定', () async {
+      final h = _Harness();
+      await h.boot();
+      final settings = h.container.read(appSettingsProvider.notifier);
+      settings.setQualityPreference(AudioQualityPreference.high);
+      settings.setSearchAuditionQuality(AudioQualityPreference.lossless);
+      await h.controller.playTrack(
+        kTrackB,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 1,
+        origin: 'search',
+        setPin: true,
+        pinQuality: AudioQualityPreference.standard,
+      );
+      await h.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+        origin: 'search',
+      );
+      final before = KesongLog.instance.memoryCount;
+      h.engine.emit(
+        const EngineTimeEvent(position: 200, duration: 223, playing: true),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await h.flush();
+      final start = KesongLog.instance.entries
+          .skip(before)
+          .where((entry) => entry.event == 'playback.prefetch.start')
+          .toList();
+      expect(start, isNotEmpty, reason: '临近结尾应触发下一首预取');
+      expect(start.last.fields['preference'], 'standard');
+      expect(start.last.fields['qualityOrigin'], 'pinned');
+      h.dispose();
+
+      final follow = _Harness();
+      await follow.boot();
+      follow.container
+          .read(appSettingsProvider.notifier)
+          .setQualityPreference(AudioQualityPreference.high);
+      follow.container
+          .read(appSettingsProvider.notifier)
+          .setSearchAuditionQuality(AudioQualityPreference.lossless);
+      await follow.controller.playTrack(
+        kTrackA,
+        queue: <Track>[kTrackA, kTrackB],
+        index: 0,
+        origin: 'search',
+      );
+      final beforeFollow = KesongLog.instance.memoryCount;
+      follow.engine.emit(
+        const EngineTimeEvent(position: 200, duration: 223, playing: true),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await follow.flush();
+      final followStart = KesongLog.instance.entries
+          .skip(beforeFollow)
+          .where((entry) => entry.event == 'playback.prefetch.start')
+          .toList();
+      expect(followStart, isNotEmpty);
+      expect(followStart.last.fields['preference'], 'lossless');
+      expect(followStart.last.fields['qualityOrigin'], 'searchAudition');
+      follow.dispose();
+    });
   });
 }
 

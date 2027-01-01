@@ -411,8 +411,17 @@ type MutationResult = { added?: boolean; changed?: boolean; song?: Song } | void
 | `getFmChannels()` | 返回 `{ id, name, hint?, personal? }[]`；商品化频道需覆盖 `normal`（私人漫游）与 `small`（私人电台） |
 | `getFmTracks(channelId, optionId?)` | 返回对应频道曲目 `SongPage` |
 | `getRecommendationEntries?()` | 可选；发现页动态入口卡片列表 |
+| `getRecommendedPlaylists?()` | 可选；当前账号的个性化推荐歌单 `Playlist[]`，发现页在「账号歌单」下方显示横向区块 |
 | `getFmOptions?(channelId)` | 可选；频道下的听歌模式/风格目录 |
 | `reportFmFeedback?(song, report)` | 可选；个人 FM 播放反馈与续批 |
+
+**`getRecommendedPlaylists?()` 的返回与约定**
+
+- 返回当前 active 账号的个性化推荐歌单数组，使用公开歌单字段：`id`（必填）、`name`（必填）、`coverUrl`、`creator`、`trackCount`、`playCount`、`description`、`data`。`data` 是插件私有参数（UTF-8 不超过 16 KB），宿主不解释，只在打开歌单时原样回传。
+- 宿主发现页点卡片会复用公开歌单详情，并调用本来源的 `search@1.getPlaylistTracks(playlist, page, pageSize)`；`playlist` 会带 `id / name / coverUrl / creator / trackCount / playCount / description / data`。因此返回的推荐歌单 `id` 必须能被自己的 `getPlaylistTracks` 打开；如果推荐歌单接口和普通歌单读取使用的 id 不同，把平台需要的标识放进 `data`，由 `getPlaylistTracks` 读取。
+- 只返回当前登录账号所属平台的推荐歌单，不要把其他平台或其他账号的结果混进来；未登录时抛出 `host.sources.error('auth-required', '请先登录...')`。
+- 未实现该方法、返回空列表或当前未登录时，宿主隐藏「推荐歌单」区块；返回非数组或格式错误会被当作加载失败，不会显示半截区块。
+- 该方法是 `recommendations@1` 的可选扩展，不替代 `getDailySongs` / `getFmChannels` / `getFmTracks`。
 
 ### 4.4 `mutations@1` 写入
 

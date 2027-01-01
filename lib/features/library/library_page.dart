@@ -17,6 +17,10 @@ import '../../core/widgets/kesong_pressable.dart';
 import '../../core/widgets/kesong_section_header.dart';
 import '../../core/widgets/kesong_state_view.dart';
 import '../account/active_account.dart';
+import '../announcement/announcement_controller.dart';
+import '../announcement/announcement_format.dart';
+import '../announcement/announcement_models.dart';
+import '../announcement/announcement_sheet.dart';
 import '../account/cloud_library_controller.dart';
 import '../account/models/account_models.dart';
 import '../account/plugin_account_cloud.dart';
@@ -86,6 +90,12 @@ class LibraryPage extends ConsumerWidget {
       updateControllerProvider.select((state) => state.noticeVersion),
     );
     final pluginUpdates = ref.watch(pluginUpdateNoticeProvider);
+    final announcementBanner = ref.watch(
+      announcementControllerProvider.select((state) => state.bannerItem),
+    );
+    final hasAnnouncementUnread = ref.watch(
+      announcementControllerProvider.select((state) => state.hasUnread),
+    );
     final playlistsExpanded = ref.watch(
       appSettingsProvider.select((state) => state.accountPlaylistsExpanded),
     );
@@ -111,6 +121,8 @@ class LibraryPage extends ConsumerWidget {
         cache,
         updateVersion,
         pluginUpdates,
+        announcementBanner,
+        hasAnnouncementUnread,
         allLists,
         playlistsExpanded: playlistsExpanded,
         onTogglePlaylists: togglePlaylists,
@@ -174,39 +186,19 @@ class LibraryPage extends ConsumerWidget {
                   dotKey: const Key('settings-update-dot'),
                   icon: Icons.tune_rounded,
                   tooltip: '设置与外观',
-                  showDot: updateVersion != null,
+                  showDot: updateVersion != null || hasAnnouncementUnread,
                   onTap: () => context.push('/settings'),
                 ),
               ],
             ),
-            if (updateVersion != null) ...<Widget>[
-              const SizedBox(height: KesongSpace.md),
-              _UpdateBanner(
-                title: '可颂音乐 $updateVersion 可更新',
-                semanticLabel: '可颂音乐 $updateVersion 可更新，查看',
-                bannerKey: const Key('library-update-banner'),
-                dismissKey: const Key('library-update-dismiss'),
-                onOpen: () => showUpdateSheet(context),
-                onDismiss: () =>
-                    ref.read(updateControllerProvider.notifier).dismissNotice(),
-              ),
-            ],
-            if (pluginUpdates.isNotEmpty) ...<Widget>[
-              SizedBox(
-                height: updateVersion != null ? KesongSpace.sm : KesongSpace.md,
-              ),
-              _UpdateBanner(
-                title: _pluginUpdateTitle(pluginUpdates),
-                semanticLabel: '${_pluginUpdateTitle(pluginUpdates)}，查看',
-                bannerKey: const Key('library-plugin-update-banner'),
-                dismissKey: const Key('library-plugin-update-dismiss'),
-                icon: Icons.extension_rounded,
-                onOpen: () => context.push('/plugins'),
-                onDismiss: () => ref
-                    .read(pluginUpdateNoticeControllerProvider.notifier)
-                    .dismiss(),
-              ),
-            ],
+            ..._buildTopBanner(
+              context,
+              ref,
+              topGap: KesongSpace.md,
+              updateVersion: updateVersion,
+              announcementBanner: announcementBanner,
+              pluginUpdates: pluginUpdates,
+            ),
             const SizedBox(height: KesongSpace.lg),
             const _AccountCard(),
             const SizedBox(height: KesongSpace.md),
@@ -290,6 +282,8 @@ class LibraryPage extends ConsumerWidget {
     dynamic cache,
     String? updateVersion,
     List<PluginSourceUpdateCandidate> pluginUpdates,
+    Announcement? announcementBanner,
+    bool hasAnnouncementUnread,
     List<CloudPlaylist> allLists, {
     required bool playlistsExpanded,
     required VoidCallback onTogglePlaylists,
@@ -390,40 +384,20 @@ class LibraryPage extends ConsumerWidget {
                   dotKey: const Key('settings-update-dot'),
                   icon: Icons.tune_rounded,
                   tooltip: '设置与外观',
-                  showDot: updateVersion != null,
+                  showDot: updateVersion != null || hasAnnouncementUnread,
                   onTap: () => context.push('/settings'),
                 ),
               ],
             ),
-            if (updateVersion != null || pluginUpdates.isNotEmpty) ...<Widget>[
-              const SizedBox(height: KesongSpace.xs),
-              if (updateVersion != null)
-                _UpdateBanner(
-                  title: '可颂音乐 $updateVersion 可更新',
-                  semanticLabel: '可颂音乐 $updateVersion 可更新，查看',
-                  bannerKey: const Key('library-update-banner'),
-                  dismissKey: const Key('library-update-dismiss'),
-                  onOpen: () => showUpdateSheet(context),
-                  onDismiss: () => ref
-                      .read(updateControllerProvider.notifier)
-                      .dismissNotice(),
-                ),
-              if (pluginUpdates.isNotEmpty) ...<Widget>[
-                if (updateVersion != null)
-                  const SizedBox(height: KesongSpace.xs),
-                _UpdateBanner(
-                  title: _pluginUpdateTitle(pluginUpdates),
-                  semanticLabel: '${_pluginUpdateTitle(pluginUpdates)}，查看',
-                  bannerKey: const Key('library-plugin-update-banner'),
-                  dismissKey: const Key('library-plugin-update-dismiss'),
-                  icon: Icons.extension_rounded,
-                  onOpen: () => context.push('/plugins'),
-                  onDismiss: () => ref
-                      .read(pluginUpdateNoticeControllerProvider.notifier)
-                      .dismiss(),
-                ),
-              ],
-            ],
+            ..._buildTopBanner(
+              context,
+              ref,
+              topGap: KesongSpace.xs,
+              landscape: true,
+              updateVersion: updateVersion,
+              announcementBanner: announcementBanner,
+              pluginUpdates: pluginUpdates,
+            ),
             const SizedBox(height: KesongSpace.sm),
             Row(
               children: <Widget>[
@@ -811,6 +785,281 @@ class _HeaderIconAction extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _openAnnouncementSheet(
+  BuildContext context, {
+  String? expandId,
+}) async {
+  final result = await showAnnouncementSheet(context, expandId: expandId);
+  if (!context.mounted) return;
+  switch (result) {
+    case AnnouncementSheetResult.plugins:
+      context.push('/plugins');
+    case AnnouncementSheetResult.update:
+      await showUpdateSheet(context);
+    case null:
+      break;
+  }
+}
+
+/// 「我的」页顶部槽位的单条显示优先级：App 更新条 → 重要公告 → 插件更新。
+enum LibraryTopBannerKind { update, announcement, plugin, none }
+
+LibraryTopBannerKind resolveLibraryTopBanner({
+  required String? updateVersion,
+  required bool hasAnnouncement,
+  required bool hasPluginUpdate,
+}) {
+  if (updateVersion != null) return LibraryTopBannerKind.update;
+  if (hasAnnouncement) return LibraryTopBannerKind.announcement;
+  if (hasPluginUpdate) return LibraryTopBannerKind.plugin;
+  return LibraryTopBannerKind.none;
+}
+
+/// 「我的」页顶部同一槽位只显示一条：App 更新条 → 重要公告 → 插件更新。
+List<Widget> _buildTopBanner(
+  BuildContext context,
+  WidgetRef ref, {
+  required double topGap,
+  required String? updateVersion,
+  required Announcement? announcementBanner,
+  required List<PluginSourceUpdateCandidate> pluginUpdates,
+  bool landscape = false,
+}) {
+  Widget? banner;
+  final kind = resolveLibraryTopBanner(
+    updateVersion: updateVersion,
+    hasAnnouncement: announcementBanner != null,
+    hasPluginUpdate: pluginUpdates.isNotEmpty,
+  );
+  switch (kind) {
+    case LibraryTopBannerKind.update:
+      banner = _UpdateBanner(
+        title: '可颂音乐 $updateVersion 可更新',
+        semanticLabel: '可颂音乐 $updateVersion 可更新，查看',
+        bannerKey: const Key('library-update-banner'),
+        dismissKey: const Key('library-update-dismiss'),
+        onOpen: () => showUpdateSheet(context),
+        onDismiss: () =>
+            ref.read(updateControllerProvider.notifier).dismissNotice(),
+      );
+    case LibraryTopBannerKind.announcement:
+      final item = announcementBanner!;
+      banner = _AnnouncementBanner(
+        item: item,
+        landscape: landscape,
+        onOpen: () => _openAnnouncementSheet(context, expandId: item.id),
+        onDismiss: () => ref
+            .read(announcementControllerProvider.notifier)
+            .dismissBanner(item.id),
+      );
+    case LibraryTopBannerKind.plugin:
+      banner = _UpdateBanner(
+        title: _pluginUpdateTitle(pluginUpdates),
+        semanticLabel: '${_pluginUpdateTitle(pluginUpdates)}，查看',
+        bannerKey: const Key('library-plugin-update-banner'),
+        dismissKey: const Key('library-plugin-update-dismiss'),
+        icon: Icons.extension_rounded,
+        onOpen: () => context.push('/plugins'),
+        onDismiss: () =>
+            ref.read(pluginUpdateNoticeControllerProvider.notifier).dismiss(),
+      );
+    case LibraryTopBannerKind.none:
+      break;
+  }
+  if (banner == null) return const <Widget>[];
+  return <Widget>[SizedBox(height: topGap), banner];
+}
+
+/// 「我的」页顶部重要公告轻提醒（浅蓝玻璃条）：只在 important 且未读、未被 × 忽略时出现。
+class _AnnouncementBanner extends ConsumerWidget {
+  const _AnnouncementBanner({
+    required this.item,
+    required this.onOpen,
+    required this.onDismiss,
+    this.landscape = false,
+  });
+
+  final Announcement item;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = KesongColors.of(context);
+    final theme = Theme.of(context);
+    final now = ref.watch(announcementClockProvider)();
+    final skySoft = Color.alphaBlend(
+      colors.coolStart.withValues(alpha: colors.isJelly ? 0.55 : 0.62),
+      colors.surfaceSolid,
+    );
+    final timeText = formatAnnouncementBannerTime(item.publishedAt, now: now);
+
+    return Container(
+      key: const Key('library-announcement-banner'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          stops: const <double>[0.0, 0.68],
+          colors: <Color>[skySoft, colors.glassStrong],
+        ),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: colors.glassLine),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: colors.shadowSoft,
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: KesongPressable(
+              onTap: onOpen,
+              haptic: false,
+              scale: 0.985,
+              semanticLabel: '重要公告：${item.title}，查看',
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: KesongTouch.minTarget,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    10,
+                    landscape ? 5 : 8,
+                    4,
+                    landscape ? 5 : 8,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: landscape ? 24 : 28,
+                        height: landscape ? 24 : 28,
+                        decoration: BoxDecoration(
+                          color: colors.glassStrong,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: colors.shadowSoft,
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.campaign_rounded,
+                          size: landscape ? 13 : 15,
+                          color: colors.coolInk,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Container(
+                                  height: 18,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.glassStrong,
+                                    borderRadius: BorderRadius.circular(
+                                      KesongRadius.pill,
+                                    ),
+                                    border: Border.all(color: colors.glassLine),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      '重要',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colors.coolInk,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 9.5,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: colors.ink,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (!landscape) ...<Widget>[
+                              const SizedBox(height: 2),
+                              Text(
+                                '$timeText · 来自可颂音乐',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.muted,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '查看',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.accentInk,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Tooltip(
+            message: '忽略这条公告',
+            child: KesongPressable(
+              onTap: onDismiss,
+              haptic: false,
+              semanticLabel: '忽略这条公告',
+              child: SizedBox(
+                key: const Key('library-announcement-dismiss'),
+                width: KesongTouch.minTarget,
+                height: KesongTouch.minTarget,
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: colors.inkSoft,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

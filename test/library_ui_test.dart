@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/app.dart';
 import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/features/account/active_account.dart';
+import 'package:kesong/features/announcement/announcement_controller.dart';
+import 'package:kesong/features/announcement/announcement_models.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/library/cache_controller.dart';
@@ -38,6 +40,7 @@ import 'package:kesong/features/plugins/manager/plugin_sources.dart';
 import 'package:kesong/features/plugins/manager/plugin_update_notice.dart';
 
 import 'image_test_helpers.dart';
+import 'support/announcement_fakes.dart';
 import 'support/fakes.dart';
 import 'support/plugin_account_fakes.dart';
 
@@ -461,6 +464,192 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('账号插件管登录与云端，音源插件管搜索与播放'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('重要公告未读：我的页顶部显示轻提醒与设置红点，× 只忽略顶部条不清未读，设置页显示未读胶囊', (tester) async {
+    final state = AnnouncementState(
+      phase: AnnouncementPhase.ready,
+      items: <Announcement>[
+        Announcement(
+          id: 'a1',
+          level: AnnouncementLevel.important,
+          title: 'QQ 音乐补源线路调整',
+          body: '原补源线路近期不稳定，已替换为「QQ 音乐补源」插件。',
+          publishedAt: DateTime(2026, 12, 31, 10, 24),
+          expireAt: DateTime(2027, 1, 14),
+        ),
+        Announcement(
+          id: 'a2',
+          level: AnnouncementLevel.info,
+          title: '开发版体验小贴士',
+          body: '开发版只读取开发通道的更新和插件源。',
+          publishedAt: DateTime(2026, 12, 30, 18),
+        ),
+      ],
+    );
+    final h = _UiHarness(
+      extraOverrides: [
+        defaultOfficialPluginSourceUrlProvider.overrideWithValue(null),
+        announcementControllerProvider.overrideWith(
+          () => FakeAnnouncementController(state),
+        ),
+      ],
+    );
+    await h.pump(tester);
+    expect(find.byKey(const Key('nav-update-dot')), findsOneWidget);
+
+    await h.goLibrary(tester);
+    expect(
+      find.byKey(const Key('library-announcement-banner')),
+      findsOneWidget,
+    );
+    expect(find.text('QQ 音乐补源线路调整'), findsOneWidget);
+    expect(find.textContaining('来自可颂音乐'), findsOneWidget);
+    expect(find.byKey(const Key('settings-update-dot')), findsOneWidget);
+    expect(find.byKey(const Key('library-update-banner')), findsNothing);
+    expect(find.byKey(const Key('library-plugin-update-banner')), findsNothing);
+
+    // × 只忽略顶部条：红点与未读数保留
+    await tester.tap(find.byKey(const Key('library-announcement-dismiss')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('library-announcement-banner')), findsNothing);
+    expect(find.byKey(const Key('settings-update-dot')), findsOneWidget);
+    expect(find.byKey(const Key('nav-update-dot')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pumpAndSettle();
+    final row = find.byKey(
+      const ValueKey<String>('settings-announcements-row'),
+    );
+    await h.scrollTo(tester, row);
+    expect(row, findsOneWidget);
+    expect(
+      find.byKey(const Key('settings-announcements-unread')),
+      findsOneWidget,
+    );
+    expect(find.text('2 条未读'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('从我的页重要提醒进入：聚焦公告点「知道了」直接关闭弹层；看其他公告时只收起卡片', (tester) async {
+    final state = AnnouncementState(
+      phase: AnnouncementPhase.ready,
+      items: <Announcement>[
+        Announcement(
+          id: 'a1',
+          level: AnnouncementLevel.important,
+          title: 'QQ 音乐补源线路调整',
+          body: '原补源线路近期不稳定，已替换为「QQ 音乐补源」插件。',
+          publishedAt: DateTime(2026, 12, 31, 10, 24),
+          expireAt: DateTime(2027, 1, 14),
+        ),
+        Announcement(
+          id: 'a2',
+          level: AnnouncementLevel.info,
+          title: '开发版体验小贴士',
+          body: '开发版只读取开发通道的更新和插件源。',
+          publishedAt: DateTime(2026, 12, 30, 18),
+        ),
+      ],
+    );
+    final controller = FakeAnnouncementController(state);
+    final h = _UiHarness(
+      extraOverrides: [
+        defaultOfficialPluginSourceUrlProvider.overrideWithValue(null),
+        announcementControllerProvider.overrideWith(() => controller),
+      ],
+    );
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    await tester.tap(find.byKey(const Key('library-announcement-banner')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('announcement-sheet')), findsOneWidget);
+    expect(find.text('知道了'), findsOneWidget);
+    expect(controller.state.isRead('a1'), isTrue);
+
+    // 展开聚焦条目之外的其他公告：知道了只收起卡片，弹层保留
+    final sheet = find.byKey(const Key('announcement-sheet'));
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('开发版体验小贴士')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('知道了'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('announcement-sheet')), findsOneWidget);
+    expect(find.text('知道了'), findsNothing);
+
+    // 再展开聚焦条目并点知道了：直接关闭弹层
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('QQ 音乐补源线路调整')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('知道了'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('announcement-sheet')), findsNothing);
+    expect(find.byKey(const Key('library-announcement-banner')), findsNothing);
+    expect(find.byKey(const Key('nav-update-dot')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('顶部槽位只有一条：重要公告优先于插件更新，忽略公告后插件更新条顶上来', (tester) async {
+    final state = AnnouncementState(
+      phase: AnnouncementPhase.ready,
+      items: <Announcement>[
+        Announcement(
+          id: 'a1',
+          level: AnnouncementLevel.important,
+          title: 'QQ 音乐补源线路调整',
+          body: '原补源线路近期不稳定。',
+          publishedAt: DateTime(2026, 12, 31, 10, 24),
+          expireAt: DateTime(2027, 1, 14),
+        ),
+      ],
+    );
+    final h = _UiHarness(
+      extraOverrides: [
+        defaultOfficialPluginSourceUrlProvider.overrideWithValue(null),
+        pluginUpdateNoticeProvider.overrideWithValue(
+          <PluginSourceUpdateCandidate>[
+            PluginSourceUpdateCandidate(
+              config: const PluginSourceConfig(
+                url: 'https://example.com/official/index-dev.json',
+                name: '可颂官方插件（开发版）',
+                addedAt: 1,
+              ),
+              entry: PluginSourceEntry(
+                id: 'kesong-kugou',
+                version: '1.0.7',
+                url: 'https://example.com/kesong-kugou-1.0.7.mplugin',
+                sha256: 'a' * 64,
+              ),
+              pluginName: '酷狗音乐',
+              installedVersion: '1.0.6',
+            ),
+          ],
+        ),
+        announcementControllerProvider.overrideWith(
+          () => FakeAnnouncementController(state),
+        ),
+      ],
+    );
+    await h.pump(tester);
+    await h.goLibrary(tester);
+    expect(
+      find.byKey(const Key('library-announcement-banner')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('library-plugin-update-banner')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('library-announcement-dismiss')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('library-announcement-banner')), findsNothing);
+    expect(
+      find.byKey(const Key('library-plugin-update-banner')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1180,6 +1369,7 @@ void main() {
     expect(find.text('没能完成'), findsOneWidget);
     expect(find.text('FAIL'), findsOneWidget);
     expect(find.text('模拟下载失败'), findsOneWidget);
+    expect(find.byTooltip('重试缓存'), findsOneWidget);
 
     await tester.tap(find.byTooltip('忽略这条失败记录'));
     await tester.pumpAndSettle();
@@ -1189,6 +1379,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('正在下载与缓存'), findsNothing);
     expect(find.text('正在下的歌'), findsOneWidget);
+  });
+
+  testWidgets('缓存页失败记录点重试后按原参数重新缓存成功', (tester) async {
+    final h = _UiHarness();
+    h.native.onFail = (url, key) => url.contains('/retry/');
+    await h.pump(tester);
+
+    final controller = h.container.read(cacheControllerProvider.notifier);
+    final retryTrack = Track(
+      id: 'kugou:RETRY',
+      source: MusicSource.kugou,
+      title: '重试歌',
+      artist: '歌手',
+      ref: 'RETRY',
+      duration: 100,
+    );
+    await controller.cachePlayback(
+      track: retryTrack,
+      url: const PlayUrl(url: 'https://cdn.test/retry/x.mp3'),
+      via: retryTrack,
+    );
+    await h.goLibrary(tester);
+    await h.scrollTo(
+      tester,
+      find.byKey(const Key('library-downloads-overview')),
+    );
+    await tester.tap(find.byKey(const Key('library-downloads-overview')));
+    await tester.pumpAndSettle();
+    expect(find.text('没能完成'), findsOneWidget);
+    expect(find.byTooltip('重试缓存'), findsOneWidget);
+
+    h.native.onFail = null;
+    await tester.tap(find.byTooltip('重试缓存'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      h.container.read(cacheControllerProvider).entries[retryTrack.id],
+      isNotNull,
+    );
+    expect(find.text('没能完成'), findsNothing);
+    expect(
+      h.native.cacheCalls
+          .where((call) => call.startsWith('${retryTrack.id}|'))
+          .length,
+      2,
+    );
   });
 
   testWidgets('原生缓存不可用时缓存页给出说明和重新检查', (tester) async {

@@ -112,6 +112,7 @@ PluginActivation _kugouActivation() => const PluginActivation(
             'getDailySongs',
             'getFmChannels',
             'getRecommendationEntries',
+            'getRecommendedPlaylists',
             'getFmOptions',
             'getFmTracks',
             'reportFmFeedback',
@@ -207,6 +208,20 @@ class _Harness {
                 'icon': 'heart',
                 'personal': true,
               },
+            ];
+          case 'getRecommendedPlaylists':
+            return <Map<String, Object?>>[
+              <String, Object?>{
+                'id': 'rec1',
+                'name': '深夜适合听的歌',
+                'coverUrl': 'https://img.example.com/rec1.jpg',
+                'creator': '可颂电台',
+                'trackCount': 30,
+                'playCount': 12345,
+                'description': '夜晚听的歌',
+                'data': <String, Object?>{'type': 'daily', 'recId': 'r-1'},
+              },
+              <String, Object?>{'id': '', 'name': '坏歌单'},
             ];
           case 'getFmOptions':
             return <String, Object?>{
@@ -374,6 +389,10 @@ void main() {
       g.supports('kugou', 'recommendations@1', 'getRecommendationEntries'),
       isTrue,
     );
+    expect(
+      g.supports('kugou', 'recommendations@1', 'getRecommendedPlaylists'),
+      isTrue,
+    );
     expect(g.supports('kugou', 'mutations@1', 'deletePlaylist'), isTrue);
 
     final playlists = await g.getPlaylists('kugou');
@@ -406,6 +425,18 @@ void main() {
     expect(entries.single.hint, '越听越懂你');
     expect(entries.single.icon, 'heart');
     expect(entries.single.personal, isTrue);
+
+    final recommended = await g.getRecommendedPlaylists('kugou');
+    expect(recommended.single.id, 'rec1');
+    expect(recommended.single.name, '深夜适合听的歌');
+    expect(recommended.single.cover, 'https://img.example.com/rec1.jpg');
+    expect(recommended.single.creator, '可颂电台');
+    expect(recommended.single.trackCount, 30);
+    expect(recommended.single.playCount, 12345);
+    expect(recommended.single.description, '夜晚听的歌');
+    expect(recommended.single.data['type'], 'daily');
+    expect(recommended.single.source.id, 'kugou');
+    expect(recommended.single.source.label, '酷狗音乐');
 
     final catalog = await g.getFmOptions('kugou', 'guess');
     expect(catalog.subtitle, '晚上好呀');
@@ -633,6 +664,16 @@ void main() {
           (e) => e.message,
           'message',
           contains('getRecommendationEntries 返回格式不对'),
+        ),
+      ),
+    );
+    await expectLater(
+      g.getRecommendedPlaylists('kugou'),
+      throwsA(
+        isA<PluginCloudException>().having(
+          (e) => e.message,
+          'message',
+          contains('getRecommendedPlaylists 返回格式不对'),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -489,6 +490,18 @@ class _CachePageState extends ConsumerState<CachePage> {
                               _FailedRow(
                                 title: _progressTitle(item.key, cache, queue),
                                 progress: item.value,
+                                onRetry:
+                                    ref
+                                        .read(cacheControllerProvider.notifier)
+                                        .canRetryFailed(item.key)
+                                    ? () => unawaited(
+                                        ref
+                                            .read(
+                                              cacheControllerProvider.notifier,
+                                            )
+                                            .retryFailed(item.key),
+                                      )
+                                    : null,
                                 onDismiss: () => ref
                                     .read(cacheControllerProvider.notifier)
                                     .dismissProgress(item.key),
@@ -739,6 +752,16 @@ class _CachePageState extends ConsumerState<CachePage> {
             _FailedRow(
               title: _progressTitle(item.key, cache, queue),
               progress: item.value,
+              onRetry:
+                  ref
+                      .read(cacheControllerProvider.notifier)
+                      .canRetryFailed(item.key)
+                  ? () => unawaited(
+                      ref
+                          .read(cacheControllerProvider.notifier)
+                          .retryFailed(item.key),
+                    )
+                  : null,
               onDismiss: () => ref
                   .read(cacheControllerProvider.notifier)
                   .dismissProgress(item.key),
@@ -1508,10 +1531,12 @@ class _FailedRow extends StatelessWidget {
   const _FailedRow({
     required this.title,
     required this.progress,
+    this.onRetry,
     required this.onDismiss,
   });
   final String title;
   final CacheProgress progress;
+  final VoidCallback? onRetry;
   final VoidCallback onDismiss;
 
   @override
@@ -1553,6 +1578,16 @@ class _FailedRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (onRetry != null)
+              IconButton(
+                tooltip: '重试缓存',
+                onPressed: onRetry,
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  size: 20,
+                  color: colors.accentInk,
+                ),
+              ),
             IconButton(
               tooltip: '忽略这条失败记录',
               onPressed: onDismiss,

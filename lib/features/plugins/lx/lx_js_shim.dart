@@ -289,6 +289,23 @@ const String kLxShimJs = r'''
     return m ? m[1].toLowerCase() : 'mp3';
   }
 
+  function __ksLxIsEncryptedFormatName(fmt) {
+    if (!fmt) return false;
+    if (fmt.indexOf('mgg') === 0 || fmt.indexOf('mflac') === 0 || fmt.indexOf('qmc') === 0) return true;
+    return ['ncm', 'kgm', 'kgma', 'vpr', 'kwm', 'xm', 'mg3d', 'mmp3', 'bkcmp3', 'bkcflac', 'tm0', 'tm2', 'tm3', 'tm6', 'ofl_en'].indexOf(fmt) >= 0;
+  }
+
+  // 返回命中的加密格式名；空串表示不是已知加密格式。与宿主 audio_format_guard.dart 保持一致。
+  function __ksLxEncryptedFormat(url, raw) {
+    var fmt = String(raw || '').trim().toLowerCase().replace(/^\./, '');
+    if (__ksLxIsEncryptedFormatName(fmt)) return fmt;
+    var clean = String(url || '').split('#')[0].split('?')[0].toLowerCase();
+    var seg = clean.substring(clean.lastIndexOf('/') + 1);
+    var dot = seg.lastIndexOf('.');
+    var ext = dot >= 0 ? seg.substring(dot + 1) : '';
+    return __ksLxIsEncryptedFormatName(ext) ? ext : '';
+  }
+
   function __ksLxMusicInfo(song, item) {
     song = song && typeof song === 'object' ? song : {};
     item = item && typeof item === 'object' ? item : {};
@@ -545,6 +562,12 @@ const String kLxShimJs = r'''
       }
 
       var urlFormat = __ksLxFormatOf(picked, rawFormat);
+      var encryptedFmt = __ksLxEncryptedFormat(picked, rawFormat || urlFormat);
+      if (encryptedFmt) {
+        errors.push('音质 ' + q + ' 返回加密格式 ' + encryptedFmt + '，无法直接播放');
+        __ksLxLog('warn', '洛雪音质 ' + q + ' 返回加密格式 ' + encryptedFmt + '，无法直接播放，已跳过');
+        return;
+      }
       var tier = (item.tierOfQuality && item.tierOfQuality[q]) || 'high';
       if (!canProbe) {
         var unprobed = { url: picked, format: urlFormat, quality: tier, partial: false };
@@ -576,6 +599,11 @@ const String kLxShimJs = r'''
 
       var fmt = probe.format && typeof probe.format === 'string' && probe.format ? probe.format : urlFormat;
       var isFlac = probe.isFlac === true || fmt === 'flac';
+      if (probe.encrypted === true) {
+        errors.push('音质 ' + q + ' 返回加密格式，无法直接播放');
+        __ksLxLog('warn', '洛雪音质 ' + q + ' 返回加密格式，无法直接播放，已跳过');
+        return;
+      }
       if (probe.playable !== true) {
         if (probe.reachable === false) {
           pool.push({

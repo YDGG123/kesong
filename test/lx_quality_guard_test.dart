@@ -299,7 +299,7 @@ void main() {
       expect(sent, 1, reason: '冷却期间绝不能再向上游发请求');
       expect(sleeps, isEmpty, reason: '已在冷却中应直接失败而不是排队 sleep');
 
-      // 子域名同样命中 vkeys.cn 策略冷却（api.vkeys.cn 与 cdn.vkeys.cn 共享状态？按 host 隔离但子域策略同样生效）。
+      // 子域名同样命中 vkeys.cn 策略冷却，且与策略域共享同一状态桶。
       // 推进虚拟时钟 121 秒后恢复；成功响应清零退避级数。
       now = now.add(const Duration(seconds: 121));
       expect(throttle.cooldownRemaining(uri), isNull);
@@ -319,7 +319,7 @@ void main() {
       expect(throttle.cooldownRemaining(uri), isNull);
     });
 
-    test('连续风控退避级数 120s → 240s → 300s 封顶；HTTP 与 DNS 变体域名各自限速', () async {
+    test('连续风控退避级数 120s → 240s → 300s 封顶；同策略子域共享冷却状态', () async {
       var now = DateTime(2026, 12, 23, 12);
       final throttle = PluginUpstreamThrottle(
         clock: () => now,
@@ -346,9 +346,12 @@ void main() {
       await riskOnce();
       expect(throttle.cooldownRemaining(uri), const Duration(seconds: 300));
 
-      // 同父域另一个子域有自己的并发与退避状态（不会误连坐正常子域）。
+      // 同策略域的子域共用同一状态桶，不能靠换子域绕过限流或冷却。
       final otherSub = Uri.parse('https://static.vkeys.cn/other');
-      expect(throttle.cooldownRemaining(otherSub), isNull);
+      expect(
+        throttle.cooldownRemaining(otherSub),
+        const Duration(seconds: 300),
+      );
     });
 
     test('非重点域只对 HTTP 429 冷却并尊重 Retry-After（含上下限收敛），不限普通流量', () async {
@@ -454,6 +457,140 @@ void main() {
         () async => _httpResp(200, body: '{"code":0}'),
       );
       expect(after.status, 200);
+    });
+
+    test('高风险平台策略按策略域共享 3 并发，子域不能绕过', () async {
+      var now = DateTime(2026, 12, 23, 12);
+      final throttle = PluginUpstreamThrottle(
+        clock: () => now,
+        sleeper: (d) async => now = now.add(d),
+        maxAcquireWait: const Duration(milliseconds: 600),
+        minStartIntervalOverride: Duration.zero,
+        burstOverride: 10,
+      );
+      final uris = <Uri>[
+        Uri.parse('https://music.163.com/a'),
+        Uri.parse('https://interface.music.163.com/b'),
+        Uri.parse('https://interface3.music.163.com/c'),
+      ];
+      final completers = <Completer<PluginHttpResponseData>>[];
+      var sentCount = 0;
+      final pending = <Future<PluginHttpResponseData>>[];
+      for (var i = 0; i < 3; i++) {
+        final c = Completer<PluginHttpResponseData>();
+        completers.add(c);
+        pending.add(
+          throttle.sendGuarded(uris[i], () {
+            sentCount++;
+            return c.future;
+          }),
+        );
+      }
+      // 第 4 个请求换到同平台另一个子域，也必须共用同一个 3 并发额度。
+      final fourth = throttle.sendGuarded(
+        Uri.parse('https://music.163.com/d'),
+        () async {
+          sentCount++;
+          return _httpResp(200, body: '{"code":200}');
+        },
+      );
+      await expectLater(
+        fourth,
+        throwsA(
+          isA<PluginException>().having(
+            (e) => e.message,
+            'message',
+            kUpstreamRateLimitError,
+          ),
+        ),
+      );
+      expect(sentCount, 3);
+      for (final c in completers) {
+        c.complete(_httpResp(200, body: '{"code":200}'));
+      }
+      await Future.wait(pending);
+      final after = await throttle.sendGuarded(
+        Uri.parse('https://interface.music.163.com/after'),
+        () async => _httpResp(200, body: '{"code":200}'),
+      );
+      expect(after.status, 200);
+    });
+
+    test('普通主机保留宽松同 host 6 并发帽，不同 host 互不影响', () async {
+      var now = DateTime(2026, 12, 23, 12);
+      final throttle = PluginUpstreamThrottle(
+        clock: () => now,
+        sleeper: (d) async => now = now.add(d),
+        maxAcquireWait: const Duration(milliseconds: 600),
+      );
+      final uri = Uri.parse('https://plain.example.test/a');
+      final completers = <Completer<PluginHttpResponseData>>[];
+      var sentCount = 0;
+      final pending = <Future<PluginHttpResponseData>>[];
+      for (var i = 0; i < 6; i++) {
+        final c = Completer<PluginHttpResponseData>();
+        completers.add(c);
+        pending.add(
+          throttle.sendGuarded(uri, () {
+            sentCount++;
+            return c.future;
+          }),
+        );
+      }
+      final seventh = throttle.sendGuarded(uri, () async {
+        sentCount++;
+        return _httpResp(200, body: '{"ok":true}');
+      });
+      await expectLater(
+        seventh,
+        throwsA(
+          isA<PluginException>().having(
+            (e) => e.message,
+            'message',
+            kUpstreamRateLimitError,
+          ),
+        ),
+      );
+      expect(sentCount, 6);
+
+      // 另一个普通 host 不受该 host 并发帽影响。
+      final other = await throttle.sendGuarded(
+        Uri.parse('https://other.example.test/a'),
+        () async {
+          sentCount++;
+          return _httpResp(200, body: '{"ok":true}');
+        },
+      );
+      expect(other.status, 200);
+      expect(sentCount, 7);
+
+      for (final c in completers) {
+        c.complete(_httpResp(200, body: '{"ok":true}'));
+      }
+      await Future.wait(pending);
+      final after = await throttle.sendGuarded(uri, () async {
+        sentCount++;
+        return _httpResp(200, body: '{"ok":true}');
+      });
+      expect(after.status, 200);
+    });
+
+    test('高风险平台策略识别风控文案，冷却按策略域共享；普通 host 不误撞长冷却', () async {
+      var now = DateTime(2026, 12, 23, 12);
+      final throttle = PluginUpstreamThrottle(clock: () => now);
+      final uri = Uri.parse('https://interface.music.163.com/api');
+      await throttle.sendGuarded(
+        uri,
+        () async => _httpResp(200, body: '{"message":"cookie异常：账号被风控无法获取"}'),
+      );
+      expect(throttle.cooldownRemaining(uri), const Duration(minutes: 10));
+      final sameGroup = Uri.parse('https://music.163.com/other');
+      expect(
+        throttle.cooldownRemaining(sameGroup),
+        const Duration(minutes: 10),
+      );
+      final otherPlatform = Uri.parse('https://u.y.qq.com/x');
+      expect(throttle.cooldownRemaining(otherPlatform), isNull);
     });
   });
 
@@ -681,6 +818,32 @@ void main() {
       expect(res['isFlac'], isTrue);
       expect(res['bitrate'], 320000);
       expect(res['partial'], isFalse);
+    });
+
+    test('QQ 加密格式地址即使 HTTP 200 也判为不可播，并标记 encrypted 与原因', () async {
+      final t = _FakeTransport((req) async {
+        return _httpResp(
+          206,
+          bytes: Uint8List.fromList(List<int>.filled(1024, 0)),
+          headers: const <String, String>{
+            'Content-Range': 'bytes 0-4095/10400000',
+            'Content-Type': 'audio/mpeg',
+          },
+        );
+      });
+      final bridge = _bridge(t, lxAllowHttp: false);
+      for (final url in <String>[
+        'https://aqqmusic.tc.qq.com/abc.mgg?guid=1',
+        'https://aqqmusic.tc.qq.com/abc.mflac',
+      ]) {
+        final res = await _callBridge(bridge, 'lx.probeUrl', <Object?>[
+          url,
+          <String, Object?>{'seconds': 200, 'timeoutMs': 3000, 'format': 'mp3'},
+        ]) as Map<String, Object?>;
+        expect(res['playable'], isFalse);
+        expect(res['encrypted'], isTrue);
+        expect(res['error'], 'encrypted-format');
+      }
     });
 
     test('HTTP 200 但返回 HTML 页面判为不可播；片段过短标 partial 而非达标无损', () async {
@@ -1442,6 +1605,12 @@ lx.on('request', function (payload) {
   if (mode === 'flaky' && t === '320k') return Promise.reject(new Error('临时网络抖动'));
   if (mode === 'hangFirst' && t === '320k') return new Promise(function () {});
   if (mode === 'hangFlac' && t === 'flac') return new Promise(function () {});
+  if (mode === 'mggAll') {
+    return Promise.resolve({ url: 'https://aqqmusic.tc.qq.com/' + payload.source + '/' + t + '.mgg?guid=123', type: t });
+  }
+  if (mode === 'mggFlac' && t === 'flac') {
+    return Promise.resolve({ url: 'https://aqqmusic.tc.qq.com/' + payload.source + '/encrypted.mflac', type: 'flac' });
+  }
   if (mode === 'slowFlac' && t === 'flac') {
     return new Promise(function (resolve) {
       setTimeout(function () {
@@ -1623,6 +1792,26 @@ lx.on('request', function (payload) {
       final s8Val = s8['value'] as Map<String, dynamic>;
       expect(s8Val['quality'], 'lossless');
       expect((s8Val['url'] as String), endsWith('/tx/flac.bin'));
+
+      // s9a Mgg：所有音质都返回 QQ 加密格式（mgg / mflac）→ 不发起 probe，直接判失败并给出清晰原因。
+      final s9a = report['s9a'] as Map<String, dynamic>;
+      expect(s9a['ok'], isFalse);
+      expect('${s9a['message']}', contains('加密格式'));
+      expect(s9a['probeUrls'], isEmpty);
+      expect(s9a['types'], <dynamic>['flac', '320k', '128k']);
+
+      // s9b：flac 返回加密 mflac，320k 正常 → 跳过加密候选，继续选 320K。
+      final s9b = report['s9b'] as Map<String, dynamic>;
+      expect(s9b['ok'], isTrue, reason: '${s9b['message']}');
+      final s9bVal = s9b['value'] as Map<String, dynamic>;
+      expect(s9bVal['quality'], 'high');
+      expect((s9bVal['url'] as String), endsWith('/tx/320k.bin'));
+      // 可能同时探测 320k 与 128k 兜底档，但绝不能探测加密 mflac 地址。
+      expect((s9b['probeUrls'] as List<dynamic>).length, lessThanOrEqualTo(2));
+      for (final probed in s9b['probeUrls'] as List<dynamic>) {
+        expect('$probed', isNot(contains('.mflac')));
+        expect('$probed', isNot(contains('.mgg')));
+      }
     }, timeout: const Timeout(Duration(seconds: 60)));
     test('分档全部失败时错误信息汇总各音质原因并去重限长，不再只剩最后一档', () async {
       ProcessResult? nodeVer;
@@ -2105,6 +2294,32 @@ function lastTypes() {
     ok: s8r.ok, message: errText(s8r), value: s8r.value,
     types: lastTypes()
   };
+
+  // s9a：全档返回 QQ 加密格式，应直接失败且不发 probe
+  globalThis.__fakeMode = 'mggAll';
+  globalThis.__fakeCalls = [];
+  setProbeEntries({});
+  const s9ar = await invokeGet(ids.tx, songTx, 'lossless', callId++);
+  report.s9a = {
+    ok: s9ar.ok, message: errText(s9ar), value: s9ar.value,
+    types: lastTypes(), probeUrls: probeUrls.slice()
+  };
+  assert(!s9ar.ok, 's9a 全档加密格式不应播放成功: ' + JSON.stringify(s9ar));
+
+  // s9b：flac 为加密 mflac，320k 正常 → 选 320k 且不 probe 加密地址
+  globalThis.__fakeMode = 'mggFlac';
+  globalThis.__fakeCalls = [];
+  setProbeEntries({
+    [cdnUrl('tx', '320k')]: { result: playableMp3(320000) },
+    [cdnUrl('tx', '128k')]: { result: playableMp3(128000) }
+  });
+  const s9br = await invokeGet(ids.tx, songTx, 'lossless', callId++);
+  report.s9b = {
+    ok: s9br.ok, message: errText(s9br), value: s9br.value,
+    types: lastTypes(), probeUrls: probeUrls.slice()
+  };
+  assert(s9br.ok && s9br.value && s9br.value.url.endsWith('/tx/320k.bin'), 's9b 应跳过加密 mflac 选 320k: ' + JSON.stringify(s9br));
+  assert(probeUrls.every(function (u) { return u.indexOf('.mflac') < 0 && u.indexOf('.mgg') < 0; }), 's9b 不应 probe 加密地址: ' + JSON.stringify(probeUrls));
 
   report.ok = errors.length === 0;
   // 胶水层会把全局 console 接管到 host.log（宿主日志通道），测试报告必须直接写 stdout。

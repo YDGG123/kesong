@@ -120,7 +120,7 @@ async searchSongs(keyword, page, pageSize) {
 
 ### 3.3 `getPlaylistTracks(playlist, page, pageSize)`（可选）
 
-- `playlist`：宿主回传的公开歌单 DTO，结构为：
+- `playlist`：宿主回传的公开歌单 DTO（`searchPlaylists` 的搜索结果，或 `recommendations@1.getRecommendedPlaylists` 返回的推荐歌单，均原样传入），结构为：
 
 ```js
 {
@@ -137,7 +137,7 @@ async searchSongs(keyword, page, pageSize) {
 
 - `page` 从 1 开始；`pageSize` 宿主默认 200，可自行限制并返回实际分页。
 - 返回 `SongPage`。
-- 只能打开当前来源返回的歌单，跨来源会被宿主拒绝。
+- 只能打开当前来源返回的歌单，跨来源会被宿主拒绝；如果实现了 `recommendations@1.getRecommendedPlaylists`，推荐歌单也走这里打开。
 - 超时 25 秒（比其他能力略长）。
 
 ## 4. 错误与限制

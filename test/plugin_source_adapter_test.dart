@@ -311,6 +311,121 @@ void main() {
       );
     });
 
+    test('backupUrls 去重过滤；主地址探测失败时切到可用备用地址', () async {
+      final track = _track();
+      final probes = <String>[];
+      final trace = <String>[];
+      final switched = await playUrlFromAudioSourceDto(
+        {
+          'url': 'https://bad.example/primary.mp3?sign=1',
+          'backupUrls': [
+            'https://bad.example/primary.mp3?sign=1',
+            'https://backup.example/ok.mp3?sign=2',
+            'ftp://ignored.example/x.mp3',
+            'https://backup2.example/ok2.mp3?sign=3',
+            42,
+          ],
+          'format': 'mp3',
+        },
+        track: track,
+        onTrace: trace.add,
+        probe:
+            (u, {required seconds, required format, required headers}) async {
+              probes.add(u);
+              if (u.contains('bad.example')) {
+                throw StateError('HTTP 403');
+              }
+              return const PlayUrl(
+                url: 'https://probed.example/ignored.mp3',
+                bitrate: 128000,
+                format: 'mp3',
+              );
+            },
+      );
+      expect(probes, <String>[
+        'https://bad.example/primary.mp3?sign=1',
+        'https://backup.example/ok.mp3?sign=2',
+      ]);
+      expect(switched.url, 'https://backup.example/ok.mp3?sign=2');
+      expect(switched.backupUrls, <String>[
+        'https://backup2.example/ok2.mp3?sign=3',
+      ]);
+      expect(switched.bitrate, 128000);
+      expect(trace.any((line) => line.contains('备用地址')), isTrue);
+
+      final allFailed = await playUrlFromAudioSourceDto(
+        {
+          'url': 'https://bad.example/a.mp3',
+          'backupUrls': ['https://bad2.example/b.mp3'],
+          'partial': true,
+        },
+        track: track,
+        probe:
+            (u, {required seconds, required format, required headers}) async {
+              throw StateError('offline');
+            },
+      );
+      expect(allFailed.url, 'https://bad.example/a.mp3');
+      expect(allFailed.backupUrls, <String>['https://bad2.example/b.mp3']);
+      expect(allFailed.partial, isTrue);
+    });
+
+    test('QQ 加密格式（mgg / mflac / qmc）与加密备用地址直接拦截，不交给探测', () async {
+      final track = _track();
+      var probed = 0;
+      for (final dto in <Map<String, Object?>>[
+        {'url': 'https://aqqmusic.tc.qq.com/abc.mgg?guid=1', 'format': 'mgg'},
+        {
+          'url': 'https://aqqmusic.tc.qq.com/abc.mflac',
+          'format': 'flac',
+          'bitrateVerified': true,
+        },
+        {'url': 'https://aqqmusic.tc.qq.com/QMC0TEST.MGG', 'format': 'mp3'},
+      ]) {
+        await expectLater(
+          playUrlFromAudioSourceDto(
+            dto,
+            track: track,
+            probe:
+                (
+                  u, {
+                  required seconds,
+                  required format,
+                  required headers,
+                }) async {
+                  probed++;
+                  return const PlayUrl(
+                    url: 'https://example.com/ignored.mp3',
+                    bitrate: 320000,
+                  );
+                },
+          ),
+          throwsA(
+            isA<SourceException>().having(
+              (error) => error.message,
+              'message',
+              contains('加密音频格式'),
+            ),
+          ),
+        );
+      }
+      expect(probed, 0);
+
+      // 主地址正常时，备用地址里的加密后缀应被过滤掉。
+      final ok = await playUrlFromAudioSourceDto({
+        'url': 'https://example.com/plain.mp3',
+        'backupUrls': [
+          'https://aqqmusic.tc.qq.com/backup.mgg',
+          'https://aqqmusic.tc.qq.com/normal.mp3?x=.mgg',
+          'https://aqqmusic.tc.qq.com/other.mflac?sig=1',
+        ],
+        'format': 'mp3',
+      }, track: track);
+      expect(ok.backupUrls, <String>[
+        'https://aqqmusic.tc.qq.com/normal.mp3?x=.mgg',
+      ]);
+    });
+
     test('低于 16kbps 的语音播报/异常片段直接拒绝，正常试听片段仍保留', () async {
       final track = _track();
       await expectLater(

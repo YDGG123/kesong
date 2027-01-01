@@ -95,6 +95,8 @@ class PlayerState {
     this.resolverName,
     this.playbackBitrate,
     this.playbackPreference,
+    this.qualityOrigin = PlaybackQualityOrigin.global,
+    this.pinnedQuality = const <String, AudioQualityPreference>{},
     this.sleep,
     this.queueOrigin = 'normal',
   });
@@ -124,6 +126,12 @@ class PlayerState {
   /// 实际播放码率（来自接口/文件探测）与取流时用的音质偏好，用于播放页如实标注。
   final int? playbackBitrate;
   final AudioQualityPreference? playbackPreference;
+
+  /// 本次加载实际采用的音质来源（全局 / 搜索覆盖 / 单曲指定），播放页来源标签用。
+  final PlaybackQualityOrigin qualityOrigin;
+
+  /// 当前搜索队列里按曲目 id 保存的单曲指定档位；切到非搜索队列时清空。
+  final Map<String, AudioQualityPreference> pinnedQuality;
   final SleepTimerState? sleep;
 
   /// 当前队列来源：'normal' 普通列表、'fm' 私人 FM（由 FM 控制器续队列）、
@@ -153,6 +161,8 @@ class PlayerState {
     Object? resolverName = _unset,
     Object? playbackBitrate = _unset,
     Object? playbackPreference = _unset,
+    PlaybackQualityOrigin? qualityOrigin,
+    Map<String, AudioQualityPreference>? pinnedQuality,
     Object? sleep = _unset,
     String? queueOrigin,
   }) {
@@ -190,6 +200,8 @@ class PlayerState {
       playbackPreference: identical(playbackPreference, _unset)
           ? this.playbackPreference
           : playbackPreference as AudioQualityPreference?,
+      qualityOrigin: qualityOrigin ?? this.qualityOrigin,
+      pinnedQuality: pinnedQuality ?? this.pinnedQuality,
       sleep: identical(sleep, _unset) ? this.sleep : sleep as SleepTimerState?,
       queueOrigin: queueOrigin ?? this.queueOrigin,
     );
@@ -211,6 +223,11 @@ final playerEngineProvider = Provider<PlayerEngine>((ref) {
 /// 取流/播放失败后，自动跳到下一首前的单次重试间隔。
 final playbackRetryDelayProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 350),
+);
+
+/// 起播看门狗：取流成功交给内核后，若这么久仍没有真实播放进度（iOS 的
+final playbackStartupTimeoutProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 10),
 );
 
 /// 当前曲剩余多少秒时开始提前预取下一首，保证 18 秒竞速预算在切歌前跑完。
@@ -378,10 +395,27 @@ class PlayerController extends Notifier<PlayerState> {
   StreamSubscription<EngineEvent>? _subscription;
   Timer? _saveTimer;
   Timer? _sleepTimer;
+  Timer? _startupWatchdog;
   int _loadToken = 0;
   double _pendingStartAt = 0;
   String _activeAttemptId = '';
   _NextTrackPrefetch? _prefetch;
+
+  /// 当前这次加载是否还在等待真正出声（有播放进度）。
+  bool _startupPending = false;
+  int _startupToken = 0;
+  String _startupAttemptId = '';
+  double _startupBaseline = 0;
+  bool _startupReadySeen = false;
+  DateTime? _startupArmedAt;
+
+  /// 本次实际交给内核的音频直链标识（host+path，不含签名参数）。
+  String? _activeStreamKey;
+  String? _activeStreamHost;
+
+  /// 本会话里已经拉流失败的直链标识；重试当前曲时优先避开它，改用备用地址。
+  final Set<String> _failedStreamKeys = <String>{};
+  final List<String> _failedStreamKeyOrder = <String>[];
 
   /// 正在后台尝试升级缓存音质的曲目，避免同一首并发重复取流。
   final Set<String> _cacheUpgradeInFlight = <String>{};
@@ -411,6 +445,7 @@ class PlayerController extends Notifier<PlayerState> {
       _subscription?.cancel();
       _saveTimer?.cancel();
       _sleepTimer?.cancel();
+      _startupWatchdog?.cancel();
       _prefetch = null;
     });
 
@@ -420,11 +455,60 @@ class PlayerController extends Notifier<PlayerState> {
 
   // MARK: - 对外操作
 
+  AudioQualityPreference _globalQuality() =>
+      ref.read(appSettingsProvider).qualityPreference;
+
+  /// 当前这首歌实际应使用的音质档位：单曲指定 > 搜索音质 > 全局设置。
+  AudioQualityPreference effectivePreferenceFor(
+    Track track, {
+    String? contextOrigin,
+  }) {
+    final origin = contextOrigin ?? state.queueOrigin;
+    if (origin != 'search') return _globalQuality();
+    final pinned = state.pinnedQuality[track.id];
+    if (pinned != null) return pinned;
+    return ref.read(appSettingsProvider).searchAuditionQuality ??
+        _globalQuality();
+  }
+
+  /// 与 [effectivePreferenceFor] 对应的档位来源，用于播放页标签和诊断日志。
+  PlaybackQualityOrigin effectiveQualityOriginFor(
+    Track track, {
+    String? contextOrigin,
+  }) {
+    final origin = contextOrigin ?? state.queueOrigin;
+    if (origin != 'search') return PlaybackQualityOrigin.global;
+    if (state.pinnedQuality.containsKey(track.id)) {
+      return PlaybackQualityOrigin.pinned;
+    }
+    return ref.read(appSettingsProvider).searchAuditionQuality != null
+        ? PlaybackQualityOrigin.searchAudition
+        : PlaybackQualityOrigin.global;
+  }
+
+  Map<String, AudioQualityPreference> _prunePinned(
+    Iterable<Track> queue, {
+    Map<String, AudioQualityPreference>? source,
+  }) {
+    final current = source ?? state.pinnedQuality;
+    if (current.isEmpty) return const <String, AudioQualityPreference>{};
+    final ids = queue.map((item) => item.id).toSet();
+    final kept = <String, AudioQualityPreference>{
+      for (final entry in current.entries)
+        if (ids.contains(entry.key)) entry.key: entry.value,
+    };
+    return kept.isEmpty
+        ? const <String, AudioQualityPreference>{}
+        : Map<String, AudioQualityPreference>.unmodifiable(kept);
+  }
+
   Future<void> playTrack(
     Track track, {
     List<Track>? queue,
     int? index,
     String origin = 'normal',
+    bool setPin = false,
+    AudioQualityPreference? pinQuality,
   }) async {
     var list = (queue != null && queue.isNotEmpty)
         ? List<Track>.of(queue)
@@ -439,12 +523,33 @@ class PlayerController extends Notifier<PlayerState> {
     }
     _failedTrackIds.clear();
     _retriedTrackIds.clear();
+    // 搜索队列保留仍在列表里的单曲指定；切到非搜索队列立即清空。
+    var pins = origin == 'search'
+        ? _prunePinned(
+            list,
+            source: state.queueOrigin == 'search'
+                ? state.pinnedQuality
+                : const <String, AudioQualityPreference>{},
+          )
+        : const <String, AudioQualityPreference>{};
+    if (origin == 'search' && setPin) {
+      final next = Map<String, AudioQualityPreference>.of(pins);
+      if (pinQuality == null) {
+        next.remove(track.id);
+      } else {
+        next[track.id] = pinQuality;
+      }
+      pins = next.isEmpty
+          ? const <String, AudioQualityPreference>{}
+          : Map<String, AudioQualityPreference>.unmodifiable(next);
+    }
     // 队列与来源必须一次写入：FM 控制器靠 queueOrigin 判断是否在播，
     // 分两次改会先看到旧来源 normal，把刚开播的私人 FM 误停。
     state = state.copyWith(
       queue: List<Track>.unmodifiable(list),
       index: at,
       queueOrigin: origin,
+      pinnedQuality: pins,
     );
     await _loadAndPlay(track, startAt: 0, autoPlay: true);
   }
@@ -471,6 +576,7 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     }
     if (state.status == PlaybackStatus.playing) {
+      _disarmStartupWatchdog();
       _clock.setPlaying(false);
       state = state.copyWith(status: PlaybackStatus.paused, buffering: false);
       _stopSaveTimer();
@@ -809,6 +915,7 @@ class PlayerController extends Notifier<PlayerState> {
     state = state.copyWith(
       queue: List<Track>.unmodifiable(next),
       index: nextIndex,
+      pinnedQuality: _prunePinned(next),
     );
     unawaited(_saveSession());
   }
@@ -838,6 +945,7 @@ class PlayerController extends Notifier<PlayerState> {
       state = state.copyWith(
         queue: List<Track>.unmodifiable(kept),
         index: nextIndex,
+        pinnedQuality: _prunePinned(kept),
       );
       unawaited(_saveSession());
       return false;
@@ -884,6 +992,7 @@ class PlayerController extends Notifier<PlayerState> {
         state = state.copyWith(
           queue: List<Track>.unmodifiable(kept),
           index: nextIndex,
+          pinnedQuality: _prunePinned(kept),
         );
         unawaited(_saveSession());
       }
@@ -903,18 +1012,28 @@ class PlayerController extends Notifier<PlayerState> {
     state = state.copyWith(
       queue: List<Track>.unmodifiable(kept),
       index: targetIndex,
+      pinnedQuality: _prunePinned(kept),
     );
     await playAt(targetIndex);
     return true;
   }
 
   /// 下一首播放：已在本曲之后就不重复插；已在队列别处就挪到当前曲后面。
-  bool playNext(Track track) {
+  bool playNext(Track track, {String originWhenEmpty = 'normal'}) {
     if (state.track == null || state.index < 0) {
+      final pins = originWhenEmpty == 'search'
+          ? _prunePinned(
+              <Track>[track],
+              source: state.queueOrigin == 'search'
+                  ? state.pinnedQuality
+                  : const <String, AudioQualityPreference>{},
+            )
+          : const <String, AudioQualityPreference>{};
       state = state.copyWith(
         queue: List<Track>.unmodifiable(<Track>[track]),
         index: 0,
-        queueOrigin: 'normal',
+        queueOrigin: originWhenEmpty,
+        pinnedQuality: pins,
       );
       unawaited(_loadAndPlay(track, startAt: 0, autoPlay: true));
       return true;
@@ -974,21 +1093,25 @@ class PlayerController extends Notifier<PlayerState> {
   /// 清空待播（当前曲之后的全部）；返回清掉的歌曲数。
   int clearUpcoming() {
     if (state.queue.isEmpty) return 0;
+    final keepOrigin = state.queueOrigin == 'fm' ? 'normal' : state.queueOrigin;
     if (state.index < 0) {
       final removed = state.queue.length;
       state = state.copyWith(
         queue: const <Track>[],
         index: -1,
-        queueOrigin: 'normal',
+        queueOrigin: keepOrigin,
+        pinnedQuality: const <String, AudioQualityPreference>{},
       );
       unawaited(_saveSession());
       return removed;
     }
     final removed = state.queue.length - (state.index + 1);
     if (removed <= 0) return 0;
+    final kept = state.queue.sublist(0, state.index + 1);
     state = state.copyWith(
-      queue: List<Track>.unmodifiable(state.queue.sublist(0, state.index + 1)),
-      queueOrigin: 'normal',
+      queue: List<Track>.unmodifiable(kept),
+      queueOrigin: keepOrigin,
+      pinnedQuality: _prunePinned(kept),
     );
     unawaited(_saveSession());
     return removed;
@@ -1100,11 +1223,7 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
-  static String _qualityName(AudioQualityPreference pref) => switch (pref) {
-    AudioQualityPreference.lossless => '无损',
-    AudioQualityPreference.high => '高品',
-    AudioQualityPreference.standard => '标准',
-  };
+  static String _qualityName(AudioQualityPreference pref) => pref.shortLabel;
 
   bool _isBackgroundLifecycle() {
     final lifecycle = ref.read(appLifecycleProvider);
@@ -1117,6 +1236,7 @@ class PlayerController extends Notifier<PlayerState> {
   void _startBackgroundCacheUpgrade({
     required Track track,
     required AudioQualityPreference preference,
+    PlaybackQualityOrigin qualityOrigin = PlaybackQualityOrigin.global,
   }) {
     if (!_cacheUpgradeInFlight.add(track.id)) return;
     final attemptId = newKesongAttemptId('up');
@@ -1124,7 +1244,10 @@ class PlayerController extends Notifier<PlayerState> {
       'playback',
       'playback.cache.upgrade.background',
       message: '已离线缓存起播，后台尝试升级音质',
-      fields: <String, Object?>{'preference': preference.name},
+      fields: <String, Object?>{
+        'preference': preference.name,
+        'qualityOrigin': qualityOrigin.name,
+      },
       attemptId: attemptId,
     );
     final upgradeGrace = ref.read(backgroundCacheUpgradeGraceProvider);
@@ -1247,7 +1370,8 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     }
     final target = state.queue[targetIndex];
-    final preference = ref.read(appSettingsProvider).qualityPreference;
+    final preference = effectivePreferenceFor(target);
+    final qualityOrigin = effectiveQualityOriginFor(target);
     if (_cacheLikelyPlaysDirect(target, preference)) return;
 
     final attemptId = newKesongAttemptId('pf');
@@ -1271,6 +1395,7 @@ class PlayerController extends Notifier<PlayerState> {
         'queueLength': state.queue.length,
         'mode': state.mode.name,
         'preference': preference.name,
+        'qualityOrigin': qualityOrigin.name,
         'remainingMs': (remaining * 1000).round(),
       },
       attemptId: attemptId,
@@ -1424,6 +1549,7 @@ class PlayerController extends Notifier<PlayerState> {
     Track track,
     AudioQualityPreference preference, {
     required String attemptId,
+    Set<String> skipResolverNames = const <String>{},
   }) {
     final log = KesongLog.instance;
     final out = Completer<ResolvedPlay>();
@@ -1431,6 +1557,7 @@ class PlayerController extends Notifier<PlayerState> {
     final resolved = _resolveTrack(
       track,
       preference,
+      skipResolverNames: skipResolverNames,
       attemptId: attemptId,
       onOfficialFallback: (play) {
         if (out.isCompleted) return;
@@ -1470,6 +1597,7 @@ class PlayerController extends Notifier<PlayerState> {
   Future<ResolvedPlay> _resolveTrack(
     Track track,
     AudioQualityPreference preference, {
+    Set<String> skipResolverNames = const <String>{},
     String? attemptId,
     Duration? fallbackGraceOverride,
     void Function(ResolvedPlay play)? onOfficialFallback,
@@ -1482,6 +1610,7 @@ class PlayerController extends Notifier<PlayerState> {
         .resolve(
           track,
           preference: preference,
+          skipResolverNames: skipResolverNames,
           preferOfficialFor: (MusicSource source) =>
               memberships.forSource(source.id).isActive,
           officialLastFor: officialLastFor,
@@ -1505,14 +1634,19 @@ class PlayerController extends Notifier<PlayerState> {
     required double startAt,
     required bool autoPlay,
     String? retryOf,
+    Set<String> skipResolverNames = const <String>{},
   }) async {
     final token = ++_loadToken;
+    _disarmStartupWatchdog();
+    _activeStreamKey = null;
+    _activeStreamHost = null;
     // 切歌/重新加载时取消上一首还在跑的跨平台补源请求，避免旧线路占住插件运行时。
     ref.read(musicCatalogProvider).cancelPendingCrossPlatform();
     final attemptId = newKesongAttemptId();
     _activeAttemptId = attemptId;
     final log = KesongLog.instance;
-    final requestedPreference = ref.read(appSettingsProvider).qualityPreference;
+    final qualityOrigin = effectiveQualityOriginFor(track);
+    final requestedPreference = effectivePreferenceFor(track);
     log.info(
       'playback',
       'play.start',
@@ -1523,6 +1657,7 @@ class PlayerController extends Notifier<PlayerState> {
         'title': track.title,
         'artist': track.artist,
         'preference': requestedPreference.name,
+        'qualityOrigin': qualityOrigin.name,
         'autoPlay': autoPlay,
         'startAt': startAt,
         'queueIndex': state.index,
@@ -1550,15 +1685,14 @@ class PlayerController extends Notifier<PlayerState> {
       playbackSource: null,
       resolverName: null,
       playbackBitrate: null,
-      playbackPreference: ref.read(appSettingsProvider).qualityPreference,
+      playbackPreference: requestedPreference,
+      qualityOrigin: qualityOrigin,
     );
     unawaited(_saveSession());
 
     await _cache.ensureReady();
     if (token != _loadToken) return;
-    final preference =
-        state.playbackPreference ??
-        ref.read(appSettingsProvider).qualityPreference;
+    final preference = requestedPreference;
     final prefetched = _takeMatchingPrefetch(track, preference);
     final usedPrefetch = prefetched != null;
     final cached = _cache.entryFor(track.id);
@@ -1583,6 +1717,7 @@ class PlayerController extends Notifier<PlayerState> {
           'cachedBitrate': cachedBitrate,
           'cachedQuality': cached.qualityLabel,
           'preference': preference.name,
+          'qualityOrigin': qualityOrigin.name,
           'downloaded': cached.downloaded,
         },
         attemptId: attemptId,
@@ -1593,6 +1728,8 @@ class PlayerController extends Notifier<PlayerState> {
         token: token,
         startAt: startAt,
         autoPlay: autoPlay,
+        preference: preference,
+        qualityOrigin: qualityOrigin,
         attemptId: attemptId,
       );
       if (playedLocal) {
@@ -1605,12 +1742,18 @@ class PlayerController extends Notifier<PlayerState> {
             'resolver': '离线缓存',
             'bitrate': cachedBitrate,
             'quality': cached.qualityLabel,
+            'preference': preference.name,
+            'qualityOrigin': qualityOrigin.name,
             'backgroundUpgrade': shouldUpgrade,
           },
           attemptId: attemptId,
         );
         if (shouldUpgrade && token == _loadToken) {
-          _startBackgroundCacheUpgrade(track: track, preference: preference);
+          _startBackgroundCacheUpgrade(
+            track: track,
+            preference: preference,
+            qualityOrigin: qualityOrigin,
+          );
         }
         return;
       }
@@ -1629,9 +1772,15 @@ class PlayerController extends Notifier<PlayerState> {
           track,
           preference,
           attemptId: attemptId,
+          skipResolverNames: skipResolverNames,
         );
       } else {
-        resolved = await _resolveTrack(track, preference, attemptId: attemptId);
+        resolved = await _resolveTrack(
+          track,
+          preference,
+          attemptId: attemptId,
+          skipResolverNames: skipResolverNames,
+        );
       }
     } on SourceException catch (error) {
       if (token != _loadToken) return;
@@ -1655,6 +1804,8 @@ class PlayerController extends Notifier<PlayerState> {
             token: token,
             startAt: startAt,
             autoPlay: autoPlay,
+            preference: preference,
+            qualityOrigin: qualityOrigin,
             attemptId: attemptId,
           )) {
         log.warn(
@@ -1700,6 +1851,8 @@ class PlayerController extends Notifier<PlayerState> {
             token: token,
             startAt: startAt,
             autoPlay: autoPlay,
+            preference: preference,
+            qualityOrigin: qualityOrigin,
             attemptId: attemptId,
           )) {
         log.warn(
@@ -1735,6 +1888,8 @@ class PlayerController extends Notifier<PlayerState> {
             token: token,
             startAt: startAt,
             autoPlay: autoPlay,
+            preference: preference,
+            qualityOrigin: qualityOrigin,
             attemptId: attemptId,
           )) {
         log.warn(
@@ -1752,6 +1907,7 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     }
     if (token != _loadToken) return;
+    resolved = _preferBackupIfFailed(resolved);
     final playUrl = resolved.url;
     final latestCached = _cache.entryFor(track.id);
     if (latestCached != null && latestCached.file.isNotEmpty) {
@@ -1774,6 +1930,8 @@ class PlayerController extends Notifier<PlayerState> {
           token: token,
           startAt: startAt,
           autoPlay: autoPlay,
+          preference: preference,
+          qualityOrigin: qualityOrigin,
           attemptId: attemptId,
         )) {
           log.info(
@@ -1810,11 +1968,14 @@ class PlayerController extends Notifier<PlayerState> {
         'partial': playUrl.partial,
         'actualQuality': resolved.actualQuality,
         'preference': preference.name,
+        'qualityOrigin': qualityOrigin.name,
         'prefetched': usedPrefetch,
       },
       attemptId: attemptId,
     );
 
+    _activeStreamKey = _streamIdentity(playUrl.url);
+    _activeStreamHost = Uri.tryParse(playUrl.url)?.host;
     try {
       log.info(
         'playback',
@@ -1848,11 +2009,13 @@ class PlayerController extends Notifier<PlayerState> {
       log.info(
         'playback',
         'playback.engine.loaded',
-        message: '播放内核已就绪',
+        message: '播放内核已接收加载请求（等待真正就绪）',
         fields: <String, Object?>{
           'autoPlay': autoPlay,
           'bitrate': playUrl.bitrate,
           'resolver': resolverName ?? 'official',
+          'host': _activeStreamHost,
+          'backupCount': playUrl.backupUrls.length,
         },
         attemptId: attemptId,
       );
@@ -1866,8 +2029,10 @@ class PlayerController extends Notifier<PlayerState> {
           resolverName: resolverName,
           playbackBitrate: playUrl.bitrate,
           playbackPreference: preference,
+          qualityOrigin: qualityOrigin,
         );
         _startSaveTimer();
+        _armStartupWatchdog(token: token, baseline: startAt);
         await _engine.play();
         if (token == _loadToken) {
           _maybePrefetchNext(
@@ -1883,6 +2048,7 @@ class PlayerController extends Notifier<PlayerState> {
           resolverName: resolverName,
           playbackBitrate: playUrl.bitrate,
           playbackPreference: preference,
+          qualityOrigin: qualityOrigin,
         );
       }
       // 保留 _retriedTrackIds：同一首自动重试恢复后再次失败就直接跳过，
@@ -1901,6 +2067,8 @@ class PlayerController extends Notifier<PlayerState> {
       );
     } on PlayerEngineException catch (error) {
       if (token != _loadToken) return;
+      _disarmStartupWatchdog();
+      _rememberActiveStreamFailure();
       log.error(
         'playback',
         'playback.engine.error',
@@ -1912,9 +2080,15 @@ class PlayerController extends Notifier<PlayerState> {
         },
         attemptId: attemptId,
       );
-      await _handlePlaybackFailure(error.message, token: token);
+      await _handlePlaybackFailure(
+        error.message,
+        token: token,
+        failedResolverName: resolverName,
+      );
     } catch (error) {
       if (token != _loadToken) return;
+      _disarmStartupWatchdog();
+      _rememberActiveStreamFailure();
       log.error(
         'playback',
         'playback.engine.error',
@@ -1926,7 +2100,11 @@ class PlayerController extends Notifier<PlayerState> {
         },
         attemptId: attemptId,
       );
-      await _handlePlaybackFailure('播放失败：$error', token: token);
+      await _handlePlaybackFailure(
+        '播放失败：$error',
+        token: token,
+        failedResolverName: resolverName,
+      );
     }
     await lyricFuture;
     // 原生 load 会清空旧歌的歌词时间轴（iOS 在 loadTrack 里重置 lyricRows，
@@ -1969,6 +2147,8 @@ class PlayerController extends Notifier<PlayerState> {
     required int token,
     required double startAt,
     required bool autoPlay,
+    required AudioQualityPreference preference,
+    required PlaybackQualityOrigin qualityOrigin,
     String? attemptId,
   }) async {
     try {
@@ -1991,7 +2171,6 @@ class PlayerController extends Notifier<PlayerState> {
       }
       final source = MusicSource.fromId(entry.viaSource);
       final cachedBitrate = _cachedBitrateOf(entry);
-      final cachedPreference = ref.read(appSettingsProvider).qualityPreference;
       if (autoPlay) {
         _clock.setPlaying(true);
         state = state.copyWith(
@@ -2001,7 +2180,8 @@ class PlayerController extends Notifier<PlayerState> {
           playbackSource: source,
           resolverName: '离线缓存',
           playbackBitrate: cachedBitrate,
-          playbackPreference: cachedPreference,
+          playbackPreference: preference,
+          qualityOrigin: qualityOrigin,
         );
         _startSaveTimer();
         await _engine.play();
@@ -2012,7 +2192,8 @@ class PlayerController extends Notifier<PlayerState> {
           playbackSource: source,
           resolverName: '离线缓存',
           playbackBitrate: cachedBitrate,
-          playbackPreference: cachedPreference,
+          playbackPreference: preference,
+          qualityOrigin: qualityOrigin,
         );
       }
       // 保留 _retriedTrackIds：同一首自动重试恢复后再次失败就直接跳过，
@@ -2166,13 +2347,24 @@ class PlayerController extends Notifier<PlayerState> {
     String message, {
     int? token,
     List<String> trace = const <String>[],
+    String? failedResolverName,
   }) async {
     if (token != null && token != _loadToken) return;
+    _disarmStartupWatchdog();
     _clock.setPlaying(false);
     _stopSaveTimer();
     final failed = state.track;
     final failedAttemptId = _activeAttemptId;
     final log = KesongLog.instance;
+    // 播放内核加载失败时记住本次实际使用的解析器，原地重试跳过它，
+    // 避免同一首反复选中返回坏链/加密流的解析器（如洛雪脚本返回 mgg）。
+    final resolverToSkip = failedResolverName ?? state.resolverName;
+    final retrySkipResolvers = <String>{
+      if (resolverToSkip != null &&
+          resolverToSkip.isNotEmpty &&
+          resolverToSkip != '离线缓存')
+        resolverToSkip,
+    };
     // 上游接口正在风控冷却/限流时，不做隔几百毫秒的原地整链重打（避免继续给上游加压）；
     // 直接在下方走跳下一首逻辑，由新曲目或后续冷却结束后的播放自然恢复。
     final throttleLines = trace
@@ -2234,6 +2426,8 @@ class PlayerController extends Notifier<PlayerState> {
           'source': failed.source.id,
           'delayMs': delay.inMilliseconds,
           'queueLength': state.queue.length,
+          if (retrySkipResolvers.isNotEmpty)
+            'skipResolvers': retrySkipResolvers.toList(growable: false),
         },
         attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
       );
@@ -2251,6 +2445,7 @@ class PlayerController extends Notifier<PlayerState> {
         startAt: 0,
         autoPlay: true,
         retryOf: failedAttemptId,
+        skipResolverNames: retrySkipResolvers,
       );
       return;
     }
@@ -2314,6 +2509,155 @@ class PlayerController extends Notifier<PlayerState> {
     );
   }
 
+  // MARK: - 起播看门狗与坏直链兜底
+
+  static String _streamIdentity(String url) {
+    final trimmed = url.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || uri.host.isEmpty) return trimmed;
+    return '${uri.host}${uri.path}';
+  }
+
+  void _disarmStartupWatchdog({bool clearPending = true}) {
+    _startupWatchdog?.cancel();
+    _startupWatchdog = null;
+    if (clearPending) {
+      _startupPending = false;
+      _startupReadySeen = false;
+      _startupArmedAt = null;
+    }
+  }
+
+  void _armStartupWatchdog({required int token, required double baseline}) {
+    if (token != _loadToken) return;
+    _startupPending = true;
+    _startupToken = token;
+    _startupAttemptId = _activeAttemptId;
+    _startupBaseline = baseline;
+    _startupReadySeen = false;
+    _startupArmedAt = DateTime.now();
+    _scheduleStartupWatchdog();
+  }
+
+  void _scheduleStartupWatchdog() {
+    _startupWatchdog?.cancel();
+    final token = _startupToken;
+    final timeout = ref.read(playbackStartupTimeoutProvider);
+    _startupWatchdog = Timer(timeout, () => _onStartupWatchdogTimeout(token));
+  }
+
+  void _onStartupProgress(double position) {
+    if (!_startupPending ||
+        _startupToken != _loadToken ||
+        state.status != PlaybackStatus.playing) {
+      return;
+    }
+    if (position <= _startupBaseline + 0.12) return;
+    _startupPending = false;
+    _startupWatchdog?.cancel();
+    _startupWatchdog = null;
+    final armedAt = _startupArmedAt;
+    _startupArmedAt = null;
+    KesongLog.instance.info(
+      'playback',
+      'playback.engine.started',
+      message: '播放内核开始输出播放进度',
+      fields: <String, Object?>{
+        'title': state.track?.title,
+        'position': position,
+        'elapsedMs': armedAt == null
+            ? null
+            : DateTime.now().difference(armedAt).inMilliseconds,
+        'host': _activeStreamHost,
+        'bitrate': state.playbackBitrate,
+      },
+      attemptId: _startupAttemptId.isEmpty ? null : _startupAttemptId,
+    );
+  }
+
+  void _onStartupWatchdogTimeout(int token) {
+    _startupWatchdog = null;
+    if (!_startupPending ||
+        token != _loadToken ||
+        token != _startupToken ||
+        state.track == null) {
+      return;
+    }
+    // 系统打断或用户暂停时先不计失败；等原生恢复 playing 后会重新计时。
+    if (state.status != PlaybackStatus.playing) return;
+    _startupPending = false;
+    final armedAt = _startupArmedAt;
+    _startupArmedAt = null;
+    _rememberActiveStreamFailure();
+    KesongLog.instance.warn(
+      'playback',
+      'playback.startup.timeout',
+      message: '取流成功但迟迟没有声音，判定音频流起播失败',
+      fields: <String, Object?>{
+        'title': state.track?.title,
+        'ref': state.track?.ref,
+        'elapsedMs': armedAt == null
+            ? null
+            : DateTime.now().difference(armedAt).inMilliseconds,
+        'position': _clock.position,
+        'ready': _startupReadySeen,
+        'buffering': state.buffering,
+        'host': _activeStreamHost,
+        'bitrate': state.playbackBitrate,
+        'resolver': state.resolverName,
+      },
+      attemptId: _startupAttemptId.isEmpty ? null : _startupAttemptId,
+    );
+    unawaited(_handlePlaybackFailure('音频流加载超时，未开始播放', token: token));
+  }
+
+  void _rememberActiveStreamFailure() {
+    final key = _activeStreamKey;
+    if (key == null || key.isEmpty) return;
+    if (!_failedStreamKeys.add(key)) return;
+    _failedStreamKeyOrder.add(key);
+    while (_failedStreamKeyOrder.length > 64) {
+      _failedStreamKeys.remove(_failedStreamKeyOrder.removeAt(0));
+    }
+  }
+
+  ResolvedPlay _preferBackupIfFailed(ResolvedPlay resolved) {
+    final play = resolved.url;
+    if (play.backupUrls.isEmpty) return resolved;
+    if (!_failedStreamKeys.contains(_streamIdentity(play.url))) return resolved;
+    for (final backup in play.backupUrls) {
+      final backupKey = _streamIdentity(backup);
+      if (backupKey.isEmpty || _failedStreamKeys.contains(backupKey)) continue;
+      final remaining = play.backupUrls
+          .where((item) => item != backup)
+          .toList(growable: false);
+      KesongLog.instance.warn(
+        'playback',
+        'playback.stream.switch_backup',
+        message: '主地址之前拉流失败，重试改用备用地址',
+        fields: <String, Object?>{
+          'title': state.track?.title,
+          'host': Uri.tryParse(backup)?.host,
+          'backupCount': remaining.length,
+        },
+        attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+      );
+      return resolved.copyWith(
+        url: PlayUrl(
+          url: backup,
+          format: play.format,
+          bitrate: play.bitrate,
+          headers: play.headers,
+          partial: play.partial,
+          backupUrls: remaining,
+          lineSource: play.lineSource,
+          lineLabel: play.lineLabel,
+        ),
+      );
+    }
+    return resolved;
+  }
+
   // MARK: - 原生事件
 
   void _onEngineEvent(EngineEvent event) {
@@ -2331,6 +2675,7 @@ class PlayerController extends Notifier<PlayerState> {
           state = state.copyWith(duration: event.duration);
           _backfillCacheDuration(event.duration);
         }
+        _onStartupProgress(event.position);
         _maybePrefetchNext(
           position: event.position,
           duration: event.duration > 0 ? event.duration : state.duration,
@@ -2338,6 +2683,19 @@ class PlayerController extends Notifier<PlayerState> {
       case EngineBufferingEvent():
         if (state.buffering != event.buffering) {
           state = state.copyWith(buffering: event.buffering);
+          KesongLog.instance.info(
+            'playback',
+            'playback.engine.buffering',
+            message: event.buffering ? '音频缓冲不足，开始等待数据' : '音频缓冲恢复',
+            fields: <String, Object?>{
+              'title': state.track?.title,
+              'buffering': event.buffering,
+              'position': _clock.position,
+              'startupPending': _startupPending,
+              'host': _activeStreamHost,
+            },
+            attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+          );
         }
       case EngineEndedEvent():
         unawaited(_handleEnded());
@@ -2384,8 +2742,10 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void _handleStateEvent(EngineStateEvent event) {
+    final log = KesongLog.instance;
     switch (event.state) {
       case 'ready':
+        _startupReadySeen = _startupReadySeen || _startupPending;
         if (event.duration != null &&
             event.duration! > 0 &&
             (state.duration - event.duration!).abs() > 0.3) {
@@ -2393,29 +2753,61 @@ class PlayerController extends Notifier<PlayerState> {
           _backfillCacheDuration(event.duration!);
         }
         _clock.setDuration(event.duration ?? state.duration);
+        if (state.track != null) {
+          final armedAt = _startupArmedAt;
+          log.info(
+            'playback',
+            'playback.engine.ready',
+            message: '播放内核真正就绪',
+            fields: <String, Object?>{
+              'title': state.track?.title,
+              'durationMs': event.duration == null
+                  ? null
+                  : (event.duration! * 1000).round(),
+              'waitingForStartup': _startupPending,
+              'elapsedMs': armedAt == null
+                  ? null
+                  : DateTime.now().difference(armedAt).inMilliseconds,
+              'host': _activeStreamHost,
+            },
+            attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+          );
+        }
       case 'playing':
         _clock.setPlaying(true);
         if (state.status != PlaybackStatus.playing) {
           state = state.copyWith(status: PlaybackStatus.playing);
           // 原生自动续播（如 iOS 打断结束）或系统自动恢复焦点时，重启断点保存计时。
           _startSaveTimer();
+          if (_startupPending &&
+              _startupWatchdog == null &&
+              _startupToken == _loadToken) {
+            _scheduleStartupWatchdog();
+          }
         }
       case 'paused':
         _clock.setPlaying(false);
         if (state.status == PlaybackStatus.playing) {
+          // 打断/系统暂停期间不算起播超时，等恢复 playing 后再继续看门狗；
+          // 用户主动暂停走 toggle()，会直接清掉 _startupPending。
+          _startupWatchdog?.cancel();
+          _startupWatchdog = null;
           state = state.copyWith(status: PlaybackStatus.paused);
           _stopSaveTimer();
           unawaited(_saveSession());
         }
       case 'stopped':
+        _disarmStartupWatchdog();
         _clock.setPlaying(false);
         _clock.reset();
         _stopSaveTimer();
         state = const PlayerState();
       case 'error':
         if (state.track != null && state.status != PlaybackStatus.error) {
+          _disarmStartupWatchdog();
+          _rememberActiveStreamFailure();
           final message = event.message ?? '音频加载失败';
-          KesongLog.instance.error(
+          log.error(
             'playback',
             'playback.engine.event.error',
             message: message,
@@ -2423,6 +2815,8 @@ class PlayerController extends Notifier<PlayerState> {
               'title': state.track?.title,
               'ref': state.track?.ref,
               'bitrate': state.playbackBitrate,
+              'host': _activeStreamHost,
+              'resolver': state.resolverName,
             },
             attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
           );
@@ -2509,6 +2903,10 @@ class PlayerController extends Notifier<PlayerState> {
         'rate': state.speed,
         'mode': state.mode.name,
         'queueOrigin': state.queueOrigin,
+        'pinnedQuality': <String, String>{
+          for (final entry in state.pinnedQuality.entries)
+            entry.key: entry.value.name,
+        },
         'savedAt': DateTime.now().millisecondsSinceEpoch,
       };
       await _store.setString(_kSessionKey, jsonEncode(payload));
@@ -2576,6 +2974,21 @@ class PlayerController extends Notifier<PlayerState> {
       final queueOrigin = originRaw is String && originRaw.isNotEmpty
           ? originRaw
           : 'normal';
+      var restoredPins = const <String, AudioQualityPreference>{};
+      final pinnedRaw = data['pinnedQuality'];
+      if (queueOrigin == 'search' && pinnedRaw is Map) {
+        final ids = queue.map((item) => item.id).toSet();
+        final pins = <String, AudioQualityPreference>{};
+        for (final entry in pinnedRaw.entries) {
+          final key = entry.key;
+          if (key is! String || !ids.contains(key)) continue;
+          final pref = AudioQualityPreference.tryFromName(entry.value);
+          if (pref != null) pins[key] = pref;
+        }
+        if (pins.isNotEmpty) {
+          restoredPins = Map<String, AudioQualityPreference>.unmodifiable(pins);
+        }
+      }
       _pendingStartAt = savedPosition;
       _clock.reset(position: savedPosition);
       _clock.setRate(speed);
@@ -2588,6 +3001,8 @@ class PlayerController extends Notifier<PlayerState> {
         speed: speed,
         mode: mode,
         queueOrigin: queueOrigin,
+        pinnedQuality: restoredPins,
+        qualityOrigin: PlaybackQualityOrigin.global,
         lyricOffset: _offsetOf(track.id),
       );
     } catch (_) {

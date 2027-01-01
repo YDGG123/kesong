@@ -409,13 +409,13 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     <div class="wrap hero-inner">
       <div class="hero-copy">
         <a class="back-chip" href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>返回可颂音乐官网</a>
-        <div><span class="eyebrow"><span class="dot"></span>界面画廊 · 1.0.15</span></div>
+        <div><span class="eyebrow"><span class="dot"></span>界面画廊 · 1.0.16</span></div>
         <h1>每一面，<span class="hl">都烤得刚刚好。</span></h1>
-        <p class="hero-lead">从发现、搜索、播放、歌词、歌词海报、实时音效、歌曲评论，到下载与离线、我的音乐、插件和手机横屏——把两套主题的干净界面截图一次翻完。点任意一张可以放大看细节，也可以按主题或场景筛选。</p>
+        <p class="hero-lead">从推荐歌单、搜索音质，到播放、歌词、歌词海报、实时音效、歌曲评论、下载与离线、我的音乐、插件和手机横屏——把两套主题的干净界面截图一次翻完。点任意一张可以放大看细节，也可以按主题或场景筛选。</p>
         <div class="hero-pills">
-          <span>24 张界面截图 + 3 张海报</span>
+          <span>30 张界面截图 + 3 张海报</span>
           <span>奶油烘焙 × 琉璃果冻</span>
-          <span>新增 1.0.15 音效与歌词海报</span>
+          <span>收录 1.0.16 搜索音质与推荐歌单</span>
         </div>
         <div class="hero-cta">
           <a class="btn btn-primary" href="#gallery-list">开始翻图<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
@@ -436,18 +436,88 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
   <div class="filter-shell">
     <div class="wrap filter-inner">
       <div class="filter-chips" id="galleryFilters" role="group" aria-label="筛选界面">
-        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">全部 <span class="count" data-count="all">27</span></button>
-        <button type="button" class="filter-chip" data-filter="cream" aria-pressed="false">奶油烘焙 <span class="count" data-count="cream">16</span></button>
-        <button type="button" class="filter-chip" data-filter="jelly" aria-pressed="false">琉璃果冻 <span class="count" data-count="jelly">8</span></button>
+        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">全部 <span class="count" data-count="all">33</span></button>
+        <button type="button" class="filter-chip" data-filter="cream" aria-pressed="false">奶油烘焙 <span class="count" data-count="cream">19</span></button>
+        <button type="button" class="filter-chip" data-filter="jelly" aria-pressed="false">琉璃果冻 <span class="count" data-count="jelly">11</span></button>
         <button type="button" class="filter-chip" data-filter="landscape" aria-pressed="false">手机横屏 <span class="count" data-count="landscape">2</span></button>
         <button type="button" class="filter-chip" data-filter="poster" aria-pressed="false">歌词海报 <span class="count" data-count="poster">3</span></button>
-        <button type="button" class="filter-chip" data-filter="fresh" aria-pressed="false">新版界面 <span class="count" data-count="fresh">16</span></button>
+        <button type="button" class="filter-chip" data-filter="fresh" aria-pressed="false">新版界面 <span class="count" data-count="fresh">22</span></button>
       </div>
-      <p class="filter-note" id="filterNote">当前显示全部 27 张画面</p>
+      <p class="filter-note" id="filterNote">当前显示全部 33 张画面</p>
     </div>
   </div>
 
   <div class="gallery-main" id="gallery-list">
+
+    <!-- 1.0.16 新功能 -->
+    <section class="gallery-group" data-group="whatsnew">
+      <div class="wrap">
+        <div class="group-head">
+          <div>
+            <span class="group-tag">NEW · 1.0.16</span>
+            <h2>1.0.16 新功能</h2>
+            <p>搜索播放音质与单曲指定、发现页推荐歌单，两套主题的界面都能对照着看。</p>
+          </div>
+          <span class="group-count" data-group-count>6 张</span>
+        </div>
+        <div class="shot-grid">
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：搜索音质 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-1016-search.webp" srcset="assets/shot-1016-search-sm.webp 480w, assets/shot-1016-search.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.16 奶油烘焙主题搜索页：搜索 Hello 的跨平台结果，结果摘要行右侧是「搜索音质 · 无损」入口"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>搜索音质 · 奶油烘焙</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.16</span></span></div>
+              <p>搜索结果右侧直接切换搜索音质，当前选了无损，跨平台结果一起生效。</p>
+            </figcaption>
+          </figure>
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：搜索音质 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-1016-search-jelly.webp" srcset="assets/shot-1016-search-jelly-sm.webp 480w, assets/shot-1016-search-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.16 琉璃果冻主题搜索页：跨平台搜索 Hello，右侧显示「搜索音质 · 无损」"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>搜索音质 · 琉璃果冻</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span><span class="g-tag tag-fresh">1.0.16</span></span></div>
+              <p>同一套搜索页换成琉璃果冻配色，青提汽水感更清爽。</p>
+            </figcaption>
+          </figure>
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：搜索播放音质弹层">
+              <div class="g-frame"><img src="assets/shot-1016-quality-sheet.webp" srcset="assets/shot-1016-quality-sheet-sm.webp 480w, assets/shot-1016-quality-sheet.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.16 搜索播放音质弹层：跟随全局设置、标准 128K、高品 320K、无损 FLAC 四个选项，当前选中无损 FLAC"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>搜索播放音质弹层</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.16</span></span></div>
+              <p>跟随全局、标准 128K、高品 320K、无损 FLAC 四档可选，只影响搜索队列的播放、下载和导出。</p>
+            </figcaption>
+          </figure>
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：单曲指定音质">
+              <div class="g-frame"><img src="assets/shot-1016-track-menu-jelly.webp" srcset="assets/shot-1016-track-menu-jelly-sm.webp 480w, assets/shot-1016-track-menu-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.16 琉璃果冻主题歌曲菜单：播放音质区域提供跟随搜索（当前无损）、标准 128K、高品 320K、无损 FLAC 四个选项，右侧显示按无损导出"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>单曲指定音质</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span><span class="g-tag tag-fresh">1.0.16</span></span></div>
+              <p>歌曲「⋯」菜单里给单曲单独指定标准 / 高品 / 无损，优先于搜索音质，下载和导出也按这个档位。</p>
+            </figcaption>
+          </figure>
+          <figure class="g-card" data-theme="cream" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：推荐歌单 · 奶油烘焙">
+              <div class="g-frame"><img src="assets/shot-1016-playlists.webp" srcset="assets/shot-1016-playlists-sm.webp 480w, assets/shot-1016-playlists.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.16 奶油烘焙主题发现页：在每日推荐、账号歌单下方显示推荐歌单区块，按当前账号口味挑选并标注今天已更新"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>推荐歌单 · 奶油烘焙</b><span class="g-tags"><span class="g-tag tag-cream">奶油烘焙</span><span class="g-tag tag-fresh">1.0.16</span></span></div>
+              <p>发现页按当前账号口味挑歌单，每天更新；点「刷新」换一批。</p>
+            </figcaption>
+          </figure>
+          <figure class="g-card" data-theme="jelly" data-layout="portrait" data-fresh="true">
+            <button type="button" class="g-open" aria-label="放大查看：推荐歌单 · 琉璃果冻">
+              <div class="g-frame"><img src="assets/shot-1016-playlists-jelly.webp" srcset="assets/shot-1016-playlists-jelly-sm.webp 480w, assets/shot-1016-playlists-jelly.webp 720w" sizes="(max-width:600px) 42vw, 232px" width="720" height="1600" loading="lazy" decoding="async" alt="可颂音乐 1.0.16 琉璃果冻主题发现页：账号歌单下方显示「推荐歌单 · 按你的口味挑的 · 今天已更新」横向卡片"></div>
+            </button>
+            <figcaption>
+              <div class="g-title"><b>推荐歌单 · 琉璃果冻</b><span class="g-tags"><span class="g-tag tag-jelly">琉璃果冻</span><span class="g-tag tag-fresh">1.0.16</span></span></div>
+              <p>同一块推荐歌单换成琉璃果冻配色，横向滑动就能翻完。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
 
     <!-- 发现与搜索 -->
     <section class="gallery-group" data-group="discover">
@@ -850,8 +920,8 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
         <span>换一个筛选条件看看，或者回到「全部」。</span>
       </div>
       <div class="gallery-foot">
-        <p>画面取自可颂音乐 1.0.15、1.0.14 与 1.0.10 版本；不同系统与屏幕尺寸下可能会有细微差异，实机界面以当前版本为准。</p>
-        <a class="btn btn-primary" href="index.html#download">下载可颂音乐 1.0.15<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+        <p>画面取自可颂音乐 1.0.16、1.0.15、1.0.14 与 1.0.10 版本；不同系统与屏幕尺寸下可能会有细微差异，实机界面以当前版本为准。</p>
+        <a class="btn btn-primary" href="index.html#download">下载可颂音乐 1.0.16<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
       </div>
     </div>
   </div>
@@ -890,7 +960,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     </div>
     <div class="footer-bottom">
       <span class="brand-mini"><img class="theme-img theme-cream" data-src="assets/app-icon-cream-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async"><img class="theme-img theme-jelly" data-src="assets/app-icon-jelly-sm.webp" alt="" width="128" height="128" loading="lazy" decoding="async">© 2026 可颂音乐 · Kesong Music</span>
-      <span>当前版本 1.0.15 · 用面包和旋律慢慢烤出来</span>
+      <span>当前版本 1.0.16 · 用面包和旋律慢慢烤出来</span>
     </div>
   </div>
 </footer>
@@ -917,7 +987,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
   "@type": "ImageGallery",
   "name": "可颂音乐界面画廊",
   "url": "https://ydgg123.cv/gallery.html",
-  "about": { "@type": "SoftwareApplication", "name": "可颂音乐", "softwareVersion": "1.0.15" }
+  "about": { "@type": "SoftwareApplication", "name": "可颂音乐", "softwareVersion": "1.0.16" }
 }
 </script>
 
@@ -999,7 +1069,7 @@ dialog.lightbox{max-width:min(940px,calc(100vw - 32px))}
     jelly:'琉璃果冻主题，共 {n} 张',
     landscape:'手机横屏，共 {n} 张',
     poster:'歌词海报，共 {n} 张',
-    fresh:'1.0.9 至 1.0.15 新版，共 {n} 张'
+    fresh:'1.0.9 至 1.0.16 新版，共 {n} 张'
   };
 
   function updateCounts(){

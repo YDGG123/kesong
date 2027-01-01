@@ -84,8 +84,11 @@ class _PageHarness {
     String origin = 'normal',
     ThemeData? theme,
     double width = 390,
+    double height = 844,
+    bool setPin = false,
+    AudioQualityPreference? pinQuality,
   }) async {
-    tester.view.physicalSize = Size(width * 3, 844 * 3);
+    tester.view.physicalSize = Size(width * 3, height * 3);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -101,6 +104,8 @@ class _PageHarness {
         queue: queue ?? <Track>[target],
         index: 0,
         origin: origin,
+        setPin: setPin,
+        pinQuality: pinQuality,
       );
     }
     await tester.pumpWidget(
@@ -952,7 +957,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('已开始下载《青花瓷》'), findsOneWidget);
+    expect(find.textContaining('已按高品开始下载《青花瓷》'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 200));
     final cached = container.read(cacheControllerProvider).entries[kTrackC.id];
     expect(cached, isNotNull);
@@ -1733,6 +1738,84 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('AE_STUB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放页来源标签显示搜索 · 试听 / 搜索 · 指定 / 搜索 三态，不新增信息行', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setSearchAuditionQuality(AudioQualityPreference.lossless);
+    await h.pump(tester, origin: 'search', width: 360);
+
+    expect(find.text('搜索 · 试听'), findsOneWidget);
+    expect(find.text('搜索 · 指定'), findsNothing);
+    expect(find.text('正在播放'), findsOneWidget);
+    // 新版本操作行放的是音效，不是旧版已离线胶囊。
+    expect(
+      find.byKey(const ValueKey<String>('player-audio-effects-pill')),
+      findsOneWidget,
+    );
+
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+      origin: 'search',
+      setPin: true,
+      pinQuality: AudioQualityPreference.standard,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('搜索 · 指定'), findsOneWidget);
+    expect(find.text('搜索 · 试听'), findsNothing);
+    expect(
+      h.container.read(playerControllerProvider).playbackPreference,
+      AudioQualityPreference.standard,
+    );
+
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setSearchAuditionQuality(null);
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+      origin: 'search',
+      setPin: true,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('搜索'), findsOneWidget);
+    expect(find.textContaining('搜索 ·'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏紧凑顶栏同样显示搜索 · 试听，不溢出', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setSearchAuditionQuality(AudioQualityPreference.lossless);
+    await h.pump(tester, origin: 'search', width: 844, height: 390);
+    expect(find.text('搜索 · 试听'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('非搜索队列的歌曲更多菜单不显示搜索音质分组', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    await h.pump(tester, queue: <Track>[kTrackA, kTrackB]);
+    await tester.tap(find.bySemanticsLabel('播放队列'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('track-actions-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('track-quality-block')), findsNothing);
+    expect(find.text('按高品导出'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

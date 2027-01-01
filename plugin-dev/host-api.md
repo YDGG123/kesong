@@ -81,6 +81,7 @@ await res.bytes();                     // Uint8Array
 - 每次请求和每一跳重定向都会校验 `protocol` 与 `hosts` 白名单；不在白名单抛 `host-not-allowed`。
 - HTTP 非 2xx 不会自动抛错，需要自行检查 `res.ok` / `res.status`；连接失败、DNS、TLS、超时抛 `network`。
 - 响应体上限 8 MB，超过抛 `network`；V1 不提供表单上传/分片上传辅助。
+- 同一上游并发过高时宿主会在本地排队等待，超过等待上限抛 `network`（文案「同一上游并发已达上限（本地限流），请稍后再试」）；请减少对同一域名的并发请求，不要把它当上游故障立即重试。
 - 文本按 UTF-8 解码；当前没有内置 GBK 解码，如需处理 GBK 页面请自行在插件内按字节处理或避免依赖。
 - 请求头会自动带默认 `User-Agent`（可用 `userAgent` 覆盖）；`Content-Length`、`Connection`、`Transfer-Encoding`、`Upgrade` 等保留头会被忽略。
 - Cookie 罐按插件隔离并持久化，跨启动保留；默认为每个请求附带匹配域名/路径的 Cookie，并吸收响应的 `Set-Cookie`。传 `cookies: false` 可跳过读写。

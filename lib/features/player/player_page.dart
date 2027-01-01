@@ -423,6 +423,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     resolveNote: state.resolveNote,
                     qualityBitrate: state.playbackBitrate,
                     qualityPreference: state.playbackPreference,
+                    qualityOrigin: state.qualityOrigin,
                     buffering: state.buffering,
                     status: state.status,
                     trailing: canOpenComments
@@ -1727,6 +1728,7 @@ class _TopBar extends StatelessWidget {
     this.resolveNote,
     required this.qualityBitrate,
     required this.qualityPreference,
+    required this.qualityOrigin,
     required this.buffering,
     required this.status,
     required this.trailing,
@@ -1741,6 +1743,7 @@ class _TopBar extends StatelessWidget {
   final String? resolveNote;
   final int? qualityBitrate;
   final AudioQualityPreference? qualityPreference;
+  final PlaybackQualityOrigin qualityOrigin;
   final bool buffering;
   final PlaybackStatus status;
   final Widget trailing;
@@ -1795,6 +1798,12 @@ class _TopBar extends StatelessWidget {
       case 'daily':
         return '每日推荐';
       case 'search':
+        if (qualityOrigin == PlaybackQualityOrigin.pinned) {
+          return '搜索 · 指定';
+        }
+        if (qualityOrigin == PlaybackQualityOrigin.searchAudition) {
+          return '搜索 · 试听';
+        }
         return '搜索';
       case 'recent':
         return '最近播放';
@@ -1816,19 +1825,39 @@ class _TopBar extends StatelessWidget {
     final colors = KesongColors.of(context);
     final label = _originLabel;
     if (label.isEmpty) return const SizedBox.shrink();
+    final isSearch = queueOrigin == 'search';
+    final isSearchAudition =
+        isSearch && qualityOrigin == PlaybackQualityOrigin.searchAudition;
+    final isPinned = isSearch && qualityOrigin == PlaybackQualityOrigin.pinned;
+    final Color background;
+    final Color border;
+    final Color foreground;
+    if (isPinned) {
+      background = colors.warmStart.withValues(alpha: 0.72);
+      border = colors.warmEnd.withValues(alpha: 0.5);
+      foreground = colors.accentInk;
+    } else if (isSearchAudition) {
+      background = colors.accentSoft;
+      border = colors.accent.withValues(alpha: 0.4);
+      foreground = colors.accentInk;
+    } else {
+      background = colors.surfaceAt(0.58);
+      border = colors.glassLine;
+      foreground = colors.inkSoft;
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: colors.surfaceAt(0.58),
+        color: background,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colors.glassLine, width: 0.8),
+        border: Border.all(color: border, width: 0.8),
       ),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.labelSmall?.copyWith(
-          color: colors.inkSoft,
+          color: foreground,
           fontSize: 9.5,
           fontWeight: FontWeight.w700,
           height: 1.25,

@@ -49,8 +49,8 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
 <a id="features"></a>
 ## Features
 
-- **Plugin-based multi-source search & fallback**: searches songs and playlists across Kugou, QQ Music and NetEase Cloud Music, with duplicate merging and cross-source matching.
-- **Accounts & cloud playlists**: sign in to supported music platforms to sync cloud playlists, favorites and account data.
+- **Plugin-based multi-source search & fallback**: searches songs and playlists across Kugou, QQ Music and NetEase Cloud Music, with duplicate merging and cross-source matching. Search results offer a temporary Standard / High / Lossless audition quality and a per-track override, applied consistently to playback, downloads and exports without changing the global setting.
+- **Accounts & cloud playlists**: sign in to supported music platforms to sync cloud playlists, favorites and account data; the Discover page also suggests playlists based on the signed-in account, refreshed daily (QQ Music can shuffle for a new batch).
 - **Comments**: browse hot and latest comments with nested replies across NetEase Cloud Music, QQ Music and Kugou; logged-in users can post and delete their own comments, reply to nested comments on supported platforms, and like comments on NetEase Cloud Music.
 - **Private FM & daily recommendations**: independent station selection and playback with continuously refreshed recommendations.
 - **Word-by-word lyrics & posters**: KRC karaoke highlighting, tap-a-line to seek, swipe to skip, lyric offset calibration and three lyric poster styles.
@@ -59,6 +59,7 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
 - **Native audio core**: Android Kotlin + Media3 and iOS Swift + AVPlayer, with background playback, lock-screen controls, headset controls and Bluetooth lyrics.
 - **Two themes & Susu**: Cream Bakery and Jelly Glass, with light, dark and system modes.
 - **In-app updates**: check, download and verify new builds while keeping local data; Android opens the system installer, iOS hands off to the system share sheet.
+- **More resilient playback**: if a stream stalls before making progress, the app retries and falls back to backup URLs; failed cache jobs show the reason and can be retried. Encrypted audio formats returned by third-party sources are skipped in favor of other sources, and retries avoid the resolver that just failed; concurrent LX script requests are also less likely to be rejected by the local concurrency guard.
 - **Plugin extensibility**: extend sources, accounts, lyrics, comments and audio-effect data through `.mplugin` plugins, with specs and tooling for third-party developers in [`plugin-dev/`](plugin-dev/README.md); see [Plugin Development](#plugin-dev).
 
 <a id="download"></a>
@@ -66,11 +67,11 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
 
 Installers are published on [GitHub Releases](https://github.com/YDGG123/kesong/releases) and [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases). Users in mainland China may prefer Gitee.
 
-| Platform (current release 1.0.15) | Package | Notes |
+| Platform (current release 1.0.16) | Package | Notes |
 | --- | --- | --- |
-| Android | [`arm64-v8a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-arm64-v8a.apk) | Most modern 64-bit phones · 14.0 MB |
-| Android | [`armeabi-v7a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-armeabi-v7a.apk) | Older 32-bit devices · 13.7 MB |
-| iOS | [Unsigned IPA](https://github.com/YDGG123/kesong/releases/download/v1.0.15/kesong-1.0.15-unsigned.ipa) | 14.5 MB · install with a signing or sideloading tool |
+| Android | [`arm64-v8a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.16/kesong-1.0.16-arm64-v8a.apk) | Most modern 64-bit phones · 14.0 MB |
+| Android | [`armeabi-v7a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.16/kesong-1.0.16-armeabi-v7a.apk) | Older 32-bit devices · 13.8 MB |
+| iOS | [Unsigned IPA](https://github.com/YDGG123/kesong/releases/download/v1.0.16/kesong-1.0.16-unsigned.ipa) | 14.6 MB · install with a signing or sideloading tool |
 
 - Android 7.0+ (API 24+) and iOS 15.0+.
 - Checksums are available in [update.json](update.json) and on the Release pages; in-app updates verify file size and SHA-256 automatically.

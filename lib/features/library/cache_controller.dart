@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/state/app_settings.dart';
+import '../../core/diagnostics/kesong_log.dart';
 import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
 import '../player/data/prefs.dart';
@@ -36,6 +37,24 @@ final cacheControllerProvider = NotifierProvider<CacheController, CacheState>(
   CacheController.new,
 );
 
+class _CacheRetryRequest {
+  const _CacheRetryRequest({
+    required this.track,
+    required this.url,
+    required this.via,
+    required this.resolverName,
+    required this.preference,
+    required this.downloaded,
+  });
+
+  final Track track;
+  final PlayUrl url;
+  final Track via;
+  final String? resolverName;
+  final AudioQualityPreference? preference;
+  final bool downloaded;
+}
+
 class CacheController extends Notifier<CacheState> {
   late CacheNative _native;
   late KeyValueStore _store;
@@ -44,6 +63,8 @@ class CacheController extends Notifier<CacheState> {
   StreamSubscription<Map<String, dynamic>>? _events;
   final Map<String, ({String raw, String? format})> _pendingLyrics =
       <String, ({String raw, String? format})>{};
+  final Map<String, _CacheRetryRequest> _retryRequests =
+      <String, _CacheRetryRequest>{};
 
   int _inFlight = 0;
   int _clearEpoch = 0;
@@ -371,6 +392,7 @@ class CacheController extends Notifier<CacheState> {
         entries: Map<String, CacheEntry>.unmodifiable(nextEntries),
         progress: Map<String, CacheProgress>.unmodifiable(nextProgress),
       );
+      _retryRequests.remove(track.id);
       await _save();
       await prune();
       unawaited(_downloadCover(track.id, track.cover));
@@ -386,12 +408,21 @@ class CacheController extends Notifier<CacheState> {
         } catch (_) {}
         throw const CacheDownloadCanceled();
       }
+      final reason =
+          error is CacheNativeException && error.message.trim().isNotEmpty
+          ? error.message
+          : '缓存失败：$error';
       if (ref.mounted) {
-        final next = Map<String, CacheProgress>.of(state.progress);
-        next[track.id] = CacheProgress(
-          state: 'error',
-          message: error is CacheNativeException ? error.message : '缓存失败',
+        _retryRequests[track.id] = _CacheRetryRequest(
+          track: track,
+          url: url,
+          via: via,
+          resolverName: resolverName,
+          preference: preference,
+          downloaded: downloaded,
         );
+        final next = Map<String, CacheProgress>.of(state.progress);
+        next[track.id] = CacheProgress(state: 'error', message: reason);
         state = state.copyWith(
           progress: Map<String, CacheProgress>.unmodifiable(next),
         );
@@ -401,6 +432,23 @@ class CacheController extends Notifier<CacheState> {
           } catch (_) {}
         }
       }
+      KesongLog.instance.error(
+        'cache',
+        'cache.failed',
+        message: '缓存失败：${track.title}',
+        fields: <String, Object?>{
+          'title': track.title,
+          'ref': track.ref,
+          'source': via.source.id,
+          'host': Uri.tryParse(rawUrl)?.host,
+          'bitrate': url.bitrate,
+          'resolver': resolverName,
+          'errorType': error is CacheNativeException
+              ? (error.code ?? 'native')
+              : error.runtimeType.toString(),
+          'reason': reason,
+        },
+      );
       rethrow;
     } finally {
       _release();
@@ -510,7 +558,41 @@ class CacheController extends Notifier<CacheState> {
   }
 
   void dismissProgress(String id) {
+    _retryRequests.remove(id);
     _clearProgress(id);
+  }
+
+  bool canRetryFailed(String id) => _retryRequests.containsKey(id);
+
+  /// 重试最近一次失败的缓存请求（保留原取流地址与音质）。
+  Future<void> retryFailed(String id) async {
+    final req = _retryRequests[id];
+    if (req == null) return;
+    if (state.progress[id]?.isActive == true) return;
+    KesongLog.instance.info(
+      'cache',
+      'cache.retry',
+      message: '用户重试缓存：${req.track.title}',
+      fields: <String, Object?>{
+        'title': req.track.title,
+        'ref': req.track.ref,
+        'host': Uri.tryParse(req.url.url)?.host,
+        'bitrate': req.url.bitrate,
+        'resolver': req.resolverName,
+      },
+    );
+    try {
+      await cachePlaybackResult(
+        track: req.track,
+        url: req.url,
+        via: req.via,
+        resolverName: req.resolverName,
+        preference: req.preference,
+        downloaded: req.downloaded,
+      );
+    } catch (_) {
+      // 失败原因已写回 progress，由缓存页显示。
+    }
   }
 
   Future<void> remove(String id) async {
@@ -518,6 +600,7 @@ class CacheController extends Notifier<CacheState> {
     final nextProgress = Map<String, CacheProgress>.of(state.progress)
       ..remove(id);
     _pendingLyrics.remove(id);
+    _retryRequests.remove(id);
     if (ref.mounted) {
       state = state.copyWith(
         entries: Map<String, CacheEntry>.unmodifiable(nextEntries),

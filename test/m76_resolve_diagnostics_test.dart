@@ -60,6 +60,7 @@ class _StubCatalog extends MusicCatalog {
   Future<ResolvedPlay> resolve(
     Track track, {
     Set<MusicSource> skip = const <MusicSource>{},
+    Set<String> skipResolverNames = const <String>{},
     AudioQualityPreference preference = AudioQualityPreference.lossless,
     bool Function(MusicSource source)? preferOfficialFor,
     bool Function(Track track)? officialLastFor,

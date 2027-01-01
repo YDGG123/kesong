@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kesong/app/state/app_settings.dart';
+import 'package:kesong/core/diagnostics/kesong_log.dart';
 import 'package:kesong/features/account/cloud_library_controller.dart';
 import 'package:kesong/features/library/cache_controller.dart';
+import 'package:kesong/features/library/data/cache_native.dart';
 import 'package:kesong/features/library/library_controller.dart';
 import 'package:kesong/features/library/models/cache_limit.dart';
 import 'package:kesong/features/library/models/cache_models.dart';
@@ -1310,6 +1312,68 @@ void main() {
       expect(h.cache.entries[kTrackA.id]!.atime, greaterThan(100));
     });
 
+    test('搜索音质与单曲指定播命中缓存时按生效档位判定，不把全局档位写回播放状态', () async {
+      for (final pinned in <AudioQualityPreference?>[
+        null,
+        AudioQualityPreference.high,
+      ]) {
+        final store = MemoryKeyValueStore();
+        final native = FakeCacheNative();
+        native.putFile(kTrackA.id, 2000000);
+        final entry = _entry(
+          kTrackA,
+          size: 2000000,
+          atime: 100,
+          file: '/fake/audio/kugou_hashA.mp3',
+          kbps: 320,
+          bitrate: 320000,
+        );
+        await store.setString(
+          kCacheIndexKey,
+          jsonEncode(<String, Object?>{kTrackA.id: entry.toJson()}),
+        );
+        var resolves = 0;
+        final h = _PlayerCacheHarness(
+          store: store,
+          native: native,
+          configure: (kugou) {
+            kugou.onResolve = (track) async {
+              resolves++;
+              return const PlayUrl(url: 'https://should-not.test/a.mp3');
+            };
+          },
+        );
+        await h.boot();
+        final settings = h.container.read(appSettingsProvider.notifier);
+        settings.setQualityPreference(AudioQualityPreference.lossless);
+        settings.setSearchAuditionQuality(AudioQualityPreference.standard);
+        await h.controller.playTrack(
+          kTrackA,
+          queue: <Track>[kTrackA],
+          origin: 'search',
+          setPin: pinned != null,
+          pinQuality: pinned,
+        );
+
+        expect(resolves, 0, reason: '缓存已满足生效档位，不应在线取流');
+        expect(
+          h.engine.loads.single.url,
+          startsWith('file:///fake/audio/kugou_hashA'),
+        );
+        expect(
+          h.state.playbackPreference,
+          pinned ?? AudioQualityPreference.standard,
+        );
+        expect(
+          h.state.qualityOrigin,
+          pinned != null
+              ? PlaybackQualityOrigin.pinned
+              : PlaybackQualityOrigin.searchAudition,
+        );
+        expect(h.state.resolveNote, '离线缓存 · 高品');
+      }
+    });
+
     test('离线缓存按记录的歌词格式解析逐字，旧缓存缺格式仍自动识别', () async {
       const yrc = '[1000,1500](1000,500,0)你(1500,500,0)好';
       const qrc = '[1000,1500]你(1000,500)好(1500,500)';
@@ -1872,6 +1936,27 @@ void main() {
   });
 
   group('播放器下载与导出准备', () {
+    test('批量下载/批量导出等未传上下文的入口仍按全局音质', () async {
+      final h = _PlayerCacheHarness();
+      await h.boot();
+      final settings = h.container.read(appSettingsProvider.notifier);
+      settings.setQualityPreference(AudioQualityPreference.high);
+      settings.setSearchAuditionQuality(AudioQualityPreference.lossless);
+      final before = KesongLog.instance.memoryCount;
+      await h.controller.downloadTrackOffline(kTrackA);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await h.controller.prepareExportEntry(kTrackB);
+      final resolves = KesongLog.instance.entries
+          .skip(before)
+          .where((entry) => entry.event == 'resolve.start')
+          .toList();
+      expect(resolves, hasLength(2));
+      expect(
+        resolves.map((entry) => entry.fields['preference']),
+        everyElement('high'),
+      );
+    });
+
     test('下载已有自动缓存：直接转为已下载保留，不重复取流', () async {
       final store = MemoryKeyValueStore();
       final native = FakeCacheNative();
@@ -2066,6 +2151,46 @@ void main() {
       expect(h.cache.entries, isEmpty);
       expect(h.cache.downloadedCount, 0);
     });
+  });
+
+  test('缓存失败记录具体原因并支持原参数一键重试成功', () async {
+    final beforeLogs = KesongLog.instance.memoryCount;
+    final h = _CacheHarness();
+    await h.boot();
+    final track = _track('FAIL_RETRY', title: '失败重试');
+    const playUrl = PlayUrl(
+      url: 'https://cdn.test/retry.mp3?sign=secret',
+      format: 'mp3',
+      bitrate: 128000,
+    );
+    h.native.onFail = (url, key) => url.contains('/retry.mp3');
+    await expectLater(
+      h.controller.cachePlaybackResult(track: track, url: playUrl, via: track),
+      throwsA(isA<CacheNativeException>()),
+    );
+    expect(h.state.progress[track.id]?.isError, isTrue);
+    expect(h.state.progress[track.id]?.message, contains('模拟下载失败'));
+    expect(h.controller.canRetryFailed(track.id), isTrue);
+    final failedLog = KesongLog.instance.entries
+        .skip(beforeLogs)
+        .where((entry) => entry.event == 'cache.failed')
+        .single;
+    expect(failedLog.category, 'cache');
+    expect(failedLog.fields['host'], 'cdn.test');
+    expect(failedLog.fields['reason'], contains('模拟下载失败'));
+    expect('${failedLog.fields['reason']}'.contains('sign=secret'), isFalse);
+
+    h.native.onFail = null;
+    await h.controller.retryFailed(track.id);
+    await _waitFor(() => h.state.entries[track.id] != null, reason: '重试后应写入缓存');
+    expect(h.state.progress[track.id], isNull);
+    expect(h.controller.canRetryFailed(track.id), isFalse);
+    expect(
+      h.native.cacheCalls
+          .where((call) => call.startsWith('${track.id}|'))
+          .length,
+      2,
+    );
   });
 }
 

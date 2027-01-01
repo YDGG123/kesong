@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../account/models/account_models.dart';
+import '../../player/models/search_playlist.dart';
 import '../../player/models/track.dart';
 import '../../player/models/disliked_track.dart';
 import '../manager/plugin_manager.dart';
@@ -503,6 +504,34 @@ class PluginCloudGateway {
           icon: icon.length > 24 ? icon.substring(0, 24) : icon,
         ),
       );
+    }
+    return out;
+  }
+
+  /// 支持 `recommendations@1.getRecommendedPlaylists` 的来源返回当前账号的
+  Future<List<SearchPlaylist>> getRecommendedPlaylists(String sourceId) async {
+    if (!supports(sourceId, 'recommendations@1', 'getRecommendedPlaylists')) {
+      return const <SearchPlaylist>[];
+    }
+    final raw = await _invoke(
+      sourceId,
+      'recommendations@1',
+      'getRecommendedPlaylists',
+      const <Object?>[],
+      timeout: const Duration(seconds: 20),
+    );
+    if (raw is! List) {
+      throw const PluginCloudException('getRecommendedPlaylists 返回格式不对');
+    }
+    final source = _musicSourceFor(sourceId);
+    final out = <SearchPlaylist>[];
+    for (final item in raw) {
+      final playlist = parsePlaylistDto(
+        item,
+        sourceId: sourceId,
+        source: source,
+      );
+      if (playlist != null) out.add(playlist);
     }
     return out;
   }

@@ -50,11 +50,22 @@ enum AudioQualityPreference {
   /// 达到该档位才算没降级。
   final int expectedRank;
 
-  static AudioQualityPreference fromName(Object? name) {
+  /// 界面短标签：搜索音质胶囊、单曲指定和下载提示统一使用。
+  String get shortLabel => switch (this) {
+    AudioQualityPreference.lossless => '无损',
+    AudioQualityPreference.high => '高品',
+    AudioQualityPreference.standard => '标准',
+  };
+
+  static AudioQualityPreference? tryFromName(Object? name) {
     for (final value in AudioQualityPreference.values) {
       if (value.name == name) return value;
     }
-    return AudioQualityPreference.high;
+    return null;
+  }
+
+  static AudioQualityPreference fromName(Object? name) {
+    return tryFromName(name) ?? AudioQualityPreference.high;
   }
 
   /// 实际音质低于偏好时给一句简短提示；达标或码率未知时返回 null。
@@ -68,3 +79,6 @@ enum AudioQualityPreference {
     };
   }
 }
+
+/// 本次播放实际采用音质档位的来源：普通全局设置、搜索页覆盖或单曲指定。
+enum PlaybackQualityOrigin { global, searchAudition, pinned }

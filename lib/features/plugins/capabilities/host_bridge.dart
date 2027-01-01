@@ -7,6 +7,7 @@ import '../../../core/diagnostics/kesong_log.dart';
 import '../models/plugin_error.dart';
 import '../models/plugin_manifest.dart';
 import '../lx/lx_network_guard.dart';
+import '../../player/data/audio_format_guard.dart';
 import '../lx/lx_stream_probe.dart';
 import '../runtime/plugin_runtime.dart';
 import 'plugin_codec.dart';
@@ -43,7 +44,7 @@ class HostBridge {
     this.lxAllowHttp = false,
     LxNetworkGuard? lxNetworkGuard,
     this.lxMaxResponseBytes = 4 * 1024 * 1024,
-    this.lxMaxConcurrent = 8,
+    this.lxMaxConcurrent = 16,
     PluginUpstreamThrottle? upstreamThrottle,
   }) : _transport = transport ?? IoPluginHttpTransport(),
        _lxGuard = lxNetworkGuard ?? LxNetworkGuard(),
@@ -967,8 +968,11 @@ class HostBridge {
     }
 
     if (_lxActive >= lxMaxConcurrent) {
-      _lxLog('warn', '洛雪请求并发已达上限，本次请求被拒绝');
-      throw const PluginException(PluginErrorCodes.network, '请求过于频繁，请稍后再试');
+      _lxLog('warn', '洛雪请求并发已达上限（本地保护 $_lxActive/$lxMaxConcurrent），本次请求被拒绝');
+      throw const PluginException(
+        PluginErrorCodes.network,
+        '洛雪脚本并发已达上限（本地保护），请稍后再试',
+      );
     }
     _lxActive++;
     var currentUri = uri;
@@ -1195,20 +1199,25 @@ class HostBridge {
         headBytes: headBytes,
         format: format,
       );
+      final encrypted = encryptedAudioFormat(
+        url: currentUri.toString(),
+        format: format,
+      );
       final bitrate = probeBitrateBps(totalBytes, seconds);
       final partial = playable && bitrate != null && bitrate < 40000;
       return <String, Object?>{
         'ok': ok,
         'reachable': reachable,
         'status': status,
-        'playable': playable && !nonAudio,
+        'playable': playable && !nonAudio && encrypted.isEmpty,
+        if (encrypted.isNotEmpty) 'encrypted': true,
         if (totalBytes > 0) 'totalBytes': totalBytes,
         'bitrate': ?bitrate,
         'format': format,
         'isFlac': format == 'flac',
         'partial': partial,
         'contentType': contentType,
-        'error': ?error,
+        'error': ?(error ?? (encrypted.isNotEmpty ? 'encrypted-format' : null)),
       };
     }
 

@@ -67,6 +67,74 @@ void main() {
     });
   });
 
+  group('搜索播放音质设置', () {
+    test('默认跟随全局；copyWith 可设置、可清回 null 且不影响全局音质', () {
+      const initial = AppSettings(
+        qualityPreference: AudioQualityPreference.lossless,
+      );
+      expect(initial.searchAuditionQuality, isNull);
+
+      final standard = initial.copyWith(
+        searchAuditionQuality: AudioQualityPreference.standard,
+      );
+      expect(standard.searchAuditionQuality, AudioQualityPreference.standard);
+      expect(standard.qualityPreference, AudioQualityPreference.lossless);
+
+      final follow = standard.copyWith(searchAuditionQuality: null);
+      expect(follow.searchAuditionQuality, isNull);
+      expect(follow.qualityPreference, AudioQualityPreference.lossless);
+    });
+
+    test('宽松解析：旧数据缺失回退跟随全局，未知/错误类型也回退 null', () {
+      expect(
+        AppSettings.fromJson(<String, Object?>{}).searchAuditionQuality,
+        isNull,
+      );
+      expect(
+        AppSettings.fromJson(<String, Object?>{
+          'searchAuditionQuality': 'standard',
+        }).searchAuditionQuality,
+        AudioQualityPreference.standard,
+      );
+      expect(
+        AppSettings.fromJson(<String, Object?>{
+          'searchAuditionQuality': 'ultra',
+        }).searchAuditionQuality,
+        isNull,
+      );
+      expect(
+        AppSettings.fromJson(<String, Object?>{'searchAuditionQuality': 320})
+            .searchAuditionQuality,
+        isNull,
+      );
+    });
+
+    test('持久化写入与读取回到原值；通知器可切换并清回跟随', () async {
+      final store = MemoryKeyValueStore();
+      final container = ProviderContainer(
+        overrides: [keyValueStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(appSettingsProvider.notifier);
+      notifier.setSearchAuditionQuality(AudioQualityPreference.lossless);
+      expect(
+        container.read(appSettingsProvider).searchAuditionQuality,
+        AudioQualityPreference.lossless,
+      );
+      await Future<void>.delayed(Duration.zero);
+      final loaded = await AppSettings.load(store);
+      expect(loaded.searchAuditionQuality, AudioQualityPreference.lossless);
+
+      notifier.setSearchAuditionQuality(null);
+      await Future<void>.delayed(Duration.zero);
+      expect((await AppSettings.load(store)).searchAuditionQuality, isNull);
+      expect(
+        container.read(appSettingsProvider).qualityPreference,
+        AudioQualityPreference.high,
+      );
+    });
+  });
+
   group('AppSettings 持久化', () {
     test('从存储里的 JSON 还原全部设置', () async {
       final store = MemoryKeyValueStore();

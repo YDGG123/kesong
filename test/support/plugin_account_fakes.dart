@@ -7,6 +7,7 @@ import 'package:kesong/features/account/data/account_http.dart';
 import 'package:kesong/features/account/models/account_models.dart';
 import 'package:kesong/features/account/plugin_account_cloud.dart';
 import 'package:kesong/features/player/models/disliked_track.dart';
+import 'package:kesong/features/player/models/search_playlist.dart';
 import 'package:kesong/features/player/models/song_match.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
@@ -133,6 +134,16 @@ class FakeCloudGateway implements PluginCloudGateway {
   List<PluginRecommendationEntry> recommendationEntries =
       <PluginRecommendationEntry>[];
   bool failRecommendationEntries = false;
+
+  // recommendations@1.getRecommendedPlaylists（默认未实现，旧插件行为）
+  bool recommendedPlaylistsSupported = false;
+  bool failRecommendedPlaylists = false;
+  Completer<void>? recommendedPlaylistsGate;
+  List<SearchPlaylist> recommendedPlaylists = <SearchPlaylist>[];
+  final Map<String, List<SearchPlaylist>> recommendedPlaylistsBySource =
+      <String, List<SearchPlaylist>>{};
+  final List<String> recommendedPlaylistSources = <String>[];
+  int recommendedPlaylistCalls = 0;
   final List<String> fmRequestedSources = <String>[];
   final List<String> fmRequestedChannels = <String>[];
   final List<String> fmOptionChannels = <String>[];
@@ -183,6 +194,10 @@ class FakeCloudGateway implements PluginCloudGateway {
     if (capability == 'recommendations@1' && method == 'reportDailyFeedback') {
       return recommendationsSupported &&
           dailyFeedbackSources.contains(sourceId);
+    }
+    if (capability == 'recommendations@1' &&
+        method == 'getRecommendedPlaylists') {
+      return recommendationsSupported && recommendedPlaylistsSupported;
     }
     return switch (capability) {
       'library@1' => librarySupported,
@@ -262,6 +277,20 @@ class FakeCloudGateway implements PluginCloudGateway {
       throw const PluginCloudException('推荐入口暂时不可用');
     }
     return List<PluginRecommendationEntry>.of(recommendationEntries);
+  }
+
+  @override
+  Future<List<SearchPlaylist>> getRecommendedPlaylists(String sourceId) async {
+    recommendedPlaylistCalls++;
+    recommendedPlaylistSources.add(sourceId);
+    if (failRecommendedPlaylists) {
+      throw const PluginCloudException('推荐歌单暂时不可用');
+    }
+    final gate = recommendedPlaylistsGate;
+    if (gate != null) await gate.future;
+    return List<SearchPlaylist>.of(
+      recommendedPlaylistsBySource[sourceId] ?? recommendedPlaylists,
+    );
   }
 
   @override

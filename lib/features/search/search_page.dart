@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/haptics.dart';
 import '../../core/widgets/kesong_card.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/kesong_responsive.dart';
 import '../../core/widgets/kesong_logo_mark.dart';
 import '../../core/widgets/kesong_mascot.dart';
 import '../../core/widgets/kesong_pill_chip.dart';
+import '../../core/widgets/kesong_playlist_cover.dart';
 import '../../core/widgets/kesong_pressable.dart';
 import '../../core/widgets/kesong_search_field.dart';
 import '../../core/widgets/kesong_section_header.dart';
@@ -20,10 +22,12 @@ import '../../core/widgets/kesong_state_view.dart';
 import '../account/active_account.dart';
 import '../account/fm_controller.dart';
 import '../account/plugin_account_cloud.dart';
+import '../account/recommended_playlists_controller.dart';
 import '../library/cache_controller.dart';
 import '../library/library_controller.dart';
 import '../player/data/aggregate_search.dart';
 import '../player/data/source_registry.dart';
+import '../player/models/quality_preference.dart';
 import '../player/models/search_playlist.dart';
 import '../player/models/source_descriptor.dart';
 import '../player/models/track.dart';
@@ -35,6 +39,7 @@ import '../plugins/manager/plugin_manager.dart';
 import '../plugins/ui/plugin_login_sheet.dart';
 import 'search_controller.dart';
 import 'widgets/search_playlist_views.dart';
+import 'widgets/search_quality_sheet.dart';
 import '../../core/diagnostics/kesong_navigation_log.dart';
 
 const List<String> _kQuickSearches = <String>['稻香', '青花瓷', '晴天'];
@@ -1057,6 +1062,7 @@ class _HomeDiscovery extends ConsumerWidget {
         ],
         const SizedBox(height: KesongSpace.sm),
         SizedBox(height: 82, child: accountCard),
+        const _RecommendedPlaylistsSection(),
         if (recents.isNotEmpty) ...<Widget>[
           const SizedBox(height: 22),
           Padding(
@@ -1199,6 +1205,7 @@ class _HomeDiscovery extends ConsumerWidget {
             );
           },
         ),
+        const _RecommendedPlaylistsSection(landscape: true),
         if (recents.isNotEmpty) ...<Widget>[
           const SizedBox(height: KesongSpace.sm),
           _LandSectionHeader(
@@ -1227,6 +1234,569 @@ class _HomeDiscovery extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+double _recommendedPlaylistsRowHeight(BuildContext context, bool landscape) {
+  final width = landscape ? 104.0 : 128.0;
+  final scale = MediaQuery.textScalerOf(context)
+      .scale(1.0)
+      .clamp(1.0, 1.6)
+      .toDouble();
+  final titleHeight = (landscape ? 11.5 : 13.0) * 1.22 * 2 * scale;
+  final subHeight = (landscape ? 9.5 : 10.5) * 1.2 * scale;
+  final computed =
+      width +
+      (landscape ? 5 : 7) +
+      titleHeight +
+      (landscape ? 1 : 3) +
+      subHeight +
+      2;
+  return math.max(landscape ? 154.0 : 186.0, computed);
+}
+
+class _RecommendedPlaylistsSection extends ConsumerWidget {
+  const _RecommendedPlaylistsSection({this.landscape = false});
+
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final supported = ref.watch(recommendedPlaylistsSupportedProvider);
+    if (!supported) return const SizedBox.shrink();
+    final state = ref.watch(recommendedPlaylistsControllerProvider);
+    final hasItems = state.playlists.isNotEmpty;
+    if (!state.loading && !hasItems && state.error == null) {
+      return const SizedBox.shrink();
+    }
+    final activeSourceId = ref.watch(
+      activeAccountProvider.select((a) => a.sourceId),
+    );
+    // 网易云「每日推荐歌单」官方一天一批，手动刷新拿到的仍是同一批，不提供刷新入口；
+    // 失败后的「重试」仍保留，用于网络恢复后重新拉取。
+    final canRefresh = activeSourceId != MusicSource.netease.id;
+    final notifier = ref.read(recommendedPlaylistsControllerProvider.notifier);
+    final updating = state.loading && hasItems;
+    final staleRefreshing = updating && state.fromCache && !state.cacheIsToday;
+    final subtitle = state.error != null && hasItems
+        ? '网络不好，先看看上次的推荐'
+        : staleRefreshing
+        ? '上次的推荐 · 正在更新今日…'
+        : state.fromCache && state.cacheIsToday
+        ? '按你的口味挑的 · 今天已更新'
+        : '按你的口味挑的';
+    // 没有任何缓存且加载失败时，错误卡片自带「重试」，标题右侧不再重复；
+    // 加载中不出现可点的刷新，有旧列表时显示「更新中」。
+    final String? actionLabel;
+    final VoidCallback? action;
+    if (updating) {
+      actionLabel = '更新中';
+      action = null;
+    } else if (state.error != null && hasItems) {
+      actionLabel = '重试';
+      action = () => unawaited(notifier.refresh());
+    } else if (!state.loading && state.error == null && canRefresh) {
+      actionLabel = '刷新';
+      action = () => unawaited(notifier.refresh());
+    } else {
+      actionLabel = null;
+      action = null;
+    }
+    final Widget child;
+    if (state.loading && !hasItems) {
+      child = _RecommendedPlaylistsSkeleton(landscape: landscape);
+    } else if (!hasItems && state.error != null) {
+      child = _RecommendedPlaylistsError(
+        landscape: landscape,
+        onRetry: () => unawaited(notifier.refresh()),
+      );
+    } else {
+      child = AnimatedOpacity(
+        duration: const Duration(milliseconds: 180),
+        opacity: staleRefreshing ? 0.72 : 1,
+        child: _RecommendedPlaylistsRow(
+          playlists: state.playlists,
+          landscape: landscape,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SizedBox(height: landscape ? KesongSpace.sm : 22),
+        _RecommendedPlaylistsHeader(
+          subtitle: subtitle,
+          actionLabel: actionLabel,
+          updating: updating,
+          onAction: action,
+          landscape: landscape,
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class _RecommendedPlaylistsHeader extends StatelessWidget {
+  const _RecommendedPlaylistsHeader({
+    required this.subtitle,
+    required this.actionLabel,
+    required this.updating,
+    required this.onAction,
+    required this.landscape,
+  });
+
+  final String subtitle;
+  final String? actionLabel;
+  final bool updating;
+  final VoidCallback? onAction;
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final action = actionLabel == null
+        ? null
+        : _RecommendedPlaylistsAction(
+            label: actionLabel!,
+            updating: updating,
+            onTap: onAction,
+            landscape: landscape,
+          );
+    final Widget content;
+    if (landscape) {
+      content = Row(
+        children: <Widget>[
+          Text(
+            '推荐歌单',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10.5,
+                color: colors.muted,
+              ),
+            ),
+          ),
+          ?action,
+        ],
+      );
+    } else {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text('推荐歌单', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ?action,
+          ],
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: KesongTouch.minTarget),
+      child: Center(child: content),
+    );
+  }
+}
+
+class _RecommendedPlaylistsAction extends StatelessWidget {
+  const _RecommendedPlaylistsAction({
+    required this.label,
+    required this.updating,
+    required this.onTap,
+    required this.landscape,
+  });
+
+  final String label;
+  final bool updating;
+  final VoidCallback? onTap;
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (updating) ...<Widget>[
+          SizedBox(
+            width: 12,
+            height: 12,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.8,
+              color: colors.muted,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10.5,
+              color: colors.muted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ] else ...<Widget>[
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontSize: landscape ? 11 : 12,
+              color: colors.accentInk,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(width: 2),
+          Icon(
+            Icons.refresh_rounded,
+            size: landscape ? 14 : 15,
+            color: colors.accentInk,
+          ),
+        ],
+      ],
+    );
+    if (updating || onTap == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: row,
+      );
+    }
+    return KesongPressable(
+      onTap: onTap,
+      scale: 0.95,
+      semanticLabel: label == '重试' ? '重新加载推荐歌单' : '刷新推荐歌单',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: KesongTouch.minTarget,
+          minHeight: KesongTouch.minTarget,
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: row,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecommendedPlaylistsRow extends ConsumerWidget {
+  const _RecommendedPlaylistsRow({
+    required this.playlists,
+    required this.landscape,
+  });
+
+  final List<SearchPlaylist> playlists;
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final registry = ref.watch(sourceRegistryProvider);
+    final width = landscape ? 104.0 : 128.0;
+    return SizedBox(
+      key: ValueKey<String>(
+        landscape ? 'land-recommended-playlists' : 'recommended-playlists',
+      ),
+      height: _recommendedPlaylistsRowHeight(context, landscape),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: playlists.length,
+        separatorBuilder: (_, _) => const SizedBox(width: KesongSpace.sm),
+        itemBuilder: (context, index) {
+          final playlist = playlists[index];
+          return _RecommendedPlaylistCard(
+            playlist: playlist,
+            width: width,
+            compact: landscape,
+            sourceName: sourceDisplayName(registry, playlist.source.id),
+            onTap: () {
+              KesongHaptics.tap();
+              unawaited(context.push('/public-playlist', extra: playlist));
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RecommendedPlaylistCard extends StatelessWidget {
+  const _RecommendedPlaylistCard({
+    required this.playlist,
+    required this.width,
+    required this.compact,
+    required this.sourceName,
+    required this.onTap,
+  });
+
+  final SearchPlaylist playlist;
+  final double width;
+  final bool compact;
+  final String sourceName;
+  final VoidCallback onTap;
+
+  String get _subtitle {
+    final parts = <String>[
+      playlist.creator.isNotEmpty ? playlist.creator : sourceName,
+      if (playlist.trackCount > 0) '${playlist.trackCount} 首',
+    ];
+    return parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final subtitle = _subtitle;
+    return SizedBox(
+      width: width,
+      child: KesongPressable(
+        onTap: onTap,
+        scale: 0.96,
+        semanticLabel: '打开推荐歌单 ${playlist.name}，$sourceName',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(KesongRadius.lg),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: colors.shadowSoft,
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: SizedBox(
+                width: width,
+                height: width,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(KesongRadius.lg),
+                  child: KesongPlaylistCover(
+                    name: playlist.name,
+                    cover: playlist.cover,
+                    radius: KesongRadius.lg,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(height: compact ? 5 : 7),
+            Text(
+              playlist.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontSize: compact ? 11.5 : 13,
+                height: 1.22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            if (subtitle.isNotEmpty) ...<Widget>[
+              SizedBox(height: compact ? 1 : 3),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: compact ? 9.5 : 10.5,
+                  height: 1.2,
+                  color: colors.muted,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecommendedPlaylistsSkeleton extends StatelessWidget {
+  const _RecommendedPlaylistsSkeleton({required this.landscape});
+
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = landscape ? 104.0 : 128.0;
+    return SizedBox(
+      key: ValueKey<String>(
+        landscape
+            ? 'land-recommended-playlists-skeleton'
+            : 'recommended-playlists-skeleton',
+      ),
+      height: _recommendedPlaylistsRowHeight(context, landscape),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        itemCount: 3,
+        separatorBuilder: (_, _) => const SizedBox(width: KesongSpace.sm),
+        itemBuilder: (context, index) => SizedBox(
+          width: width,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              KesongSkeleton(
+                width: width,
+                height: width,
+                radius: KesongRadius.lg,
+              ),
+              SizedBox(height: landscape ? 5 : 7),
+              const SizedBox(height: 1),
+              KesongSkeleton(width: width * 0.82, height: landscape ? 10 : 11),
+              const SizedBox(height: 6),
+              KesongSkeleton(width: width * 0.5, height: 10),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecommendedPlaylistsError extends StatelessWidget {
+  const _RecommendedPlaylistsError({required this.landscape, this.onRetry});
+
+  final bool landscape;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(11, landscape ? 7 : 9, 8, landscape ? 7 : 9),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(KesongRadius.lg),
+        border: Border.all(color: colors.lineSoft),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: colors.shadowSoft,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: colors.surfaceSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.cloud_off_rounded, size: 16, color: colors.muted),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '推荐歌单没拉到',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  '网络开小差了，稍后再试试',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 10.5,
+                    color: colors.muted,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          KesongPressable(
+            onTap: onRetry,
+            scale: 0.95,
+            semanticLabel: '重新加载推荐歌单',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: KesongTouch.minTarget,
+                minHeight: KesongTouch.minTarget,
+              ),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Container(
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: colors.accentSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 13,
+                        color: colors.accentInk,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '重试',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontSize: 11,
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1944,6 +2514,7 @@ class _SearchResults extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = KesongColors.of(context);
     final registry = ref.watch(sourceRegistryProvider);
+    final settings = ref.watch(appSettingsProvider);
     final okCount = state.states.where((item) => item.ok).length;
     final sourceText = state.source == null
         ? '$okCount 个源'
@@ -1968,13 +2539,8 @@ class _SearchResults extends ConsumerWidget {
                   ),
                 ),
               ),
-              Text(
-                '${state.elapsedMs} ms',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.muted,
-                  fontSize: 10,
-                ),
-              ),
+              const SizedBox(width: 8),
+              _SearchQualityPill(preference: settings.searchAuditionQuality),
             ],
           ),
         ),
@@ -1994,12 +2560,78 @@ class _SearchResults extends ConsumerWidget {
           const SizedBox(height: 10),
         ],
         for (var i = 0; i < state.tracks.length; i++) ...<Widget>[
-          _ResultTile(track: state.tracks[i], onTap: () => onPlay(i)),
+          _ResultTile(
+            track: state.tracks[i],
+            onTap: () => onPlay(i),
+            qualityContext: TrackActionsQualityContext.search(
+              queue: state.tracks,
+              index: i,
+            ),
+          ),
           if (i < state.tracks.length - 1) const SizedBox(height: 8),
         ],
         const SizedBox(height: 14),
         _ResultsFooter(state: state, onLoadMore: onLoadMore),
       ],
+    );
+  }
+}
+
+class _SearchQualityPill extends ConsumerWidget {
+  const _SearchQualityPill({required this.preference});
+
+  /// null 表示跟随全局设置。
+  final AudioQualityPreference? preference;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final selected = preference != null;
+    final label = preference?.shortLabel ?? '跟随';
+    return Semantics(
+      button: true,
+      label: '搜索播放音质：$label',
+      child: KesongPressable(
+        key: const Key('search-quality-entry'),
+        haptic: false,
+        scale: 0.95,
+        onTap: () => showSearchQualitySheet(context),
+        child: AnimatedContainer(
+          duration: KesongMotion.fast,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? colors.accentSoft : colors.surfaceAt(0.68),
+            borderRadius: BorderRadius.circular(KesongRadius.pill),
+            border: Border.all(
+              color: selected
+                  ? colors.accent.withValues(alpha: 0.38)
+                  : colors.lineSoft,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.tune_rounded,
+                size: 13,
+                color: selected ? colors.accentInk : colors.muted,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '搜索音质 · $label',
+                maxLines: 1,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: selected ? colors.accentInk : colors.inkSoft,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -2269,10 +2901,15 @@ class _SearchEmpty extends ConsumerWidget {
 }
 
 class _ResultTile extends StatelessWidget {
-  const _ResultTile({required this.track, required this.onTap});
+  const _ResultTile({
+    required this.track,
+    required this.onTap,
+    required this.qualityContext,
+  });
 
   final Track track;
   final VoidCallback onTap;
+  final TrackActionsQualityContext qualityContext;
 
   @override
   Widget build(BuildContext context) {
@@ -2372,7 +3009,7 @@ class _ResultTile extends StatelessWidget {
                 children: <Widget>[
                   _SourceBadge(source: track.source),
                   const SizedBox(height: 2),
-                  TrackMoreButton(track: track),
+                  TrackMoreButton(track: track, qualityContext: qualityContext),
                 ],
               ),
             ],

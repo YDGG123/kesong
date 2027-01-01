@@ -25,6 +25,8 @@ import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
+import 'package:kesong/features/player/models/search_playlist.dart';
+import 'package:kesong/features/account/recommended_playlists_cache.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/plugins/capabilities/plugin_cloud_adapter.dart';
 import 'package:kesong/features/library/cache_controller.dart';
@@ -214,6 +216,41 @@ class _MutableActiveAccount extends Notifier<ActiveAccount> {
   ActiveAccount build() => initial;
 
   void set(ActiveAccount next) => state = next;
+}
+
+ActiveAccount _loggedInRecommendationsAccount(String sourceId) {
+  final source = MusicSource.fromId(sourceId);
+  return ActiveAccount(
+    state: AccountState(
+      session: AccountSession(
+        token: 'plugin:$sourceId',
+        userid: 'u-$sourceId',
+        nickname: '${source.label} 用户',
+      ),
+      ready: true,
+      accountLabel: source.label,
+    ),
+    pluginId: 'official-$sourceId',
+    sourceId: sourceId,
+    sourceName: source.label,
+    shortName: source.id == 'netease' ? '网易云' : source.label,
+    supportsDailyVip: false,
+  );
+}
+
+List<Override> _recommendedOverrides(
+  FakeCloudGateway gateway, {
+  String sourceId = 'qq',
+}) {
+  return pluginAccountOverrides(
+    loggedIn: true,
+    gateway: gateway,
+    accountsNotifier: () =>
+        FakePluginAccountsNotifier(loggedIn: true, sourceId: sourceId),
+    activeAccountOverride: activeAccountProvider.overrideWith((ref) {
+      return _loggedInRecommendationsAccount(sourceId);
+    }),
+  );
 }
 
 void main() {
@@ -2167,6 +2204,294 @@ void main() {
     expect(after, greaterThan(before));
     expect(find.text('“晴天” · 3 个源 · 2 首'), findsOneWidget);
     expect(find.text('我的音乐'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('发现页展示当前账号推荐歌单横向区块，点卡片进入公开歌单详情', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'rec1',
+          name: '深夜适合听的歌',
+          cover: 'https://img.example.com/rec1.jpg',
+          creator: '可颂电台',
+          trackCount: 12,
+          playCount: 34567,
+        ),
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'rec2',
+          name: '通勤路上',
+          trackCount: 20,
+        ),
+      ];
+    await _pumpApp(tester, overrides: _recommendedOverrides(gateway));
+
+    expect(find.text('推荐歌单'), findsOneWidget);
+    expect(find.text('按你的口味挑的'), findsOneWidget);
+    expect(find.text('刷新'), findsOneWidget);
+    expect(find.text('深夜适合听的歌'), findsOneWidget);
+    expect(find.text('通勤路上'), findsOneWidget);
+    expect(find.text('可颂电台 · 12 首'), findsOneWidget);
+    // 没有 creator 时回退到来源展示名。
+    expect(find.text('QQ 音乐 · 20 首'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('recommended-playlists')),
+      findsOneWidget,
+    );
+    expect(gateway.recommendedPlaylistSources, <String>['qq']);
+
+    await tester.ensureVisible(find.text('深夜适合听的歌'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深夜适合听的歌'));
+    await tester.pumpAndSettle();
+    expect(find.text('QQ 音乐 · 公开歌单'), findsOneWidget);
+    expect(find.text('深夜适合听的歌'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('网易云账号推荐歌单不显示刷新按钮', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('netease')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.netease,
+          id: 'ne1',
+          name: '今日推荐歌单',
+          creator: '云音乐官方',
+          trackCount: 30,
+        ),
+      ];
+    await _pumpApp(
+      tester,
+      overrides: _recommendedOverrides(gateway, sourceId: 'netease'),
+    );
+
+    expect(find.text('推荐歌单'), findsOneWidget);
+    expect(find.text('今日推荐歌单'), findsOneWidget);
+    expect(find.text('刷新'), findsNothing);
+    expect(find.bySemanticsLabel('刷新推荐歌单'), findsNothing);
+    expect(gateway.recommendedPlaylistSources, <String>['netease']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏发现页推荐歌单以紧凑横向卡片展示且不溢出', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'rec1',
+          name: '深夜适合听的歌',
+          cover: 'https://img.example.com/rec1.jpg',
+          creator: '可颂电台',
+          trackCount: 12,
+        ),
+      ];
+    await _pumpApp(tester, overrides: _recommendedOverrides(gateway));
+    tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('land-recommended-playlists')),
+      findsOneWidget,
+    );
+    expect(find.text('推荐歌单'), findsOneWidget);
+    expect(find.text('深夜适合听的歌'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('推荐歌单冷启动直接显示同高骨架，不先留空再插入', (tester) async {
+    final gate = Completer<void>();
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylistsGate = gate
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'rec1',
+          name: '深夜适合听的歌',
+          creator: '可颂电台',
+          trackCount: 12,
+        ),
+      ];
+    await _pumpApp(
+      tester,
+      settle: false,
+      overrides: _recommendedOverrides(gateway),
+    );
+    await tester.pump();
+
+    expect(find.text('推荐歌单'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('recommended-playlists-skeleton')),
+      findsOneWidget,
+    );
+    expect(find.text('刷新'), findsNothing);
+    final skeletonHeight = tester
+        .getSize(
+          find.byKey(const ValueKey<String>('recommended-playlists-skeleton')),
+        )
+        .height;
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('recommended-playlists-skeleton')),
+      findsNothing,
+    );
+    expect(find.text('深夜适合听的歌'), findsOneWidget);
+    expect(find.text('刷新'), findsOneWidget);
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey<String>('recommended-playlists')))
+          .height,
+      skeletonHeight,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('推荐歌单过期缓存先展示并自动刷新，副标题与更新中状态正确', (tester) async {
+    final harness = _AppHarness();
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final date =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+    await harness.store.setString(
+      recommendedPlaylistsCacheKeyFor('qq'),
+      jsonEncode(<String, Object?>{
+        'date': date,
+        'userId': 'u-qq',
+        'items': <Object?>[
+          const SearchPlaylist(
+            source: MusicSource.qq,
+            id: 'old-rec',
+            name: '昨天的推荐',
+            creator: '可颂电台',
+            trackCount: 8,
+          ).toJson(),
+        ],
+      }),
+    );
+    final gate = Completer<void>();
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylistsGate = gate
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'today-rec',
+          name: '今天的推荐',
+          creator: '可颂电台',
+          trackCount: 12,
+        ),
+      ];
+    await _pumpApp(
+      tester,
+      harness: harness,
+      settle: false,
+      overrides: _recommendedOverrides(gateway),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('昨天的推荐'), findsOneWidget);
+    expect(find.text('上次的推荐 · 正在更新今日…'), findsOneWidget);
+    expect(find.text('更新中'), findsOneWidget);
+    expect(find.text('刷新'), findsNothing);
+    expect(gateway.recommendedPlaylistCalls, 1);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('昨天的推荐'), findsNothing);
+    expect(find.text('今天的推荐'), findsOneWidget);
+    expect(find.text('按你的口味挑的'), findsOneWidget);
+    expect(find.text('更新中'), findsNothing);
+    expect(find.text('刷新'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('推荐歌单加载失败展示行内错误并可重试成功', (tester) async {
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..failRecommendedPlaylists = true
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'rec1',
+          name: '深夜适合听的歌',
+          creator: '可颂电台',
+          trackCount: 12,
+        ),
+      ];
+    await _pumpApp(tester, overrides: _recommendedOverrides(gateway));
+
+    expect(find.text('推荐歌单没拉到'), findsOneWidget);
+    expect(find.text('网络开小差了，稍后再试试'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('recommended-playlists')),
+      findsNothing,
+    );
+
+    gateway.failRecommendedPlaylists = false;
+    await tester.ensureVisible(find.text('重试'));
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('推荐歌单没拉到'), findsNothing);
+    expect(find.text('深夜适合听的歌'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('recommended-playlists')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('旧账号插件未实现推荐歌单方法或返回空列表时整块隐藏', (tester) async {
+    final unsupported = FakeCloudGateway()..supportedSources.add('qq');
+    await _pumpApp(tester, overrides: _recommendedOverrides(unsupported));
+    expect(find.text('推荐歌单'), findsNothing);
+    expect(unsupported.recommendedPlaylistCalls, 0);
+    expect(tester.takeException(), isNull);
+
+    final empty = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylists = const <SearchPlaylist>[];
+    await _pumpApp(tester, overrides: _recommendedOverrides(empty));
+    expect(find.text('推荐歌单'), findsNothing);
+    expect(empty.recommendedPlaylistCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('推荐歌单在 1.3 倍字体下卡片不溢出', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final gateway = FakeCloudGateway()
+      ..supportedSources.add('qq')
+      ..recommendedPlaylistsSupported = true
+      ..recommendedPlaylists = const <SearchPlaylist>[
+        SearchPlaylist(
+          source: MusicSource.qq,
+          id: 'rec1',
+          name: '深夜适合听的歌单标题比较长需要两行',
+          creator: '可颂电台',
+          trackCount: 12,
+        ),
+      ];
+    await _pumpApp(tester, overrides: _recommendedOverrides(gateway));
+    expect(find.text('推荐歌单'), findsOneWidget);
+    expect(find.textContaining('深夜适合听的歌单标题'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

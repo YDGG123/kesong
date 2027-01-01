@@ -36,6 +36,7 @@ type AudioSourceDto = {
   headers?: Record<string, string>; // 播放时必须带的请求头，如 Referer、Cookie、User-Agent
   quality?: string;          // 实际音质标签，如 '无损'、'320K'，会展示给用户
   partial?: boolean;         // 是否为试听片段/不完整流
+  backupUrls?: string[];     // 可选：同一结果的备用音频直链（如平台 backupUrl）；主地址探测失败时宿主优先尝试前两个
   bitrateVerified?: boolean; // true 表示插件已实测过码率，宿主不再探测
 };
 ```
@@ -47,7 +48,9 @@ type AudioSourceDto = {
 - 当歌曲有时长且 `bitrateVerified !== true` 时，宿主会向音频地址发 Range 探测，反推实际码率和是否为试听片段：
   - 实测码率结果可能覆盖 `bitrate` 字段；
   - `partial` 会与探测结果取 OR；
-  - 探测失败不会直接判死，只是保持未知码率。
+  - 主地址探测失败且返回了 `backupUrls` 时，宿主会依次探测最多 2 个备用地址，成功的那个作为实际播放地址；
+  - 全部探测失败不会直接判死，保留主地址与备用地址，交给起播看门狗重试。
+- 宿主起播后若长时间没有真实播放进度（默认 10 秒），会判为音频流加载失败，重试当前曲时会避开刚失败的直链（按 host+path 判断），优先改用 `backupUrls` 里的地址。
 - 如果实测码率低于 16 kbps，会被判定为语音播报/版权提示/损坏片段并丢弃。
 - `partial: true` 的流会被当作试听片段处理，宿主会继续尝试其他来源补全完整播放。
 - 取流失败时抛语义错误，例如：

@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/storage/key_value_store.dart';
+import '../player/data/prefs.dart';
 import '../plugins/auth/plugin_account_manager.dart';
 import '../plugins/manager/plugin_manager.dart';
 import '../plugins/ui/plugin_login_sheet.dart';
 import 'models/account_models.dart';
+import 'recommended_playlists_cache.dart';
 
 /// 历史默认账号来源（酷狗官方插件）。旧测试和缓存兼容都使用这个值。
 const String kCloudAccountSourceId = 'kugou';
@@ -369,6 +371,13 @@ Future<bool> showActiveLoginSheet(BuildContext context) async {
 Future<void> logoutActiveAccount(ProviderContainer container) async {
   final sourceId = container.read(activeAccountProvider).sourceId;
   await container.read(pluginAccountManagerProvider.notifier).logout(sourceId);
+  try {
+    await container
+        .read(keyValueStoreProvider)
+        .remove(recommendedPlaylistsCacheKeyFor(sourceId));
+  } catch (_) {
+    // 清缓存失败不影响退出登录。
+  }
 }
 
 Future<void> refreshActiveAccount(ProviderContainer container) async {
