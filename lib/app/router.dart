@@ -16,6 +16,10 @@ import '../features/design/design_system_page.dart';
 import '../features/library/cache_page.dart';
 import '../features/library/library_page.dart';
 import '../features/library/recents_page.dart';
+import '../features/local_music/local_collection_pages.dart';
+import '../features/local_music/local_library_models.dart';
+import '../features/local_music/local_music_page.dart';
+import '../features/local_music/local_playlist_pages.dart';
 import '../features/player/player_page.dart';
 import '../features/plugins/ui/plugin_detail_page.dart';
 import '../features/plugins/ui/plugins_page.dart';
@@ -33,11 +37,15 @@ import '../core/diagnostics/kesong_navigation_log.dart';
 final GlobalKey<NavigatorState> kesongNavigatorKey =
     GlobalKey<NavigatorState>();
 
-GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
+GoRouter createKesongRouter({
+  ValueNotifier<int>? shellPopupCount,
+  bool localMusicTab = false,
+  String initialLocation = '/search',
+}) {
   final popupCount = shellPopupCount ?? ValueNotifier<int>(0);
   return GoRouter(
     navigatorKey: kesongNavigatorKey,
-    initialLocation: '/search',
+    initialLocation: initialLocation,
     observers: <NavigatorObserver>[KesongNavigationLogObserver()],
     routes: <RouteBase>[
       StatefulShellRoute(
@@ -63,6 +71,18 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
               ),
             ],
           ),
+          if (localMusicTab)
+            StatefulShellBranch(
+              preload: true,
+              observers: <NavigatorObserver>[_ShellPopupObserver(popupCount)],
+              routes: <RouteBase>[
+                GoRoute(
+                  path: '/local-music',
+                  name: 'localMusicTab',
+                  builder: (context, state) => const LocalMusicPage(),
+                ),
+              ],
+            ),
           StatefulShellBranch(
             preload: true,
             observers: <NavigatorObserver>[_ShellPopupObserver(popupCount)],
@@ -161,6 +181,33 @@ GoRouter createKesongRouter({ValueNotifier<int>? shellPopupCount}) {
         path: '/cache',
         name: 'cache',
         builder: (context, state) => const CachePage(),
+      ),
+      if (!localMusicTab)
+        GoRoute(
+          path: '/local-music',
+          name: 'localMusic',
+          builder: (context, state) => const LocalMusicPage(),
+        ),
+      GoRoute(
+        path: '/local-music/collection',
+        name: 'localMusicCollection',
+        builder: (context, state) {
+          final type = LocalCollectionType.fromName(
+            state.uri.queryParameters['type'],
+          );
+          final key = state.uri.queryParameters['key'] ?? '';
+          if (type == null || key.isEmpty) {
+            return const _RouteErrorPage(message: '本地合集信息丢了，请返回重试');
+          }
+          return LocalCollectionDetailPage(type: type, collectionKey: key);
+        },
+      ),
+      GoRoute(
+        path: '/local-music/playlist/:id',
+        name: 'localMusicPlaylist',
+        builder: (context, state) => LocalPlaylistDetailPage(
+          playlistId: state.pathParameters['id'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/settings',

@@ -24,6 +24,7 @@ import '../account/fm_controller.dart';
 import '../account/plugin_account_cloud.dart';
 import '../account/recommended_playlists_controller.dart';
 import '../library/cache_controller.dart';
+import '../local_music/local_search_section.dart';
 import '../library/library_controller.dart';
 import '../player/data/aggregate_search.dart';
 import '../player/data/source_registry.dart';
@@ -359,6 +360,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   )
                 : const SizedBox(width: double.infinity),
           ),
+          if (search.kind == SearchKind.songs && search.query.trim().isNotEmpty)
+            LocalSearchSection(query: search.query),
           AnimatedSwitcher(
             duration: KesongMotion.normal,
             switchInCurve: KesongMotion.emphasized,
@@ -444,14 +447,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ),
                     SearchPhase.ready =>
                       search.tracks.isEmpty
-                          ? _SearchEmpty(
+                          ? Column(
                               key: ValueKey<String>(
                                 'empty-${search.query}-${search.source}',
                               ),
-                              query: search.query,
-                              source: search.source,
-                              onReset: _resetSearch,
-                              onShowAll: () => unawaited(_selectSource(null)),
+                              children: <Widget>[
+                                const LocalSearchHint(),
+                                _SearchEmpty(
+                                  query: search.query,
+                                  source: search.source,
+                                  onReset: _resetSearch,
+                                  onShowAll: () =>
+                                      unawaited(_selectSource(null)),
+                                ),
+                              ],
                             )
                           : _SearchResults(
                               key: ValueKey<String>(
@@ -704,6 +713,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                 key: const ValueKey<String>('land-empty-songs'),
                                 padding: EdgeInsets.only(bottom: bottomInset),
                                 children: <Widget>[
+                                  LocalSearchSection(query: search.query),
+                                  const LocalSearchHint(),
                                   _SearchEmpty(
                                     query: search.query,
                                     source: search.source,
@@ -721,6 +732,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: EdgeInsets.only(bottom: bottomInset),
                                 children: <Widget>[
+                                  LocalSearchSection(query: search.query),
                                   _SearchResults(
                                     state: search,
                                     onPlay: (index) {
@@ -2288,7 +2300,9 @@ class _SearchIdle extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: 18),
+        const LocalSearchHint(),
+        const SizedBox(height: 14),
         Center(
           child: Column(
             children: <Widget>[
@@ -2860,7 +2874,6 @@ class _SearchError extends ConsumerWidget {
 
 class _SearchEmpty extends ConsumerWidget {
   const _SearchEmpty({
-    super.key,
     required this.query,
     required this.source,
     required this.onReset,

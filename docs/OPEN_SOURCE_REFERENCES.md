@@ -63,6 +63,7 @@
 | 组件 | 仓库地址 | 许可证 | 用途 |
 | --- | --- | --- | --- |
 | quickjs-ng（0.18.0） | <https://github.com/quickjs-ng/quickjs> | MIT | Android / iOS 内置的 JavaScript 引擎，用于插件与洛雪脚本的沙箱运行时（源码位于 `android/app/src/main/cpp/quickjs/` 与 `ios/QuickJSKit/`） |
+| audio_metadata_reader（1.8.1，Dart pub 依赖） | <https://github.com/ClementBeal/audio_metadata_reader> | MIT | 读取音频内嵌标签、封面与歌词（mp3/flac/m4a/wav/ogg/opus 等），并负责 mp3/flac/m4a/mp4/wav/ape 的标签写回（`LocalMusicTagService` 调用；ogg/opus/raw aac 等无写回能力的格式在宿主侧直接拒绝编辑） |
 | AutoEq | <https://github.com/jaakkopasanen/AutoEq> | MIT | 内置 24 款耳机 AutoEq 校正数据（`oratory1990` / `crinacle` 的 ParametricEQ 结果，随 App 打包为 `assets/audio_effects/autoeq_builtin.json`，保留原始预衰减与 PK / LSC / HSC 参数，数据文件内标注来源与 MIT 许可；未复制项目源码） |
 
 ## 插件实现说明

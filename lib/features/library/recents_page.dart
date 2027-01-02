@@ -178,30 +178,35 @@ class RecentsPage extends ConsumerWidget {
                                     track: recents[i],
                                     index: i,
                                     onTap: () => play(i),
-                                    trailing: Tooltip(
-                                      message: '加入歌单',
-                                      child: Semantics(
-                                        button: true,
-                                        label: '把${recents[i].title}加入歌单',
-                                        child: KesongPressable(
-                                          haptic: false,
-                                          scale: 0.9,
-                                          onTap: () => showAddToPlaylistSheet(
-                                            context,
-                                            recents[i],
-                                          ),
-                                          child: SizedBox(
-                                            width: 44,
-                                            height: 44,
-                                            child: Icon(
-                                              Icons.playlist_add_rounded,
-                                              size: 21,
-                                              color: colors.inkSoft,
+                                    trailing:
+                                        recents[i].source.id ==
+                                            MusicSource.local.id
+                                        ? null
+                                        : Tooltip(
+                                            message: '加入歌单',
+                                            child: Semantics(
+                                              button: true,
+                                              label: '把${recents[i].title}加入歌单',
+                                              child: KesongPressable(
+                                                haptic: false,
+                                                scale: 0.9,
+                                                onTap: () =>
+                                                    showAddToPlaylistSheet(
+                                                      context,
+                                                      recents[i],
+                                                    ),
+                                                child: SizedBox(
+                                                  width: 44,
+                                                  height: 44,
+                                                  child: Icon(
+                                                    Icons.playlist_add_rounded,
+                                                    size: 21,
+                                                    color: colors.inkSoft,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                    ),
                                   ),
                               ],
                             ),
@@ -425,7 +430,9 @@ class RecentsPage extends ConsumerWidget {
                       key: ValueKey<String>('recents-landscape-track-$index'),
                       track: recents[index],
                       onTap: () => play(index),
-                      trailing: playAddButton(recents[index]),
+                      trailing: recents[index].source.id == MusicSource.local.id
+                          ? null
+                          : playAddButton(recents[index]),
                     ),
                   ),
           ),

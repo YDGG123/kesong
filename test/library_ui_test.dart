@@ -30,6 +30,7 @@ import 'package:kesong/features/settings/disliked_page.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/track.dart';
 import 'package:kesong/features/player/player_controller.dart';
+import 'package:kesong/features/player/player_page.dart';
 import 'package:kesong/features/player/widgets/mini_player.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_manager.dart';
 import 'package:kesong/features/plugins/auth/plugin_account_store.dart';
@@ -416,6 +417,102 @@ void main() {
     expect(find.text('请先在「我的」右上角「插件」中启用账号插件'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('本地音乐入口默认在我的页「本机内容」组，底栏仍为两项', (tester) async {
+    final h = _UiHarness();
+    await h.pump(tester);
+
+    expect(find.text('发现'), findsOneWidget);
+    expect(find.text('我的'), findsOneWidget);
+    expect(find.text('本地'), findsNothing);
+
+    await h.goLibrary(tester);
+    await h.scrollTo(tester, find.text('本机内容'));
+    expect(find.text('本机内容'), findsOneWidget);
+    expect(find.text('存在这台手机上的歌 · 不占云端'), findsOneWidget);
+    await h.scrollTo(tester, find.byKey(const Key('local-music-entry')));
+    expect(find.byKey(const Key('local-music-entry')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('开启底栏本地音乐：三 Tab 可切换、本机内容组不再重复入口', (tester) async {
+    final h = _UiHarness(
+      extraOverrides: [
+        initialAppSettingsProvider.overrideWithValue(
+          const AppSettings(bottomNavLocalMusic: true),
+        ),
+      ],
+    );
+    await h.pump(tester);
+
+    expect(find.text('发现'), findsOneWidget);
+    expect(find.text('本地'), findsOneWidget);
+    expect(find.text('我的'), findsOneWidget);
+
+    await tester.tap(find.text('本地'));
+    await tester.pump();
+    // 本地页首次进入会异步扫描，等状态落定（测试环境无原生通道，很快落到错误/空态）。
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('本地音乐'), findsWidgets);
+    // 一级 Tab 页头不带返回按钮
+    expect(find.byTooltip('返回'), findsNothing);
+
+    await h.goLibrary(tester);
+    await h.scrollTo(tester, find.text('本机内容'));
+    expect(find.text('本地音乐已放进底栏 · 这里不再重复'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('library-downloads-overview')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('local-music-entry')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置页切换底栏本地音乐开关：立即生效且返回栈保留', (tester) async {
+    final h = _UiHarness();
+    await h.pump(tester);
+    await h.goLibrary(tester);
+
+    await tester.tap(find.byTooltip('设置与外观'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    final switchFinder = find.byKey(
+      const ValueKey<String>('settings-bottom-nav-local-music-switch'),
+    );
+    await h.scrollTo(tester, switchFinder);
+    await tester.tap(switchFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(h.container.read(appSettingsProvider).bottomNavLocalMusic, isTrue);
+
+    await h.back(tester);
+    expect(find.text('我的音乐'), findsOneWidget);
+    expect(find.text('本地'), findsOneWidget);
+    await h.scrollTo(tester, find.text('本机内容'));
+    expect(find.text('本地音乐已放进底栏 · 这里不再重复'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('横屏开启底栏本地音乐：Rail 同步为三项', (tester) async {
+    final h = _UiHarness(
+      extraOverrides: [
+        initialAppSettingsProvider.overrideWithValue(
+          const AppSettings(bottomNavLocalMusic: true),
+        ),
+      ],
+    );
+    await h.pump(tester, logicalSize: const Size(844, 390));
+
+    expect(find.text('发现'), findsWidgets);
+    expect(find.text('本地'), findsWidgets);
+    expect(find.text('我的'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('我的页右上角有独立插件入口，插件更新只亮插件红点并可进入插件页', (tester) async {
@@ -1176,6 +1273,74 @@ void main() {
       findsNothing,
     );
     expect(find.byType(MiniPlayer), findsOneWidget);
+  });
+
+  testWidgets('迷你播放条收起态在竖屏壳层与二级页都靠右下，点唱片只展开', (tester) async {
+    final h = _UiHarness(loggedIn: true);
+    await h.seedRecents(<Track>[kTrackB, kTrackA]);
+    await h.pump(tester);
+    await h.container
+        .read(playerControllerProvider.notifier)
+        .playTrack(kTrackA, queue: <Track>[kTrackA, kTrackB], index: 0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // 竖屏主壳层：收起后整条让位，只在右下留唱片，位置距右 14。
+    await tester.tap(find.bySemanticsLabel('收起迷你播放条'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    final shellDisc = tester.getRect(find.byKey(const Key('mini-player-disc')));
+    expect(shellDisc.width, closeTo(64, 0.01));
+    expect(shellDisc.right, closeTo(390 - 14, 1.5));
+    expect(tester.takeException(), isNull);
+
+    // 切到我的页并进入最近播放二级页，仍保持收起。
+    await tester.tap(find.text('我的'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.scrollUntilVisible(
+      find.text('接着听'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('接着听'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('本机最近听了 2 首 · 最多保留 60 首'), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    final pageDisc = tester.getRect(find.byKey(const Key('mini-player-disc')));
+    expect(pageDisc.right, closeTo(390 - 14, 1.5));
+    expect(pageDisc.bottom, lessThanOrEqualTo(844));
+    expect(find.bySemanticsLabel('上一首'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // 完整播放页打开时唱片暂时隐藏，返回后恢复且不覆盖收起偏好。
+    GoRouter.of(tester.element(find.text('本机最近听了 2 首 · 最多保留 60 首')))
+        .push('/player');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsOneWidget);
+    expect(find.byKey(const Key('mini-player-disc')), findsNothing);
+    expect(h.container.read(appSettingsProvider).miniPlayerCollapsed, isTrue);
+
+    GoRouter.of(tester.element(find.byType(PlayerPage))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(PlayerPage), findsNothing);
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    expect(h.container.read(appSettingsProvider).miniPlayerCollapsed, isTrue);
+
+    // 点唱片只展开迷你条，不直接打开播放页，也不改变播放状态。
+    await tester.tap(find.byKey(const Key('mini-player-disc')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byKey(const Key('mini-player-disc')), findsNothing);
+    expect(find.bySemanticsLabel('上一首'), findsOneWidget);
+    expect(find.text('本机最近听了 2 首 · 最多保留 60 首'), findsOneWidget);
+    expect(h.container.read(appSettingsProvider).miniPlayerCollapsed, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('最近播放页：加入账号歌单、继续播放、清空确认与空态', (tester) async {

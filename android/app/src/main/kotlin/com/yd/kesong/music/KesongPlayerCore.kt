@@ -46,6 +46,10 @@ class KesongPlayerCore(
     private val prefetchLeadSeconds = 30.0
     private var prefetchHintSent = false
 
+    // 后台不推 50ms 常规进度，Dart 起播看门狗靠进度事件确认「已出声」；
+    // 每曲真正开始播放后在后台补发一次进度事件，避免 10 秒后误判起播失败。
+    private var playbackStartedReported = false
+
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
 
@@ -69,12 +73,23 @@ class KesongPlayerCore(
                     prefetchHintSent = true
                 }
                 if (KesongAppState.visible) {
+                    if (playing) playbackStartedReported = true
                     sink.success(
                         mapOf(
                             "type" to "time",
                             "position" to pos,
                             "duration" to total,
                             "playing" to playing,
+                        )
+                    )
+                } else if (playing && !playbackStartedReported) {
+                    playbackStartedReported = true
+                    sink.success(
+                        mapOf(
+                            "type" to "time",
+                            "position" to pos,
+                            "duration" to total,
+                            "playing" to true,
                         )
                     )
                 } else if (playing && !prefetchHintSent && total > 0 &&
@@ -308,6 +323,7 @@ class KesongPlayerCore(
                 mainHandler.post { KesongPlaybackService.instance?.onLyricsChanged() }
                 lastBuffering = false
                 prefetchHintSent = false
+                playbackStartedReported = false
                 emit(mapOf("type" to "state", "state" to "stopped"))
                 result.success(null)
             }
@@ -345,6 +361,7 @@ class KesongPlayerCore(
             .build()
 
         prefetchHintSent = false
+        playbackStartedReported = false
         c.setMediaItem(mediaItem, startAtMs)
         c.prepare()
         c.setPlaybackParameters(PlaybackParameters(rate.toFloat()))

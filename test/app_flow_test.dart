@@ -24,6 +24,9 @@ import 'package:kesong/features/player/data/music_catalog.dart';
 import 'package:kesong/features/player/data/prefs.dart';
 import 'package:kesong/features/player/data/source_models.dart';
 import 'package:kesong/features/player/data/source_registry.dart';
+import 'package:kesong/features/local_music/data/local_music_repository.dart';
+import 'package:kesong/features/local_music/local_music_models.dart';
+import 'package:kesong/features/local_music/local_music_controller.dart';
 import 'package:kesong/features/player/models/quality_preference.dart';
 import 'package:kesong/features/player/models/search_playlist.dart';
 import 'package:kesong/features/account/recommended_playlists_cache.dart';
@@ -1449,6 +1452,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('设置页可关闭本地音乐在线补封面并立即落盘', (tester) async {
+    final app = await _pumpApp(tester);
+
+    await _openSettings(tester);
+    await tester.scrollUntilVisible(
+      find.text('本地音乐在线补封面'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('本地音乐在线补歌词'), findsOneWidget);
+    expect(find.text('本地音乐在线补封面'), findsOneWidget);
+    final switchFinder = find.descendant(
+      of: find.byKey(
+        const ValueKey<String>('settings-local-online-cover-switch'),
+      ),
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(switchFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(switchFinder).value, isTrue);
+
+    await tester.tap(switchFinder);
+    await tester.pumpAndSettle();
+
+    final ctx = tester.element(find.text('本地音乐在线补封面'));
+    expect(
+      ProviderScope.containerOf(ctx)
+          .read(appSettingsProvider)
+          .localOnlineCoverFallback,
+      isFalse,
+    );
+    expect(tester.widget<Switch>(switchFinder).value, isFalse);
+    expect(
+      app.store.values[kAppSettingsKey],
+      contains('"localOnlineCoverFallback":false'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('播放页上滑展开歌词，下滑收起播放页', (tester) async {
     final app = await _pumpApp(tester);
     await _openSearch(tester);
@@ -1498,7 +1541,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final switches = find.byType(Switch);
-    expect(switches, findsNWidgets(3));
+    // 体验分组现有 4 个开关：触感反馈、底栏显示本地音乐、左右滑动切换页面、减弱动效。
+    expect(switches, findsNWidgets(4));
     Switch switchOf(String key) => tester.widget<Switch>(
       find.descendant(
         of: find.byKey(ValueKey<String>(key)),
@@ -2494,6 +2538,85 @@ void main() {
     expect(find.textContaining('深夜适合听的歌单标题'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('我的页展示本地音乐入口，点击进入本地音乐页', (tester) async {
+    await _pumpApp(
+      tester,
+      overrides: [
+        localMusicRepositoryProvider.overrideWithValue(
+          _UnsupportedLocalMusicRepository(),
+        ),
+      ],
+    );
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+
+    final entry = find.byKey(const ValueKey<String>('local-music-entry'));
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    expect(entry, findsOneWidget);
+    expect(find.text('本地音乐'), findsOneWidget);
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('本地音乐'), findsWidgets);
+    // 测试环境没有原生本地音乐通道：页面进入不支持态而不是报错崩溃。
+    expect(find.text('当前设备暂不支持本地音乐'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _UnsupportedLocalMusicRepository implements LocalMusicRepository {
+  @override
+  bool get supportsImport => false;
+
+  @override
+  Future<LocalMusicScanOutcome> scan() async {
+    return const LocalMusicScanOutcome(
+      status: LocalMusicScanStatus.unsupported,
+      message: '当前平台暂不支持本地音乐',
+    );
+  }
+
+  @override
+  Future<LocalMusicScanOutcome?> importFiles() async => null;
+
+  @override
+  Future<void> openSettings() async {}
+
+  @override
+  bool get supportsFileManagement => false;
+
+  @override
+  bool get supportsSystemLibrary => false;
+
+  @override
+  Future<LocalLibraryAuthStatus> libraryAuthStatus() async =>
+      LocalLibraryAuthStatus.unsupported;
+
+  @override
+  Future<LocalLibraryAuthStatus> requestLibraryAuthorization() async =>
+      LocalLibraryAuthStatus.unsupported;
+
+  @override
+  Future<LocalMusicTrack> updateTags(
+    LocalMusicTrack track, {
+    required String title,
+    String? artist,
+    String? album,
+  }) {
+    throw const LocalMusicException('不支持改标签');
+  }
+
+  @override
+  Future<LocalMusicTrack> renameFile(
+    LocalMusicTrack track,
+    String newFileName,
+  ) {
+    throw const LocalMusicException('不支持重命名');
+  }
+
+  @override
+  Future<bool> deleteFile(LocalMusicTrack track) async => false;
 }
 
 /// 在 [start] 按下并横向拖 [dx]：每步间隔 [stepDuration]，用来控制甩动速度。

@@ -13,6 +13,7 @@ import UIKit
   private var secrets: KesongSecrets?
   private var webSession: KesongPluginWebSession?
   private var audioEffects: KesongAudioEffects?
+  private var localMusic: KesongLocalMusic?
 
   override func application(
     _ application: UIApplication,
@@ -35,6 +36,7 @@ import UIKit
     webSession = KesongPluginWebSession(messenger: messenger)
     KesongAudioEffects.shared.attach(messenger: messenger)
     audioEffects = KesongAudioEffects.shared
+    localMusic = KesongLocalMusic(messenger: messenger)
   }
 
   override func applicationWillTerminate(_ application: UIApplication) {

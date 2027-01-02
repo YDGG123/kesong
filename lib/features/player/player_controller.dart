@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -25,6 +26,10 @@ import '../library/cache_controller.dart';
 import '../library/library_controller.dart';
 import '../library/models/cache_models.dart';
 import '../plugins/capabilities/plugin_upstream_throttle.dart';
+import '../local_music/data/local_cover_fallback.dart';
+import '../local_music/data/local_music_native.dart';
+import '../local_music/data/local_music_paths.dart';
+import '../local_music/data/local_music_tags.dart';
 import 'models/lyric.dart';
 import 'models/quality_preference.dart';
 import 'models/song_match.dart';
@@ -220,7 +225,25 @@ final playerEngineProvider = Provider<PlayerEngine>((ref) {
   return engine;
 });
 
-/// 取流/播放失败后，自动跳到下一首前的单次重试间隔。
+/// 本地曲目内嵌/同目录 lrc 歌词读取器（测试可覆盖为假实现）。
+final localLyricReaderProvider = Provider<Future<String?> Function(String)>((
+  ref,
+) {
+  final service = LocalMusicTagService();
+  return service.readLyric;
+});
+
+/// iOS 系统音乐资料库曲目歌词读取器（按 ipod-library:// 路径取 persistentId
+final localLibraryLyricReaderProvider =
+    Provider<Future<String?> Function(String)>((ref) {
+      final native = LocalMusicNative();
+      return (path) async {
+        final id = libraryPersistentIdFromPath(path);
+        if (id == null) return null;
+        return native.libraryLyric(id);
+      };
+    });
+
 final playbackRetryDelayProvider = Provider<Duration>(
   (ref) => const Duration(milliseconds: 350),
 );
@@ -228,6 +251,20 @@ final playbackRetryDelayProvider = Provider<Duration>(
 /// 起播看门狗：取流成功交给内核后，若这么久仍没有真实播放进度（iOS 的
 final playbackStartupTimeoutProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 10),
+);
+
+/// 播放中缓冲看门狗：已经起播后若持续缓冲这么久都没有恢复推进，
+final playbackBufferingStallTimeoutProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 15),
+);
+
+/// 播放中缓冲仍失败时的原地重试间隔；只重试当前曲，不会自动跳下一首。
+final playbackBufferingRetryDelaysProvider = Provider<List<Duration>>(
+  (ref) => const <Duration>[
+    Duration(seconds: 3),
+    Duration(seconds: 8),
+    Duration(seconds: 15),
+  ],
 );
 
 /// 当前曲剩余多少秒时开始提前预取下一首，保证 18 秒竞速预算在切歌前跑完。
@@ -396,6 +433,12 @@ class PlayerController extends Notifier<PlayerState> {
   Timer? _saveTimer;
   Timer? _sleepTimer;
   Timer? _startupWatchdog;
+  Timer? _bufferingWatchdog;
+  Timer? _bufferingRetryTimer;
+  double _bufferingBaseline = 0;
+  DateTime? _bufferingArmedAt;
+  int _bufferingRetryAttempt = 0;
+  bool _bufferingRecoveryInFlight = false;
   int _loadToken = 0;
   double _pendingStartAt = 0;
   String _activeAttemptId = '';
@@ -407,6 +450,12 @@ class PlayerController extends Notifier<PlayerState> {
   String _startupAttemptId = '';
   double _startupBaseline = 0;
   bool _startupReadySeen = false;
+
+  /// 原生时间事件是否明确回报过 playing=true（后台/锁屏时可能只补发一次）。
+  bool _startupPlayingSeen = false;
+
+  /// 起播阶段最近一次原生时间事件的位置，用于在事件顺序错位时补确认。
+  double? _startupLastEventPosition;
   DateTime? _startupArmedAt;
 
   /// 本次实际交给内核的音频直链标识（host+path，不含签名参数）。
@@ -419,6 +468,13 @@ class PlayerController extends Notifier<PlayerState> {
 
   /// 正在后台尝试升级缓存音质的曲目，避免同一首并发重复取流。
   final Set<String> _cacheUpgradeInFlight = <String>{};
+
+  /// 本地曲目在线补歌词的本会话缓存（key 带歌名/歌手，改标签后失效；空文档表示查过但没有）。
+  final Map<String, LyricDocument> _localOnlineLyrics =
+      <String, LyricDocument>{};
+
+  /// 本次会话里已经从文件重抽过封面的本地路径，避免每次播放重复解析标签。
+  final Set<String> _localCoverExtractChecked = <String>{};
 
   /// 本轮播放里已经失败并自动跳过的曲目 id；成功开播或用户手动选曲时清空。
   final Set<String> _failedTrackIds = <String>{};
@@ -446,6 +502,8 @@ class PlayerController extends Notifier<PlayerState> {
       _saveTimer?.cancel();
       _sleepTimer?.cancel();
       _startupWatchdog?.cancel();
+      _bufferingWatchdog?.cancel();
+      _bufferingRetryTimer?.cancel();
       _prefetch = null;
     });
 
@@ -577,6 +635,8 @@ class PlayerController extends Notifier<PlayerState> {
     }
     if (state.status == PlaybackStatus.playing) {
       _disarmStartupWatchdog();
+      _disarmBufferingWatchdog();
+      _resetBufferingRetryState();
       _clock.setPlaying(false);
       state = state.copyWith(status: PlaybackStatus.paused, buffering: false);
       _stopSaveTimer();
@@ -597,8 +657,8 @@ class PlayerController extends Notifier<PlayerState> {
           return;
         }
       }
-      _clock.setPlaying(true);
       state = state.copyWith(status: PlaybackStatus.playing);
+      _syncClockPlaying();
       _startSaveTimer();
       try {
         await _engine.play();
@@ -658,6 +718,11 @@ class PlayerController extends Notifier<PlayerState> {
       _pendingStartAt = target;
       unawaited(_saveSession());
       return;
+    }
+    // 用户拖动进度条后重新给缓冲恢复留完整时间，不沿用拖动前已经等待的秒数。
+    if (state.buffering && !_startupPending) {
+      _resetBufferingRetryState();
+      _armBufferingWatchdogIfNeeded();
     }
     try {
       final outcome = await _engine.seek(target);
@@ -921,6 +986,30 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   /// 「不喜欢」的队列联动：把队列里还没播的同款曲全部移除；
+  Future<void> replaceLocalTrack(Track oldTrack, Track updated) async {
+    final oldPath = '${oldTrack.data['localPath'] ?? ''}';
+    bool matches(Track item) =>
+        item.id == oldTrack.id ||
+        (oldPath.isNotEmpty && '${item.data['localPath'] ?? ''}' == oldPath);
+    var queueChanged = false;
+    final queue = <Track>[
+      for (final item in state.queue)
+        if (matches(item)) (queueChanged = true, updated).$2 else item,
+    ];
+    final current = state.track;
+    final currentChanged = current != null && matches(current);
+    if (!queueChanged && !currentChanged) return;
+    final nextQueue = queue.isEmpty && currentChanged
+        ? <Track>[updated]
+        : queue;
+    state = state.copyWith(
+      track: currentChanged ? updated : current,
+      queue: List<Track>.unmodifiable(nextQueue),
+      lyricOffset: _offsetOf((currentChanged ? updated : current)?.id ?? ''),
+    );
+    await _saveSession();
+  }
+
   Future<bool> dismissTrack(Track track) async {
     if (state.queue.isEmpty) return false;
     bool matches(Track item) => sameTrack(item, track);
@@ -1346,6 +1435,8 @@ class PlayerController extends Notifier<PlayerState> {
     if (state.status != PlaybackStatus.playing) return;
     final current = state.track;
     if (current == null || state.queue.length <= 1) return;
+    // 本地文件不需要在线预取。
+    if (current.source.id == MusicSource.local.id) return;
     if (state.mode == PlayMode.repeatOne) return;
     final total = duration > 0 ? duration : state.duration;
     if (total <= 0) return;
@@ -1370,6 +1461,7 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     }
     final target = state.queue[targetIndex];
+    if (target.source.id == MusicSource.local.id) return;
     final preference = effectivePreferenceFor(target);
     final qualityOrigin = effectiveQualityOriginFor(target);
     if (_cacheLikelyPlaysDirect(target, preference)) return;
@@ -1635,9 +1727,12 @@ class PlayerController extends Notifier<PlayerState> {
     required bool autoPlay,
     String? retryOf,
     Set<String> skipResolverNames = const <String>{},
+    bool bufferingRecovery = false,
   }) async {
     final token = ++_loadToken;
     _disarmStartupWatchdog();
+    _disarmBufferingWatchdog();
+    if (!bufferingRecovery) _resetBufferingRetryState();
     _activeStreamKey = null;
     _activeStreamHost = null;
     // 切歌/重新加载时取消上一首还在跑的跨平台补源请求，避免旧线路占住插件运行时。
@@ -1689,6 +1784,20 @@ class PlayerController extends Notifier<PlayerState> {
       qualityOrigin: qualityOrigin,
     );
     unawaited(_saveSession());
+
+    if (track.source.id == MusicSource.local.id) {
+      await _loadAndPlayLocal(
+        track,
+        token: token,
+        startAt: startAt,
+        autoPlay: autoPlay,
+        attemptId: attemptId,
+      );
+      if (token == _loadToken && state.track?.id == track.id) {
+        await _loadLyric(track, token);
+      }
+      return;
+    }
 
     await _cache.ensureReady();
     if (token != _loadToken) return;
@@ -2053,7 +2162,10 @@ class PlayerController extends Notifier<PlayerState> {
       }
       // 保留 _retriedTrackIds：同一首自动重试恢复后再次失败就直接跳过，
       // 避免引擎反复报错时无限原地重试；手动选曲时会重新清空。
-      if (token == _loadToken) _failedTrackIds.clear();
+      if (token == _loadToken) {
+        _failedTrackIds.clear();
+        _resetBufferingRetryState();
+      }
       _library.touchRecent(track);
       // 边听边自动缓存，失败不在播放页打扰；换源/更高音质会在后台重下再替换。
       unawaited(
@@ -2141,6 +2253,150 @@ class PlayerController extends Notifier<PlayerState> {
     );
   }
 
+  String _localFilePathOf(Track track) {
+    final raw = track.data['localPath'];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    return track.ref.trim();
+  }
+
+  /// 本地音频直接交给现有原生引擎播放：不取流、不补源、不探测会员、不走缓存与后台升级。
+  Future<void> _loadAndPlayLocal(
+    Track track, {
+    required int token,
+    required double startAt,
+    required bool autoPlay,
+    required String attemptId,
+  }) async {
+    final log = KesongLog.instance;
+    final path = _localFilePathOf(track);
+    final isLibraryItem = path.startsWith('ipod-library://');
+    var exists = false;
+    if (isLibraryItem) {
+      exists = path.isNotEmpty;
+    } else if (path.isNotEmpty) {
+      try {
+        exists = await File(path).exists();
+      } catch (_) {
+        exists = false;
+      }
+    }
+    if (token != _loadToken) return;
+    if (!exists) {
+      log.warn(
+        'playback',
+        'playback.local.missing',
+        message: '本地文件已移动或已删除',
+        fields: <String, Object?>{'path': path, 'title': track.title},
+        attemptId: attemptId,
+      );
+      _setError('本地文件已移动或已删除');
+      state = state.copyWith(
+        resolveNote: '本地文件已移动或已删除',
+        playbackSource: MusicSource.local,
+        lyricStatus: LyricLoadStatus.empty,
+        lyric: const LyricDocument.empty(),
+        lyricError: null,
+      );
+      return;
+    }
+    try {
+      final localCoverRaw = track.data['localCoverPath'];
+      final localCover = localCoverRaw is String ? localCoverRaw.trim() : '';
+      await _engine.load(
+        LoadRequest(
+          url: isLibraryItem ? path : Uri.file(path).toString(),
+          title: track.title,
+          artist: track.artist,
+          album: track.album ?? '',
+          cover: localCover.isNotEmpty ? localCover : (track.cover ?? ''),
+          duration: state.duration,
+          rate: state.speed,
+          startAt: startAt,
+        ),
+      );
+      if (token != _loadToken) return;
+      if (token != _loadToken) return;
+      if (startAt > 0) {
+        await _engine.seek(startAt);
+        _clock.seekTo(startAt);
+      }
+      if (autoPlay) {
+        _clock.setPlaying(true);
+        state = state.copyWith(
+          status: PlaybackStatus.playing,
+          buffering: false,
+          errorMessage: null,
+          resolveNote: '本地音乐',
+          playbackSource: MusicSource.local,
+          resolverName: null,
+          playbackBitrate: null,
+          playbackPreference: null,
+
+          lyricError: null,
+        );
+        _startSaveTimer();
+        await _engine.play();
+      } else {
+        state = state.copyWith(
+          status: PlaybackStatus.paused,
+          buffering: false,
+          errorMessage: null,
+          resolveNote: '本地音乐',
+          playbackSource: MusicSource.local,
+          resolverName: null,
+          playbackBitrate: null,
+          playbackPreference: null,
+
+          lyricError: null,
+        );
+      }
+      if (token != _loadToken) return;
+      _failedTrackIds.clear();
+      _retriedTrackIds.remove(track.id);
+      _library.touchRecent(track);
+      final coverFileExists =
+          localCover.isNotEmpty && File(localCover).existsSync();
+      log.info(
+        'playback',
+        'playback.local.ready',
+        message: '${track.title} · 本地文件播放',
+        fields: <String, Object?>{
+          'path': path,
+          'format': track.data['localExt'],
+          'duration': state.duration,
+          'coverPath': localCover,
+          'hasCover': coverFileExists,
+        },
+        attemptId: attemptId,
+      );
+      if (!coverFileExists) {
+        unawaited(_ensureLocalCover(track, token: token, attemptId: attemptId));
+      }
+    } on PlayerEngineException catch (error) {
+      if (token != _loadToken) return;
+      log.warn(
+        'playback',
+        'playback.local.failed',
+        message: error.message,
+        fields: <String, Object?>{'path': path, 'title': track.title},
+        attemptId: attemptId,
+      );
+      _setError('本地文件无法播放：${error.message}');
+      state = state.copyWith(resolveNote: '本地文件无法播放');
+    } catch (error) {
+      if (token != _loadToken) return;
+      log.warn(
+        'playback',
+        'playback.local.failed',
+        message: '$error',
+        fields: <String, Object?>{'path': path, 'title': track.title},
+        attemptId: attemptId,
+      );
+      _setError('本地文件无法播放：$error');
+      state = state.copyWith(resolveNote: '本地文件无法播放');
+    }
+  }
+
   Future<bool> _tryPlayCached({
     required Track track,
     required CacheEntry entry,
@@ -2198,7 +2454,10 @@ class PlayerController extends Notifier<PlayerState> {
       }
       // 保留 _retriedTrackIds：同一首自动重试恢复后再次失败就直接跳过，
       // 避免引擎反复报错时无限原地重试；手动选曲时会重新清空。
-      if (token == _loadToken) _failedTrackIds.clear();
+      if (token == _loadToken) {
+        _failedTrackIds.clear();
+        _resetBufferingRetryState();
+      }
       _cache.touch(entry.id);
       _library.touchRecent(track);
       final rawLrc = entry.lrc?.trim() ?? '';
@@ -2232,6 +2491,52 @@ class PlayerController extends Notifier<PlayerState> {
 
   Future<void> _loadLyric(Track track, int token, {Track? via}) async {
     if (state.track?.id != track.id) return;
+    if (track.source.id == MusicSource.local.id) {
+      final path = _localFilePathOf(track);
+      final isLibraryItem = path.startsWith('ipod-library://');
+      var lyricDoc = const LyricDocument.empty();
+      if (isLibraryItem) {
+        // 系统音乐资料库：只读 MPMediaItem.lyrics（仅本地同步过歌词的条目有值）。
+        try {
+          final rawLyric = await ref
+              .read(localLibraryLyricReaderProvider)(path)
+              .timeout(const Duration(seconds: 3));
+          if (rawLyric != null && rawLyric.trim().isNotEmpty) {
+            final parsed = parseLyricResilient(rawLyric);
+            if (parsed.lines.isNotEmpty) lyricDoc = parsed;
+          }
+        } catch (_) {
+          lyricDoc = const LyricDocument.empty();
+        }
+      } else if (path.isNotEmpty) {
+        try {
+          final rawLyric = await ref
+              .read(localLyricReaderProvider)(path)
+              .timeout(const Duration(seconds: 3));
+          if (rawLyric != null && rawLyric.trim().isNotEmpty) {
+            final parsed = parseLyricResilient(rawLyric);
+            if (parsed.lines.isNotEmpty) lyricDoc = parsed;
+          }
+        } catch (_) {
+          lyricDoc = const LyricDocument.empty();
+        }
+      }
+      if (token != _loadToken || state.track?.id != track.id) return;
+      if (lyricDoc.isEmpty &&
+          ref.read(appSettingsProvider).localOnlineLyricFallback) {
+        lyricDoc = await _loadLocalOnlineLyric(track);
+        if (token != _loadToken || state.track?.id != track.id) return;
+      }
+      state = state.copyWith(
+        lyricStatus: lyricDoc.isEmpty
+            ? LyricLoadStatus.empty
+            : LyricLoadStatus.ready,
+        lyric: lyricDoc,
+        lyricError: null,
+      );
+      await _syncLyricToNative();
+      return;
+    }
     state = state.copyWith(
       lyricStatus: LyricLoadStatus.loading,
       lyric: const LyricDocument.empty(),
@@ -2279,6 +2584,103 @@ class PlayerController extends Notifier<PlayerState> {
       );
     }
     await _syncLyricToNative();
+  }
+
+  /// 本地起播时没有可用封面文件：先（每个路径一次）重抽内嵌/同目录封面，
+  Future<void> _ensureLocalCover(
+    Track track, {
+    required int token,
+    required String attemptId,
+  }) async {
+    final path = _localFilePathOf(track);
+    final resolver = ref.read(localCoverResolverProvider);
+    String cover = '';
+    final isLibraryItem = path.startsWith('ipod-library://');
+    if (!isLibraryItem && path.isNotEmpty) {
+      final checkedKey = '${track.id}|${track.title}|${track.artist}';
+      if (_localCoverExtractChecked.add(checkedKey)) {
+        try {
+          final extracted = await resolver
+              .extractLocalCovers(<String>[path])
+              .timeout(const Duration(seconds: 5));
+          cover = extracted[path] ?? '';
+        } catch (_) {
+          cover = '';
+        }
+      }
+    }
+    if (!ref.mounted || token != _loadToken || state.track?.id != track.id) {
+      return;
+    }
+    if (cover.isEmpty &&
+        ref.read(appSettingsProvider).localOnlineCoverFallback) {
+      try {
+        cover = await resolver
+            .fetchOnlineCover(
+              title: track.title,
+              artist: track.artist,
+              duration: track.duration != null && track.duration! > 0
+                  ? Duration(milliseconds: (track.duration! * 1000).round())
+                  : null,
+            )
+            .timeout(const Duration(seconds: 12));
+      } catch (_) {
+        cover = '';
+      }
+    }
+    if (cover.isEmpty || !File(cover).existsSync()) return;
+    if (!ref.mounted || token != _loadToken || state.track?.id != track.id) {
+      return;
+    }
+    Track withCover(Track source) {
+      final data = Map<String, dynamic>.of(source.data);
+      data['localCoverPath'] = cover;
+      return source.copyWith(data: data);
+    }
+
+    state = state.copyWith(
+      track: withCover(track),
+      queue: List<Track>.unmodifiable(<Track>[
+        for (final item in state.queue)
+          if (item.id == track.id) withCover(item) else item,
+      ]),
+    );
+    KesongLog.instance.info(
+      'playback',
+      'playback.local.cover_ready',
+      message: '${track.title} · 本地曲目封面已补齐',
+      fields: <String, Object?>{'coverPath': cover},
+      attemptId: attemptId,
+    );
+  }
+
+  /// 本地曲目没有内嵌/同名 lrc/系统资料库歌词时，按歌名+歌手+时长去在线音源匹配；
+  Future<LyricDocument> _loadLocalOnlineLyric(Track track) async {
+    final title = track.title.trim();
+    final artist = track.artist.trim();
+    if (title.isEmpty || artist.isEmpty) return const LyricDocument.empty();
+    final cacheKey = '${track.id}|$title|$artist';
+    final cached = _localOnlineLyrics[cacheKey];
+    if (cached != null) return cached;
+    try {
+      final fetch = await ref
+          .read(musicCatalogProvider)
+          .resolveLyric(track)
+          .timeout(const Duration(seconds: 8));
+      final doc = fetch == null
+          ? const LyricDocument.empty()
+          : parseLyricResilient(fetch.raw, format: fetch.format);
+      _localOnlineLyrics[cacheKey] = doc;
+      return doc;
+    } catch (error) {
+      KesongLog.instance.info(
+        'lyrics',
+        'lyrics.local.fallback_failed',
+        message: '本地曲目在线补歌词失败，保持空歌词',
+        fields: <String, Object?>{'title': title, 'error': '$error'},
+      );
+      return const LyricDocument.empty();
+    }
   }
 
   Future<void> _syncLyricToNative() async {
@@ -2342,18 +2744,196 @@ class PlayerController extends Notifier<PlayerState> {
     return trace.take(8).any(hit);
   }
 
+  /// 只有「正在播放且不在缓冲」才让时钟按真实时间插值。
+  void _syncClockPlaying() {
+    _clock.setPlaying(
+      state.status == PlaybackStatus.playing && !state.buffering,
+    );
+  }
+
+  void _disarmBufferingWatchdog() {
+    _bufferingWatchdog?.cancel();
+    _bufferingWatchdog = null;
+    _bufferingArmedAt = null;
+  }
+
+  void _resetBufferingRetryState() {
+    _bufferingRetryTimer?.cancel();
+    _bufferingRetryTimer = null;
+    _bufferingRetryAttempt = 0;
+    _bufferingRecoveryInFlight = false;
+  }
+
+  /// 已起播后的持续缓冲看门狗；起播阶段交给 startup watchdog，本地文件不参与。
+  void _armBufferingWatchdogIfNeeded() {
+    _bufferingWatchdog?.cancel();
+    _bufferingWatchdog = null;
+    _bufferingArmedAt = null;
+    if (!state.buffering || _startupPending) return;
+    final track = state.track;
+    if (track == null || track.source.id == MusicSource.local.id) return;
+    final token = _loadToken;
+    _bufferingBaseline = _clock.position;
+    _bufferingArmedAt = DateTime.now();
+    final timeout = ref.read(playbackBufferingStallTimeoutProvider);
+    _bufferingWatchdog = Timer(
+      timeout,
+      () => _onBufferingWatchdogTimeout(token),
+    );
+  }
+
+  void _onBufferingWatchdogTimeout(int token) {
+    _bufferingWatchdog = null;
+    if (token != _loadToken ||
+        !state.buffering ||
+        _startupPending ||
+        state.track == null) {
+      return;
+    }
+    final track = state.track!;
+    if (track.source.id == MusicSource.local.id) return;
+    // 期间仍有超过 0.5 秒的真实前进，说明只是网络慢但在恢复，重新计时。
+    if (_clock.position > _bufferingBaseline + 0.5) {
+      _armBufferingWatchdogIfNeeded();
+      return;
+    }
+    final armedAt = _bufferingArmedAt;
+    _bufferingArmedAt = null;
+    _rememberActiveStreamFailure();
+    KesongLog.instance.warn(
+      'playback',
+      'playback.buffering.timeout',
+      message: '播放中缓冲超时，判定音频流卡死',
+      fields: <String, Object?>{
+        'title': track.title,
+        'ref': track.ref,
+        'position': _clock.position,
+        'elapsedMs': armedAt == null
+            ? null
+            : DateTime.now().difference(armedAt).inMilliseconds,
+        'host': _activeStreamHost,
+        'resolver': state.resolverName,
+        'bitrate': state.playbackBitrate,
+      },
+      attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+    );
+    _queueBufferingRetry(track, _clock.position, reason: '缓冲超时');
+  }
+
+  /// 缓冲卡住/重试失败后的统一兜底：只重试当前曲，不自动切歌；
+  void _queueBufferingRetry(
+    Track track,
+    double resumeAt, {
+    required String reason,
+  }) {
+    _disarmStartupWatchdog();
+    _disarmBufferingWatchdog();
+    _bufferingRetryTimer?.cancel();
+    _bufferingRetryTimer = null;
+    _bufferingRecoveryInFlight = false;
+    _clock.setPlaying(false);
+    _stopSaveTimer();
+
+    final retryDelays = ref.read(playbackBufferingRetryDelaysProvider);
+    if (_bufferingRetryAttempt >= retryDelays.length) {
+      KesongLog.instance.warn(
+        'playback',
+        'playback.buffering.give_up',
+        message: '缓冲多次原地重试仍失败，停在本曲等待用户手动重试',
+        fields: <String, Object?>{
+          'title': track.title,
+          'ref': track.ref,
+          'attempts': _bufferingRetryAttempt,
+          'position': resumeAt,
+          'reason': reason,
+          'host': _activeStreamHost,
+        },
+        attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+      );
+      _setError('音频缓冲超时，多次重试仍失败，请检查网络后点击播放重试');
+      return;
+    }
+
+    final delay = retryDelays[_bufferingRetryAttempt];
+    _bufferingRetryAttempt += 1;
+    KesongLog.instance.info(
+      'playback',
+      'playback.buffering.retry_wait',
+      message: '缓冲未能恢复，稍后原地重试当前曲',
+      fields: <String, Object?>{
+        'title': track.title,
+        'ref': track.ref,
+        'attempt': _bufferingRetryAttempt,
+        'maxAttempts': retryDelays.length,
+        'delayMs': delay.inMilliseconds,
+        'position': resumeAt,
+        'reason': reason,
+        'host': _activeStreamHost,
+      },
+      attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
+    );
+    state = state.copyWith(
+      status: PlaybackStatus.loading,
+      buffering: false,
+      errorMessage: null,
+      resolveNote: null,
+    );
+    final token = _loadToken;
+    final trackId = track.id;
+    _bufferingRetryTimer = Timer(delay, () {
+      _bufferingRetryTimer = null;
+      if (token != _loadToken || !ref.mounted) return;
+      final current = state.track;
+      if (current == null || current.id != trackId) return;
+      if (state.status == PlaybackStatus.paused ||
+          state.status == PlaybackStatus.idle ||
+          state.status == PlaybackStatus.error) {
+        return;
+      }
+      _bufferingRecoveryInFlight = true;
+      unawaited(
+        _loadAndPlay(
+          current,
+          startAt: resumeAt > 0.2 ? resumeAt : 0,
+          autoPlay: true,
+          bufferingRecovery: true,
+        ),
+      );
+    });
+  }
+
   /// 取流/播放失败：队列里还有下一首时先原地重试一次，仍失败才自动跳过；
   Future<void> _handlePlaybackFailure(
     String message, {
     int? token,
     List<String> trace = const <String>[],
     String? failedResolverName,
+    double? resumeAt,
   }) async {
     if (token != null && token != _loadToken) return;
+    // 正在等待缓冲重试定时器期间，忽略旧流滞后的错误事件，避免重复计数或误跳歌。
+    if (_bufferingRetryTimer != null) return;
     _disarmStartupWatchdog();
+    _disarmBufferingWatchdog();
     _clock.setPlaying(false);
     _stopSaveTimer();
+    if (_bufferingRecoveryInFlight) {
+      _bufferingRecoveryInFlight = false;
+      final recovering = state.track;
+      if (recovering == null) {
+        _resetBufferingRetryState();
+        _setError(message);
+        return;
+      }
+      _queueBufferingRetry(recovering, _clock.position, reason: message);
+      return;
+    }
     final failed = state.track;
+    if (failed != null && failed.source.id == MusicSource.local.id) {
+      // 本地文件损坏或无法解码时停在本曲报错，不进入在线重试与自动换源。
+      _setError('本地文件无法播放：$message');
+      return;
+    }
     final failedAttemptId = _activeAttemptId;
     final log = KesongLog.instance;
     // 播放内核加载失败时记住本次实际使用的解析器，原地重试跳过它，
@@ -2428,6 +3008,7 @@ class PlayerController extends Notifier<PlayerState> {
           'queueLength': state.queue.length,
           if (retrySkipResolvers.isNotEmpty)
             'skipResolvers': retrySkipResolvers.toList(growable: false),
+          'startAt': resumeAt == null ? 0.0 : (resumeAt * 10).round() / 10,
         },
         attemptId: failedAttemptId.isEmpty ? null : failedAttemptId,
       );
@@ -2442,7 +3023,7 @@ class PlayerController extends Notifier<PlayerState> {
       );
       await _loadAndPlay(
         failed,
-        startAt: 0,
+        startAt: resumeAt ?? 0,
         autoPlay: true,
         retryOf: failedAttemptId,
         skipResolverNames: retrySkipResolvers,
@@ -2500,6 +3081,8 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void _setError(String message) {
+    _disarmBufferingWatchdog();
+    _resetBufferingRetryState();
     _clock.setPlaying(false);
     _stopSaveTimer();
     state = state.copyWith(
@@ -2524,6 +3107,8 @@ class PlayerController extends Notifier<PlayerState> {
     if (clearPending) {
       _startupPending = false;
       _startupReadySeen = false;
+      _startupPlayingSeen = false;
+      _startupLastEventPosition = null;
       _startupArmedAt = null;
     }
   }
@@ -2535,6 +3120,8 @@ class PlayerController extends Notifier<PlayerState> {
     _startupAttemptId = _activeAttemptId;
     _startupBaseline = baseline;
     _startupReadySeen = false;
+    _startupPlayingSeen = false;
+    _startupLastEventPosition = null;
     _startupArmedAt = DateTime.now();
     _scheduleStartupWatchdog();
   }
@@ -2546,25 +3133,25 @@ class PlayerController extends Notifier<PlayerState> {
     _startupWatchdog = Timer(timeout, () => _onStartupWatchdogTimeout(token));
   }
 
-  void _onStartupProgress(double position) {
-    if (!_startupPending ||
-        _startupToken != _loadToken ||
-        state.status != PlaybackStatus.playing) {
-      return;
-    }
-    if (position <= _startupBaseline + 0.12) return;
+  void _confirmStartupStarted(double position, {required String confirmedBy}) {
+    if (!_startupPending) return;
     _startupPending = false;
     _startupWatchdog?.cancel();
     _startupWatchdog = null;
     final armedAt = _startupArmedAt;
     _startupArmedAt = null;
+    _startupPlayingSeen = false;
+    _startupLastEventPosition = null;
+    _resetBufferingRetryState();
+    if (state.buffering) _armBufferingWatchdogIfNeeded();
     KesongLog.instance.info(
       'playback',
       'playback.engine.started',
-      message: '播放内核开始输出播放进度',
+      message: confirmedBy == 'playing' ? '播放内核回报正在播放，确认起播' : '播放内核开始输出播放进度',
       fields: <String, Object?>{
         'title': state.track?.title,
         'position': position,
+        'confirmedBy': confirmedBy,
         'elapsedMs': armedAt == null
             ? null
             : DateTime.now().difference(armedAt).inMilliseconds,
@@ -2573,6 +3160,37 @@ class PlayerController extends Notifier<PlayerState> {
       },
       attemptId: _startupAttemptId.isEmpty ? null : _startupAttemptId,
     );
+  }
+
+  /// ready 且不在缓冲时，原生明确回报过 playing=true 即可确认起播；
+  void _maybeConfirmStartupByNativePlaying() {
+    if (!_startupPending ||
+        _startupToken != _loadToken ||
+        state.status != PlaybackStatus.playing) {
+      return;
+    }
+    if (!_startupPlayingSeen || !_startupReadySeen || state.buffering) {
+      return;
+    }
+    _confirmStartupStarted(
+      _startupLastEventPosition ?? _clock.position,
+      confirmedBy: 'playing',
+    );
+  }
+
+  void _onStartupProgress(double position, {bool playing = false}) {
+    if (!_startupPending ||
+        _startupToken != _loadToken ||
+        state.status != PlaybackStatus.playing) {
+      return;
+    }
+    _startupLastEventPosition = position;
+    if (playing) _startupPlayingSeen = true;
+    if (position > _startupBaseline + 0.12) {
+      _confirmStartupStarted(position, confirmedBy: 'progress');
+      return;
+    }
+    _maybeConfirmStartupByNativePlaying();
   }
 
   void _onStartupWatchdogTimeout(int token) {
@@ -2586,6 +3204,8 @@ class PlayerController extends Notifier<PlayerState> {
     // 系统打断或用户暂停时先不计失败；等原生恢复 playing 后会重新计时。
     if (state.status != PlaybackStatus.playing) return;
     _startupPending = false;
+    _startupPlayingSeen = false;
+    _startupLastEventPosition = null;
     final armedAt = _startupArmedAt;
     _startupArmedAt = null;
     _rememberActiveStreamFailure();
@@ -2608,7 +3228,22 @@ class PlayerController extends Notifier<PlayerState> {
       },
       attemptId: _startupAttemptId.isEmpty ? null : _startupAttemptId,
     );
-    unawaited(_handlePlaybackFailure('音频流加载超时，未开始播放', token: token));
+    // 若内核已就绪且不在缓冲，时钟已推进这么多秒，说明很可能只是没收到进度事件
+    // （例如 iOS 后台不推 20Hz 进度）；重试时从当前进度续播，避免用户听到从头重放。
+    final clockPos = _clock.position;
+    final total = state.duration > 0 ? state.duration : _clock.duration;
+    final canResume =
+        _startupReadySeen &&
+        !state.buffering &&
+        clockPos > 0.2 &&
+        (total <= 0 || clockPos < total - 0.5);
+    unawaited(
+      _handlePlaybackFailure(
+        '音频流加载超时，未开始播放',
+        token: token,
+        resumeAt: canResume ? clockPos : null,
+      ),
+    );
   }
 
   void _rememberActiveStreamFailure() {
@@ -2661,6 +3296,9 @@ class PlayerController extends Notifier<PlayerState> {
   // MARK: - 原生事件
 
   void _onEngineEvent(EngineEvent event) {
+    // 缓冲重试等待期间停用的是旧流，旧流滞后事件可能把状态或时钟重新带跑；
+    // 等定时器触发后由新一次 _loadAndPlay 重新接管。
+    if (_bufferingRetryTimer != null) return;
     switch (event) {
       case EngineStateEvent():
         _handleStateEvent(event);
@@ -2675,7 +3313,14 @@ class PlayerController extends Notifier<PlayerState> {
           state = state.copyWith(duration: event.duration);
           _backfillCacheDuration(event.duration);
         }
-        _onStartupProgress(event.position);
+        _onStartupProgress(event.position, playing: event.playing);
+        // 缓冲期间原生若仍在吐前进的时间（说明没完全卡死），重新给看门狗计时。
+        if (state.buffering &&
+            !_startupPending &&
+            _bufferingWatchdog != null &&
+            _clock.position > _bufferingBaseline + 0.5) {
+          _armBufferingWatchdogIfNeeded();
+        }
         _maybePrefetchNext(
           position: event.position,
           duration: event.duration > 0 ? event.duration : state.duration,
@@ -2683,6 +3328,9 @@ class PlayerController extends Notifier<PlayerState> {
       case EngineBufferingEvent():
         if (state.buffering != event.buffering) {
           state = state.copyWith(buffering: event.buffering);
+          // 缓冲时冻结时钟插值：内核卡死期间可能不再推时间事件，
+          // 不冻结的话进度条会按真实时间一路空走。
+          _syncClockPlaying();
           KesongLog.instance.info(
             'playback',
             'playback.engine.buffering',
@@ -2696,6 +3344,13 @@ class PlayerController extends Notifier<PlayerState> {
             },
             attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
           );
+          if (!event.buffering) {
+            _disarmBufferingWatchdog();
+            _resetBufferingRetryState();
+            _maybeConfirmStartupByNativePlaying();
+          } else {
+            _armBufferingWatchdogIfNeeded();
+          }
         }
       case EngineEndedEvent():
         unawaited(_handleEnded());
@@ -2773,8 +3428,8 @@ class PlayerController extends Notifier<PlayerState> {
             attemptId: _activeAttemptId.isEmpty ? null : _activeAttemptId,
           );
         }
+        _maybeConfirmStartupByNativePlaying();
       case 'playing':
-        _clock.setPlaying(true);
         if (state.status != PlaybackStatus.playing) {
           state = state.copyWith(status: PlaybackStatus.playing);
           // 原生自动续播（如 iOS 打断结束）或系统自动恢复焦点时，重启断点保存计时。
@@ -2785,6 +3440,9 @@ class PlayerController extends Notifier<PlayerState> {
             _scheduleStartupWatchdog();
           }
         }
+        _syncClockPlaying();
+        if (state.buffering) _armBufferingWatchdogIfNeeded();
+        _maybeConfirmStartupByNativePlaying();
       case 'paused':
         _clock.setPlaying(false);
         if (state.status == PlaybackStatus.playing) {
@@ -2796,8 +3454,13 @@ class PlayerController extends Notifier<PlayerState> {
           _stopSaveTimer();
           unawaited(_saveSession());
         }
+        // 安卓缓冲时也会回报 isPlaying=false；这时缓冲标志还在，
+        // 不能把播放中缓冲超时看门狗停掉，等缓冲恢复或超时处理。
+        if (!state.buffering) _disarmBufferingWatchdog();
       case 'stopped':
         _disarmStartupWatchdog();
+        _disarmBufferingWatchdog();
+        _resetBufferingRetryState();
         _clock.setPlaying(false);
         _clock.reset();
         _stopSaveTimer();
@@ -2936,14 +3599,24 @@ class PlayerController extends Notifier<PlayerState> {
       if (raw == null || raw.isEmpty || state.track != null) return;
       final data = jsonDecode(raw);
       if (data is! Map) return;
-      final track = Track.fromJson(data['track']);
-      if (track == null) return;
+      final parsedTrack = Track.fromJson(data['track']);
+      if (parsedTrack == null) return;
+      var track = parsedTrack;
       final rawQueue = data['queue'];
       final queue = <Track>[];
       if (rawQueue is List) {
         for (final item in rawQueue) {
           final parsed = Track.fromJson(item);
           if (parsed != null) queue.add(parsed);
+        }
+      }
+      // iOS 容器路径变化后重挂本地曲目路径（Android / 测试返回 null 时原样不动）。
+      final docsRoot = await readLocalMusicDocumentsRoot();
+      if (docsRoot != null && docsRoot.isNotEmpty) {
+        final coverDir = await readLocalMusicCoverCacheDir() ?? '';
+        track = rebaseLocalTrackData(track, docsRoot, coverDir);
+        for (var i = 0; i < queue.length; i++) {
+          queue[i] = rebaseLocalTrackData(queue[i], docsRoot, coverDir);
         }
       }
       if (state.track != null) return;

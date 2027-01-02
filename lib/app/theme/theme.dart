@@ -149,7 +149,9 @@ ThemeData buildKesongTheme(
       backgroundColor: colors.surfaceSolid,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      constraints: const BoxConstraints(maxWidth: 420),
+      // 必须同时给 minWidth：只写 maxWidth 会覆盖 AlertDialog 自带的 minWidth 280，
+      // 内容短的弹窗（如新建歌单的输入框）会被压成一条窄卡片。
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: colors.surfaceSolid,

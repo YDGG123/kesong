@@ -29,9 +29,10 @@ class AccountTrackTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final coverPath = ref.watch(
+    final cachedCoverPath = ref.watch(
       cacheControllerProvider.select((s) => s.entries[track.id]?.coverPath),
     );
+    final coverPath = kesongLocalCoverPathOf(track) ?? cachedCoverPath;
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final subtitle = <String>[
@@ -161,9 +162,10 @@ class AccountLandscapeTrackTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final coverPath = ref.watch(
+    final cachedCoverPath = ref.watch(
       cacheControllerProvider.select((s) => s.entries[track.id]?.coverPath),
     );
+    final coverPath = kesongLocalCoverPathOf(track) ?? cachedCoverPath;
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final subtitle =
@@ -273,4 +275,11 @@ class AccountLandscapeTrackTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// 本地曲目优先用内嵌封面落盘路径；在线曲目返回 null 走原有逻辑。
+String? kesongLocalCoverPathOf(Track track) {
+  final raw = track.data['localCoverPath'];
+  if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+  return null;
 }

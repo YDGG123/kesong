@@ -167,6 +167,40 @@ void main() {
       );
     });
 
+    test('迷你播放条收起偏好默认展开，可持久化并宽松解析', () async {
+      expect(const AppSettings().miniPlayerCollapsed, isFalse);
+      expect(
+        AppSettings.fromJson(<String, Object?>{}).miniPlayerCollapsed,
+        isFalse,
+      );
+      expect(
+        AppSettings.fromJson(<String, Object?>{'miniPlayerCollapsed': 'yes'})
+            .miniPlayerCollapsed,
+        isFalse,
+      );
+      expect(
+        AppSettings.fromJson(<String, Object?>{'miniPlayerCollapsed': true})
+            .miniPlayerCollapsed,
+        isTrue,
+      );
+
+      final store = MemoryKeyValueStore();
+      final container = ProviderContainer(
+        overrides: [keyValueStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      container.read(appSettingsProvider.notifier).setMiniPlayerCollapsed(true);
+      expect(container.read(appSettingsProvider).miniPlayerCollapsed, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect((await AppSettings.load(store)).miniPlayerCollapsed, isTrue);
+
+      container
+          .read(appSettingsProvider.notifier)
+          .setMiniPlayerCollapsed(false);
+      await Future<void>.delayed(Duration.zero);
+      expect((await AppSettings.load(store)).miniPlayerCollapsed, isFalse);
+    });
+
     test('旧设置没有滑动切页开关时默认开启，类型不对也回退开启', () async {
       final store = MemoryKeyValueStore();
       store.values[kAppSettingsKey] = jsonEncode(<String, Object?>{

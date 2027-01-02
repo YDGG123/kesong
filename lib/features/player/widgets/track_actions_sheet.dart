@@ -7,6 +7,7 @@ import '../../../app/state/app_settings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../account/active_account.dart';
+import '../../local_music/local_track_actions.dart';
 import '../../account/cloud_library_controller.dart';
 import '../../library/cache_controller.dart';
 import '../../library/widgets/audio_export_sheet.dart';
@@ -137,6 +138,8 @@ class _TrackActionsSheet extends ConsumerWidget {
     final controller = ref.read(playerControllerProvider.notifier);
     final searchContext = qualityContext;
     final isSearchContext = searchContext != null;
+    // 本地文件不参与在线收藏、下载、导出、不喜欢与音质选择，菜单只保留队列操作。
+    final isLocal = track.source.id == MusicSource.local.id;
     final contextOrigin = isSearchContext ? 'search' : null;
     final effectivePreference = controller.effectivePreferenceFor(
       track,
@@ -374,7 +377,7 @@ class _TrackActionsSheet extends ConsumerWidget {
               shrinkWrap: true,
               padding: EdgeInsets.zero,
               children: <Widget>[
-                if (isSearchContext)
+                if (isSearchContext && !isLocal)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       KesongSpace.md,
@@ -405,84 +408,98 @@ class _TrackActionsSheet extends ConsumerWidget {
                           onTap: playNext,
                         ),
                       ),
-                      Expanded(
-                        child: _ActionTile(
-                          icon: favorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          label: favorite ? '取消喜欢' : '喜欢',
-                          active: favorite,
-                          onTap: toggleFavorite,
+                      if (!isLocal)
+                        Expanded(
+                          child: _ActionTile(
+                            icon: favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            label: favorite ? '取消喜欢' : '喜欢',
+                            active: favorite,
+                            onTap: toggleFavorite,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _ActionTile(
-                          icon: Icons.playlist_add_rounded,
-                          label: '加入歌单',
-                          onTap: addToPlaylist,
+                      if (!isLocal)
+                        Expanded(
+                          child: _ActionTile(
+                            icon: Icons.playlist_add_rounded,
+                            label: '加入歌单',
+                            onTap: addToPlaylist,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _ActionTile(
-                          icon: downloaded
-                              ? Icons.download_done_rounded
-                              : caching
-                              ? Icons.downloading_rounded
-                              : Icons.download_rounded,
-                          label: downloadLabel,
-                          active: downloaded || caching,
-                          onTap: downloaded || caching ? null : downloadOffline,
+                      if (!isLocal)
+                        Expanded(
+                          child: _ActionTile(
+                            icon: downloaded
+                                ? Icons.download_done_rounded
+                                : caching
+                                ? Icons.downloading_rounded
+                                : Icons.download_rounded,
+                            label: downloadLabel,
+                            active: downloaded || caching,
+                            onTap: downloaded || caching
+                                ? null
+                                : downloadOffline,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    KesongSpace.md,
-                    KesongSpace.xs,
-                    KesongSpace.md,
-                    KesongSpace.xs,
+                if (isLocal)
+                  ...buildLocalTrackActionRows(
+                    context: context,
+                    hostContext: hostContext,
+                    ref: ref,
+                    track: track,
+                    closeSheet: () => Navigator.of(context).pop(),
                   ),
-                  child: KesongPressable(
-                    key: const Key('track-action-export'),
-                    onTap: exportSong,
-                    haptic: false,
-                    semanticLabel: '导出${track.title}',
-                    child: Container(
-                      height: 46,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceSoft,
-                        borderRadius: BorderRadius.circular(KesongRadius.md),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            Icons.file_upload_outlined,
-                            size: 20,
-                            color: colors.muted,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '导出歌曲',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.inkSoft,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '按${effectivePreference.shortLabel}导出',
-                            style: theme.textTheme.labelSmall?.copyWith(
+                if (!isLocal)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      KesongSpace.md,
+                      KesongSpace.xs,
+                      KesongSpace.md,
+                      KesongSpace.xs,
+                    ),
+                    child: KesongPressable(
+                      key: const Key('track-action-export'),
+                      onTap: exportSong,
+                      haptic: false,
+                      semanticLabel: '导出${track.title}',
+                      child: Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(KesongRadius.md),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.file_upload_outlined,
+                              size: 20,
                               color: colors.muted,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                              '导出歌曲',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.inkSoft,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '按${effectivePreference.shortLabel}导出',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 if (onRemove != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -522,65 +539,66 @@ class _TrackActionsSheet extends ConsumerWidget {
                       ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    KesongSpace.md,
-                    KesongSpace.xs,
-                    KesongSpace.md,
-                    KesongSpace.xs,
-                  ),
-                  child: KesongPressable(
-                    onTap: toggleDislike,
-                    haptic: false,
-                    semanticLabel: disliked
-                        ? '取消不喜欢${track.title}'
-                        : '不喜欢${track.title}',
-                    child: Container(
-                      height: 46,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: disliked
-                            ? colors.accentSoft
-                            : colors.surfaceSoft,
-                        borderRadius: BorderRadius.circular(KesongRadius.md),
-                        border: disliked
-                            ? Border.all(
-                                color: colors.accent.withValues(alpha: 0.38),
-                              )
-                            : null,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            disliked
-                                ? Icons.thumb_down_rounded
-                                : Icons.thumb_down_outlined,
-                            size: 20,
-                            color: disliked ? colors.accentInk : colors.muted,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            disliked ? '取消不喜欢，恢复推荐' : '不喜欢这首歌',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: disliked
-                                  ? colors.accentInk
-                                  : colors.inkSoft,
-                              fontWeight: FontWeight.w600,
+                if (!isLocal)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      KesongSpace.md,
+                      KesongSpace.xs,
+                      KesongSpace.md,
+                      KesongSpace.xs,
+                    ),
+                    child: KesongPressable(
+                      onTap: toggleDislike,
+                      haptic: false,
+                      semanticLabel: disliked
+                          ? '取消不喜欢${track.title}'
+                          : '不喜欢${track.title}',
+                      child: Container(
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: disliked
+                              ? colors.accentSoft
+                              : colors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(KesongRadius.md),
+                          border: disliked
+                              ? Border.all(
+                                  color: colors.accent.withValues(alpha: 0.38),
+                                )
+                              : null,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              disliked
+                                  ? Icons.thumb_down_rounded
+                                  : Icons.thumb_down_outlined,
+                              size: 20,
+                              color: disliked ? colors.accentInk : colors.muted,
                             ),
-                          ),
-                          const Spacer(),
-                          if (!disliked)
+                            const SizedBox(width: 8),
                             Text(
-                              '少推类似的',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.muted,
+                              disliked ? '取消不喜欢，恢复推荐' : '不喜欢这首歌',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: disliked
+                                    ? colors.accentInk
+                                    : colors.inkSoft,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                        ],
+                            const Spacer(),
+                            if (!disliked)
+                              Text(
+                                '少推类似的',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 const SizedBox(height: KesongSpace.xs),
               ],
             ),

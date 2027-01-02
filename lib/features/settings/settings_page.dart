@@ -156,6 +156,36 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             indent: 58,
                             color: colors.lineSoft,
                           ),
+                          _SettingSwitchRow(
+                            key: const ValueKey<String>(
+                              'settings-local-online-lyric-switch',
+                            ),
+                            icon: Icons.subtitles_rounded,
+                            title: '本地音乐在线补歌词',
+                            subtitle: '没有内嵌歌词时按歌名、歌手匹配在线歌词',
+                            value: settings.localOnlineLyricFallback,
+                            onChanged: notifier.setLocalOnlineLyricFallback,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          _SettingSwitchRow(
+                            key: const ValueKey<String>(
+                              'settings-local-online-cover-switch',
+                            ),
+                            icon: Icons.image_rounded,
+                            title: '本地音乐在线补封面',
+                            subtitle: '没有内嵌或同目录封面时按歌名、歌手匹配在线封面',
+                            value: settings.localOnlineCoverFallback,
+                            onChanged: notifier.setLocalOnlineCoverFallback,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
                           Padding(
                             padding: const EdgeInsets.all(KesongSpace.md),
                             child: _QualityPicker(
@@ -230,9 +260,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                             ),
                             icon: Icons.swipe_rounded,
                             title: '左右滑动切换页面',
-                            subtitle: '在发现与我的之间左右滑着切换',
+                            subtitle: '在底栏页面之间左右滑着切换',
                             value: settings.swipeSwitchEnabled,
                             onChanged: notifier.setSwipeSwitchEnabled,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 58,
+                            color: colors.lineSoft,
+                          ),
+                          _SettingSwitchRow(
+                            key: const ValueKey<String>(
+                              'settings-bottom-nav-local-music-switch',
+                            ),
+                            icon: Icons.library_music_rounded,
+                            title: '底栏显示本地音乐',
+                            subtitle: '开启后底栏为 发现 / 本地 / 我的，共三项',
+                            value: settings.bottomNavLocalMusic,
+                            onChanged: notifier.setBottomNavLocalMusic,
                           ),
                           Divider(
                             height: 1,
@@ -546,6 +591,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
               Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingSwitchRow(
+                key: const ValueKey<String>(
+                  'settings-local-online-lyric-switch',
+                ),
+                icon: Icons.subtitles_rounded,
+                title: '本地音乐在线补歌词',
+                subtitle: '没有内嵌歌词时按歌名、歌手匹配在线歌词',
+                value: settings.localOnlineLyricFallback,
+                onChanged: notifier.setLocalOnlineLyricFallback,
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingSwitchRow(
+                key: const ValueKey<String>(
+                  'settings-local-online-cover-switch',
+                ),
+                icon: Icons.image_rounded,
+                title: '本地音乐在线补封面',
+                subtitle: '没有内嵌或同目录封面时按歌名、歌手匹配在线封面',
+                value: settings.localOnlineCoverFallback,
+                onChanged: notifier.setLocalOnlineCoverFallback,
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
               Padding(
                 padding: const EdgeInsets.all(KesongSpace.md),
                 child: _QualityPicker(
@@ -601,9 +668,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 key: const ValueKey<String>('settings-swipe-switch'),
                 icon: Icons.swipe_rounded,
                 title: '左右滑动切换页面',
-                subtitle: '在发现与我的之间左右滑着切换',
+                subtitle: '在底栏页面之间左右滑着切换',
                 value: settings.swipeSwitchEnabled,
                 onChanged: notifier.setSwipeSwitchEnabled,
+              ),
+              Divider(height: 1, indent: 58, color: colors.lineSoft),
+              _SettingSwitchRow(
+                key: const ValueKey<String>(
+                  'settings-bottom-nav-local-music-switch',
+                ),
+                icon: Icons.library_music_rounded,
+                title: '底栏显示本地音乐',
+                subtitle: '开启后底栏为 发现 / 本地 / 我的，共三项',
+                value: settings.bottomNavLocalMusic,
+                onChanged: notifier.setBottomNavLocalMusic,
               ),
               Divider(height: 1, indent: 58, color: colors.lineSoft),
               _SettingSwitchRow(

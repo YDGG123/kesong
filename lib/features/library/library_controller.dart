@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../local_music/data/local_music_paths.dart';
 import '../player/data/prefs.dart';
 import '../player/models/track.dart';
 import 'models/library_models.dart';
@@ -53,6 +54,15 @@ class LibraryController extends Notifier<LibraryState> {
     } catch (_) {
       recents = <Track>[];
     }
+    // iOS 容器路径变化后重挂本地曲目的路径与封面（Android / 测试返回 null 时不动）。
+    final docsRoot = await readLocalMusicDocumentsRoot();
+    if (docsRoot != null && docsRoot.isNotEmpty && recents.isNotEmpty) {
+      final coverDir = await readLocalMusicCoverCacheDir() ?? '';
+      recents = <Track>[
+        for (final track in recents)
+          rebaseLocalTrackData(track, docsRoot, coverDir),
+      ];
+    }
     if (!ref.mounted) return;
     // 恢复期间用户可能已经点播过歌：内存里的最新记录排前面，再补磁盘里没有的，
     // 不能拿旧磁盘快照直接覆盖刚写入的最近播放。
@@ -86,6 +96,34 @@ class LibraryController extends Notifier<LibraryState> {
       ...state.recents.where((item) => item.id != track.id),
     ];
     if (next.length > kRecentLimit) next.removeRange(kRecentLimit, next.length);
+    state = state.copyWith(recents: List<Track>.unmodifiable(next));
+    unawaited(_save());
+  }
+
+  /// 本地文件重命名后，把最近播放里的旧条目原位替换成新曲目（保持顺序）。
+  void replaceTrack(String oldId, Track updated) {
+    var changed = false;
+    final next = <Track>[];
+    for (final item in state.recents) {
+      if (item.id == oldId) {
+        next.add(updated);
+        changed = true;
+      } else {
+        next.add(item);
+      }
+    }
+    if (!changed) return;
+    state = state.copyWith(recents: List<Track>.unmodifiable(next));
+    unawaited(_save());
+  }
+
+  /// 本地文件删除后移除最近播放里的对应条目。
+  void removeTracks(Set<String> ids) {
+    if (ids.isEmpty) return;
+    final next = state.recents
+        .where((item) => !ids.contains(item.id))
+        .toList(growable: false);
+    if (next.length == state.recents.length) return;
     state = state.copyWith(recents: List<Track>.unmodifiable(next));
     unawaited(_save());
   }

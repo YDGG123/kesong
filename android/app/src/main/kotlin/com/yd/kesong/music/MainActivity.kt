@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     private var secrets: KesongSecrets? = null
     private var webSession: KesongPluginWebSession? = null
     private var audioEffects: KesongAudioEffects? = null
+    private var localMusic: KesongLocalMusic? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +42,7 @@ class MainActivity : FlutterActivity() {
         secrets = KesongSecrets(this, messenger)
         webSession = KesongPluginWebSession(this, messenger)
         audioEffects = KesongAudioEffects(messenger)
+        localMusic = KesongLocalMusic(this, messenger)
         pluginHost?.importFromIntent(intent)
     }
 
@@ -71,11 +73,17 @@ class MainActivity : FlutterActivity() {
         webSession = null
         audioEffects?.dispose()
         audioEffects = null
+        localMusic?.dispose()
+        localMusic = null
         if (KesongAppState.activity === this) KesongAppState.activity = null
         super.onDestroy()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (localMusic?.onActivityResult(requestCode, resultCode) == true) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode == KesongPluginHost.REQUEST_PICK_PLUGIN) {
             pluginHost?.onActivityResult(resultCode, data)
             return
@@ -90,5 +98,6 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         share?.onRequestPermissionsResult(requestCode, grantResults)
+        localMusic?.onRequestPermissionsResult(requestCode, grantResults)
     }
 }

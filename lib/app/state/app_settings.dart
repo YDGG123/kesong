@@ -39,7 +39,11 @@ class AppSettings {
     this.hapticsEnabled = true,
     this.reduceMotion = false,
     this.swipeSwitchEnabled = true,
+    this.bottomNavLocalMusic = false,
+    this.miniPlayerCollapsed = false,
     this.lyricTextSize = LyricTextSize.standard,
+    this.localOnlineLyricFallback = true,
+    this.localOnlineCoverFallback = true,
     this.qualityPreference = AudioQualityPreference.high,
     this.searchAuditionQuality,
     this.cacheLimitBytes = kDefaultCacheLimitBytes,
@@ -56,9 +60,21 @@ class AppSettings {
   final bool hapticsEnabled;
   final bool reduceMotion;
 
-  /// 是否允许在「发现」与「我的」之间左右滑动切换。
+  /// 是否允许在底栏页面之间左右滑动切换。
   final bool swipeSwitchEnabled;
+
+  /// 底栏是否显示「本地音乐」第三项（发现 / 本地 / 我的）；默认关闭。
+  final bool bottomNavLocalMusic;
+
+  /// 迷你播放条是否收起为右下角唱片；手动操作后跨页面与冷启动保持。
+  final bool miniPlayerCollapsed;
   final LyricTextSize lyricTextSize;
+
+  /// 本地音乐没有内嵌歌词/同名 lrc 时，是否按歌名歌手匹配在线歌词。
+  final bool localOnlineLyricFallback;
+
+  /// 本地音乐没有内嵌/同目录封面时，是否按歌名歌手匹配在线封面。
+  final bool localOnlineCoverFallback;
   final AudioQualityPreference qualityPreference;
 
   /// 搜索页单独设置的播放音质；null 表示跟随全局 [qualityPreference]。
@@ -93,7 +109,11 @@ class AppSettings {
     bool? hapticsEnabled,
     bool? reduceMotion,
     bool? swipeSwitchEnabled,
+    bool? bottomNavLocalMusic,
+    bool? miniPlayerCollapsed,
     LyricTextSize? lyricTextSize,
+    bool? localOnlineLyricFallback,
+    bool? localOnlineCoverFallback,
     AudioQualityPreference? qualityPreference,
     Object? searchAuditionQuality = _unsetSearchAudition,
     int? cacheLimitBytes,
@@ -110,7 +130,13 @@ class AppSettings {
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       swipeSwitchEnabled: swipeSwitchEnabled ?? this.swipeSwitchEnabled,
+      bottomNavLocalMusic: bottomNavLocalMusic ?? this.bottomNavLocalMusic,
+      miniPlayerCollapsed: miniPlayerCollapsed ?? this.miniPlayerCollapsed,
       lyricTextSize: lyricTextSize ?? this.lyricTextSize,
+      localOnlineLyricFallback:
+          localOnlineLyricFallback ?? this.localOnlineLyricFallback,
+      localOnlineCoverFallback:
+          localOnlineCoverFallback ?? this.localOnlineCoverFallback,
       qualityPreference: qualityPreference ?? this.qualityPreference,
       searchAuditionQuality:
           identical(searchAuditionQuality, _unsetSearchAudition)
@@ -133,7 +159,11 @@ class AppSettings {
     'hapticsEnabled': hapticsEnabled,
     'reduceMotion': reduceMotion,
     'swipeSwitchEnabled': swipeSwitchEnabled,
+    'bottomNavLocalMusic': bottomNavLocalMusic,
+    'miniPlayerCollapsed': miniPlayerCollapsed,
     'lyricTextSize': lyricTextSize.name,
+    'localOnlineLyricFallback': localOnlineLyricFallback,
+    'localOnlineCoverFallback': localOnlineCoverFallback,
     'qualityPreference': qualityPreference.name,
     'searchAuditionQuality': searchAuditionQuality?.name,
     'cacheLimitBytes': cacheLimitBytes,
@@ -159,6 +189,10 @@ class AppSettings {
     final haptics = json['hapticsEnabled'];
     final reduceMotion = json['reduceMotion'];
     final swipeSwitch = json['swipeSwitchEnabled'];
+    final bottomNavLocal = json['bottomNavLocalMusic'];
+    final miniCollapsed = json['miniPlayerCollapsed'];
+    final localOnlineLyric = json['localOnlineLyricFallback'];
+    final localOnlineCover = json['localOnlineCoverFallback'];
     final playlistsExpanded = json['accountPlaylistsExpanded'];
     final downloadWifiOnly = json['downloadWifiOnly'];
     final effectsEnabled = json['audioEffectsEnabled'];
@@ -174,7 +208,15 @@ class AppSettings {
       hapticsEnabled: haptics is bool ? haptics : true,
       reduceMotion: reduceMotion is bool ? reduceMotion : false,
       swipeSwitchEnabled: swipeSwitch is bool ? swipeSwitch : true,
+      bottomNavLocalMusic: bottomNavLocal is bool ? bottomNavLocal : false,
+      miniPlayerCollapsed: miniCollapsed is bool ? miniCollapsed : false,
       lyricTextSize: LyricTextSize.fromName(json['lyricTextSize']),
+      localOnlineLyricFallback: localOnlineLyric is bool
+          ? localOnlineLyric
+          : true,
+      localOnlineCoverFallback: localOnlineCover is bool
+          ? localOnlineCover
+          : true,
       qualityPreference: AudioQualityPreference.fromName(
         json['qualityPreference'],
       ),
@@ -221,7 +263,11 @@ class AppSettings {
         other.hapticsEnabled == hapticsEnabled &&
         other.reduceMotion == reduceMotion &&
         other.swipeSwitchEnabled == swipeSwitchEnabled &&
+        other.bottomNavLocalMusic == bottomNavLocalMusic &&
+        other.miniPlayerCollapsed == miniPlayerCollapsed &&
         other.lyricTextSize == lyricTextSize &&
+        other.localOnlineLyricFallback == localOnlineLyricFallback &&
+        other.localOnlineCoverFallback == localOnlineCoverFallback &&
         other.qualityPreference == qualityPreference &&
         other.searchAuditionQuality == searchAuditionQuality &&
         other.cacheLimitBytes == cacheLimitBytes &&
@@ -240,7 +286,11 @@ class AppSettings {
     hapticsEnabled,
     reduceMotion,
     swipeSwitchEnabled,
+    bottomNavLocalMusic,
+    miniPlayerCollapsed,
     lyricTextSize,
+    localOnlineLyricFallback,
+    localOnlineCoverFallback,
     qualityPreference,
     searchAuditionQuality,
     cacheLimitBytes,
@@ -319,10 +369,38 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     _persist();
   }
 
+  void setBottomNavLocalMusic(bool enabled) {
+    if (state.bottomNavLocalMusic == enabled) return;
+    _userChanged = true;
+    state = state.copyWith(bottomNavLocalMusic: enabled);
+    _persist();
+  }
+
+  void setMiniPlayerCollapsed(bool collapsed) {
+    if (state.miniPlayerCollapsed == collapsed) return;
+    _userChanged = true;
+    state = state.copyWith(miniPlayerCollapsed: collapsed);
+    _persist();
+  }
+
   void setLyricTextSize(LyricTextSize size) {
     if (state.lyricTextSize == size) return;
     _userChanged = true;
     state = state.copyWith(lyricTextSize: size);
+    _persist();
+  }
+
+  void setLocalOnlineLyricFallback(bool enabled) {
+    if (state.localOnlineLyricFallback == enabled) return;
+    _userChanged = true;
+    state = state.copyWith(localOnlineLyricFallback: enabled);
+    _persist();
+  }
+
+  void setLocalOnlineCoverFallback(bool enabled) {
+    if (state.localOnlineCoverFallback == enabled) return;
+    _userChanged = true;
+    state = state.copyWith(localOnlineCoverFallback: enabled);
     _persist();
   }
 

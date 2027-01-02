@@ -1601,9 +1601,18 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump();
+      // 「播放」分组多了本地音乐开关后关于区整体下移，先往回滚一段让版本标题进入缓存再断言。
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 260));
+      await tester.pump();
       expect(find.text('版本'), findsNothing);
       expect(find.text('v1.0.0'), findsOneWidget);
       expect(find.textContaining('(2)'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('检查更新'),
+        260,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       expect(find.text('检查更新'), findsOneWidget);
 
       await tester.tap(find.text('检查更新'));

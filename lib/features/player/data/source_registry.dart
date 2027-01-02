@@ -64,6 +64,7 @@ final sourceDescriptorProvider = Provider.family<SourceDescriptor?, String>((
 
 /// 描述符的显示名；未知源回退为 id 本身。
 String sourceDisplayName(List<SourceDescriptor> registry, String id) {
+  if (id == MusicSource.local.id) return MusicSource.local.label;
   for (final d in registry) {
     if (d.id == id) return d.name;
   }
@@ -72,6 +73,7 @@ String sourceDisplayName(List<SourceDescriptor> registry, String id) {
 
 /// 描述符的短名（胶囊用），未知源回退为显示名。
 String sourceShortName(List<SourceDescriptor> registry, String id) {
+  if (id == MusicSource.local.id) return '本地';
   for (final d in registry) {
     if (d.id == id) return d.shortName;
   }

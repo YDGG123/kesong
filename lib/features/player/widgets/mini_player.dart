@@ -1,15 +1,20 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/state/app_settings.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/haptics.dart';
 import '../../../core/widgets/kesong_pressable.dart';
 import '../../../core/widgets/kesong_responsive.dart';
+import '../../account/widgets/account_track_tile.dart'
+    show kesongLocalCoverPathOf;
 import '../../library/cache_controller.dart';
 import '../player_controller.dart';
 import '../engine/playback_clock.dart';
+import '../models/track.dart';
 import 'cover_art.dart';
 import 'player_progress.dart';
 import 'player_sheets.dart';
@@ -30,21 +35,35 @@ class MiniPlayer extends ConsumerWidget {
     final loading = ref.watch(
       playerControllerProvider.select((state) => state.isLoading),
     );
+    final buffering = ref.watch(
+      playerControllerProvider.select((state) => state.buffering),
+    );
     final duration = ref.watch(
       playerControllerProvider.select((state) => state.duration),
     );
-    final localCover = ref.watch(
+    final collapsed = ref.watch(
+      appSettingsProvider.select((settings) => settings.miniPlayerCollapsed),
+    );
+    final reduceMotion = ref.watch(
+      appSettingsProvider.select((settings) => settings.reduceMotion),
+    );
+    final cachedLocalCover = ref.watch(
       cacheControllerProvider.select(
         (cache) => track == null ? null : cache.entries[track.id]?.coverPath,
       ),
     );
+    final localTrackCover = track == null
+        ? null
+        : kesongLocalCoverPathOf(track);
+    final localCover = localTrackCover ?? cachedLocalCover;
     final hasTrack = track != null;
     final colors = KesongColors.of(context);
     final theme = Theme.of(context);
     final clock = ref.watch(playbackClockProvider);
     final controller = ref.read(playerControllerProvider.notifier);
 
-    return IgnorePointer(
+    final Widget expandedBar = IgnorePointer(
+      key: const ValueKey<String>('mini-player-expanded'),
       ignoring: !hasTrack,
       child: AnimatedSlide(
         offset: hasTrack ? Offset.zero : const Offset(0, 0.28),
@@ -213,6 +232,14 @@ class MiniPlayer extends ConsumerWidget {
                                         controller.next();
                                       },
                                     ),
+                                    _MiniCollapseButton(
+                                      onTap: () {
+                                        KesongHaptics.selection();
+                                        ref
+                                            .read(appSettingsProvider.notifier)
+                                            .setMiniPlayerCollapsed(true);
+                                      },
+                                    ),
                                     const SizedBox(width: 2),
                                   ],
                                 ),
@@ -272,6 +299,44 @@ class MiniPlayer extends ConsumerWidget {
         ),
       ),
     );
+
+    final Widget collapsedDisc = track == null
+        ? const SizedBox.shrink(
+            key: ValueKey<String>('mini-player-collapsed-empty'),
+          )
+        : Padding(
+            key: const ValueKey<String>('mini-player-collapsed'),
+            padding: const EdgeInsets.only(right: 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              mainAxisSize: MainAxisSize.max,
+              children: <Widget>[
+                _CollapsedMiniDisc(
+                  key: const Key('mini-player-disc'),
+                  track: track,
+                  localCover: localCover,
+                  playing: playing,
+                  buffering: loading || buffering,
+                  reduceMotion: reduceMotion,
+                  duration: duration,
+                  clock: clock,
+                  size: 64,
+                  onExpand: () {
+                    ref
+                        .read(appSettingsProvider.notifier)
+                        .setMiniPlayerCollapsed(false);
+                  },
+                ),
+              ],
+            ),
+          );
+
+    return AnimatedSwitcher(
+      duration: reduceMotion ? Duration.zero : KesongMotion.normal,
+      switchInCurve: KesongMotion.emphasized,
+      switchOutCurve: KesongMotion.exit,
+      child: collapsed ? collapsedDisc : expandedBar,
+    );
   }
 }
 
@@ -326,17 +391,52 @@ class LandscapeDockMiniPlayer extends ConsumerWidget {
     final loading = ref.watch(
       playerControllerProvider.select((s) => s.isLoading || s.buffering),
     );
-    final localCover = ref.watch(
+    final cachedLocalCover = ref.watch(
       cacheControllerProvider.select(
         (cache) => track == null ? null : cache.entries[track.id]?.coverPath,
       ),
     );
+    final localTrackCover = track == null
+        ? null
+        : kesongLocalCoverPathOf(track);
+    final localCover = localTrackCover ?? cachedLocalCover;
     final clock = ref.read(playerControllerProvider.notifier).clock;
     final controller = ref.read(playerControllerProvider.notifier);
     final duration = ref.watch(
       playerControllerProvider.select((s) => s.duration),
     );
+    final collapsed = ref.watch(
+      appSettingsProvider.select((settings) => settings.miniPlayerCollapsed),
+    );
+    final reduceMotion = ref.watch(
+      appSettingsProvider.select((settings) => settings.reduceMotion),
+    );
     if (track == null) return const SizedBox.shrink();
+    if (collapsed) {
+      return Row(
+        key: const Key('shell-landscape-collapsed'),
+        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisSize: MainAxisSize.max,
+        children: <Widget>[
+          _CollapsedMiniDisc(
+            key: const Key('landscape-mini-disc'),
+            track: track,
+            localCover: localCover,
+            playing: playing,
+            buffering: loading,
+            reduceMotion: reduceMotion,
+            duration: duration,
+            clock: clock,
+            size: 66,
+            onExpand: () {
+              ref
+                  .read(appSettingsProvider.notifier)
+                  .setMiniPlayerCollapsed(false);
+            },
+          ),
+        ],
+      );
+    }
 
     return ClipRRect(
       key: const Key('shell-landscape-dock'),
@@ -523,6 +623,14 @@ class LandscapeDockMiniPlayer extends ConsumerWidget {
                     semanticLabel: '播放队列',
                     onTap: () => showQueueSheet(context),
                   ),
+                  _DockCollapseButton(
+                    onTap: () {
+                      KesongHaptics.selection();
+                      ref
+                          .read(appSettingsProvider.notifier)
+                          .setMiniPlayerCollapsed(true);
+                    },
+                  ),
                 ],
               );
             },
@@ -611,5 +719,423 @@ class _DockProgressBar extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// 迷你播放条末尾的收起按钮：24pt 圆形视觉，40pt 点击热区。
+class _MiniCollapseButton extends StatelessWidget {
+  const _MiniCollapseButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return Semantics(
+      button: true,
+      label: '收起迷你播放条',
+      child: KesongPressable(
+        onTap: onTap,
+        haptic: false,
+        scale: 0.88,
+        child: SizedBox(
+          width: 40,
+          height: KesongTouch.minTarget,
+          child: Center(
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.ink.withValues(alpha: 0.06),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: colors.inkSoft,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 横屏 Dock 末尾的收起按钮：30pt 圆形视觉，44pt 点击热区。
+class _DockCollapseButton extends StatelessWidget {
+  const _DockCollapseButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    return KesongPressable(
+      onTap: onTap,
+      haptic: false,
+      scale: 0.9,
+      semanticLabel: '收起迷你播放条',
+      child: SizedBox(
+        width: KesongTouch.minTarget,
+        height: KesongTouch.minTarget,
+        child: Center(
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.surfaceSoft,
+              border: Border.all(color: colors.lineSoft),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: colors.inkSoft,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 收起态的悬浮唱片：播放时 9 秒/圈缓慢旋转，暂停/缓冲停在当前角度；
+class _CollapsedMiniDisc extends StatefulWidget {
+  const _CollapsedMiniDisc({
+    super.key,
+    required this.track,
+    required this.localCover,
+    required this.playing,
+    required this.buffering,
+    required this.reduceMotion,
+    required this.duration,
+    required this.clock,
+    required this.size,
+    required this.onExpand,
+  });
+
+  final Track track;
+  final String? localCover;
+  final bool playing;
+  final bool buffering;
+  final bool reduceMotion;
+  final double duration;
+  final PlaybackClock clock;
+  final double size;
+  final VoidCallback onExpand;
+
+  @override
+  State<_CollapsedMiniDisc> createState() => _CollapsedMiniDiscState();
+}
+
+class _CollapsedMiniDiscState extends State<_CollapsedMiniDisc>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin;
+
+  bool get _shouldSpin =>
+      widget.playing && !widget.buffering && !widget.reduceMotion;
+
+  @override
+  void initState() {
+    super.initState();
+    _spin = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 9),
+    );
+    _syncSpin();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CollapsedMiniDisc oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncSpin();
+  }
+
+  void _syncSpin() {
+    if (!mounted) return;
+    if (_shouldSpin) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else if (_spin.isAnimating) {
+      _spin.stop(canceled: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KesongColors.of(context);
+    final size = widget.size;
+    final vinylSize = size * 52 / 64;
+    final labelSize = size * 31 / 64;
+    final ringOpacity = widget.buffering ? 0.28 : (widget.playing ? 1.0 : 0.38);
+
+    final Widget label = Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        SizedBox(
+          width: labelSize,
+          height: labelSize,
+          child: ClipOval(
+            child: AnimatedSwitcher(
+              duration: widget.reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              switchInCurve: KesongMotion.standard,
+              switchOutCurve: KesongMotion.standard,
+              child: SizedBox(
+                key: ValueKey<String>(
+                  '${widget.track.id}|${widget.localCover ?? ''}|${widget.track.cover ?? ''}',
+                ),
+                width: labelSize,
+                height: labelSize,
+                child: KesongCoverArt(
+                  cover: widget.track.cover,
+                  localPath: widget.localCover,
+                  size: labelSize,
+                  radius: 999,
+                  iconSize: labelSize * 0.42,
+                  borderColor: Colors.transparent,
+                ),
+              ),
+            ),
+          ),
+        ),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.42),
+                width: 1,
+              ),
+            ),
+            child: SizedBox(width: labelSize, height: labelSize),
+          ),
+        ),
+        IgnorePointer(
+          child: Container(
+            width: labelSize * 0.14,
+            height: labelSize * 0.14,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF201915).withValues(alpha: 0.86),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35),
+                width: 0.7,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final Widget surface = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colors.glassStrong,
+        border: Border.all(color: colors.line),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: colors.shadowCard,
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Center(
+        child: SizedBox(
+          width: vinylSize,
+          height: vinylSize,
+          child: RotationTransition(
+            turns: _spin,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                CustomPaint(
+                  size: Size.square(vinylSize),
+                  painter: _VinylPainter(colors: colors),
+                ),
+                label,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return KesongPressable(
+      onTap: () {
+        KesongHaptics.selection();
+        widget.onExpand();
+      },
+      haptic: false,
+      scale: 0.93,
+      semanticLabel: '展开迷你播放条，当前歌曲 ${widget.track.title}',
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: AnimatedBuilder(
+          animation: widget.clock,
+          child: surface,
+          builder: (context, child) {
+            final total = widget.duration > 0
+                ? widget.duration
+                : (widget.track.duration ?? 0);
+            final fraction = total > 0
+                ? (widget.clock.position / total).clamp(0.0, 1.0).toDouble()
+                : 0.0;
+            return Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                ?child,
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _ProgressRingPainter(
+                        fraction: fraction,
+                        color: colors.accent.withValues(alpha: ringOpacity),
+                        trackColor: colors.line.withValues(
+                          alpha: 0.55 * ringOpacity,
+                        ),
+                        stroke: 2.6,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _VinylPainter extends CustomPainter {
+  const _VinylPainter({required this.colors});
+
+  final KesongColors colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final base = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-0.35, -0.45),
+        radius: 1.15,
+        colors: <Color>[
+          Color(0xFF51443B),
+          Color(0xFF2F2722),
+          Color(0xFF191412),
+        ],
+        stops: <double>[0.0, 0.55, 1.0],
+      ).createShader(rect);
+    canvas.drawCircle(center, radius, base);
+
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = Colors.white.withValues(alpha: 0.07);
+    var grooveRadius = radius - 3.2;
+    while (grooveRadius > radius * 0.60) {
+      canvas.drawCircle(center, grooveRadius, groove);
+      grooveRadius -= 3.2;
+    }
+
+    final sheen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * 0.38
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        colors: <Color>[
+          Colors.white.withValues(alpha: 0),
+          Colors.white.withValues(alpha: 0.16),
+          Colors.white.withValues(alpha: 0),
+        ],
+        stops: const <double>[0.06, 0.19, 0.36],
+      ).createShader(rect);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius * 0.72),
+      -0.45,
+      1.25,
+      false,
+      sheen,
+    );
+
+    canvas.drawCircle(
+      center,
+      radius - 0.6,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Colors.white.withValues(alpha: 0.10),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _VinylPainter oldDelegate) =>
+      oldDelegate.colors != colors;
+}
+
+class _ProgressRingPainter extends CustomPainter {
+  const _ProgressRingPainter({
+    required this.fraction,
+    required this.color,
+    required this.trackColor,
+    required this.stroke,
+  });
+
+  final double fraction;
+  final Color color;
+  final Color trackColor;
+  final double stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2 - stroke / 2 - 1.2;
+    if (radius <= 0) return;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = trackColor,
+    );
+    final safeFraction = fraction.clamp(0.0, 1.0).toDouble();
+    if (safeFraction <= 0) return;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      math.pi * 2 * safeFraction,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProgressRingPainter oldDelegate) {
+    return oldDelegate.fraction != fraction ||
+        oldDelegate.color != color ||
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.stroke != stroke;
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/state/app_settings.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/widgets/kesong_background.dart';
 import '../../core/widgets/kesong_bottom_nav.dart';
@@ -15,7 +16,7 @@ import '../announcement/announcement_controller.dart';
 import '../plugins/manager/plugin_update_notice.dart';
 import '../update/update_controller.dart';
 
-/// 底部双 Tab 壳层（发现 / 我的），用 StatefulShellRoute 保留各自页面状态。
+/// 底部壳层：默认双 Tab（发现 / 我的），开启「底栏显示本地音乐」后为三 Tab
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     super.key,
@@ -105,12 +106,24 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final compactLandscape = kesongIsCompactLandscape(context);
+    final showLocalMusicTab = ref.watch(
+      appSettingsProvider.select((settings) => settings.bottomNavLocalMusic),
+    );
+    final miniPlayerCollapsed = ref.watch(
+      appSettingsProvider.select((settings) => settings.miniPlayerCollapsed),
+    );
     final navItems = <KesongNavItem>[
       const KesongNavItem(
         label: '发现',
         icon: Icons.explore_outlined,
         activeIcon: Icons.explore_rounded,
       ),
+      if (showLocalMusicTab)
+        const KesongNavItem(
+          label: '本地',
+          icon: Icons.library_music_outlined,
+          activeIcon: Icons.library_music_rounded,
+        ),
       KesongNavItem(
         label: '我的',
         icon: Icons.favorite_border_rounded,
@@ -179,7 +192,7 @@ class _AppShellState extends ConsumerState<AppShell>
             Positioned(
               left: 0,
               right: 0,
-              bottom: bottomInset + 64 + 18,
+              bottom: bottomInset + 64 + (miniPlayerCollapsed ? 12 : 18),
               child: const MiniPlayer(),
             ),
           if (showChrome)

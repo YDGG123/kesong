@@ -43,6 +43,8 @@ class _Harness {
     FakeSourceClient? qq,
     FakeSourceClient? kuwo,
     Duration? startupTimeout,
+    Duration? bufferingTimeout,
+    List<Duration>? bufferingRetryDelays,
   }) : store = store ?? MemoryKeyValueStore(),
        engine = engine ?? FakePlayerEngine(),
        kugou = kugou ?? FakeKugouClient(),
@@ -56,6 +58,14 @@ class _Harness {
         playbackRetryDelayProvider.overrideWithValue(Duration.zero),
         if (startupTimeout != null)
           playbackStartupTimeoutProvider.overrideWithValue(startupTimeout),
+        if (bufferingTimeout != null)
+          playbackBufferingStallTimeoutProvider.overrideWithValue(
+            bufferingTimeout,
+          ),
+        if (bufferingRetryDelays != null)
+          playbackBufferingRetryDelaysProvider.overrideWithValue(
+            bufferingRetryDelays,
+          ),
         playerEngineProvider.overrideWithValue(this.engine),
         musicCatalogProvider.overrideWithValue(
           buildTestCatalog(kugou: this.kugou, qq: this.qq, kuwo: this.kuwo),
@@ -2031,6 +2041,35 @@ void main() {
     h.dispose();
   });
 
+  test('起播看门狗超时但内核已就绪时，重试从当前进度续播而不是从头开始', () async {
+    final h = _Harness(startupTimeout: const Duration(milliseconds: 40));
+    await h.boot();
+    var resolveCount = 0;
+    h.kugou.onResolve = (_) async {
+      resolveCount += 1;
+      return PlayUrl(
+        url: 'https://cdn$resolveCount.test/audio/hashA.mp3',
+        format: 'mp3',
+        bitrate: 320000,
+      );
+    };
+
+    await h.controller.playTrack(kTrackA, queue: <Track>[kTrackA, kTrackB]);
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(const EngineBufferingEvent(false));
+    // 模拟 iOS 后台不推 20Hz 进度事件：内核已就绪且不在缓冲，时钟已经走了 7 秒。
+    h.now = 7000000;
+    for (var i = 0; i < 80 && h.engine.loads.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await h.flush();
+    expect(h.engine.loads, hasLength(2));
+    expect(h.engine.loads.last.startAt, closeTo(7.0, 0.05));
+    expect(h.engine.seeks, isNotEmpty);
+    expect(h.engine.seeks.first, closeTo(7.0, 0.05));
+    h.dispose();
+  });
+
   test('起播看门狗：真实播放进度到达后不触发重试', () async {
     final before = KesongLog.instance.memoryCount;
     final h = _Harness(startupTimeout: const Duration(milliseconds: 60));
@@ -2052,6 +2091,59 @@ void main() {
       events,
       containsAll(<String>['playback.engine.ready', 'playback.engine.started']),
     );
+    expect(events, isNot(contains('playback.startup.timeout')));
+    h.dispose();
+  });
+
+  test('起播看门狗：后台只补发一次 0 秒附近 playing=true 时间事件也确认起播', () async {
+    final before = KesongLog.instance.memoryCount;
+    final h = _Harness(startupTimeout: const Duration(milliseconds: 60));
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(const EngineBufferingEvent(false));
+    // 模拟 iOS 锁屏/后台：20Hz 周期进度不推，只在 playing 时补发一次约 0 秒的
+    // 时间事件；不能因为没超过 0.12s 阈值就丢弃，否则 10 秒后误判起播超时。
+    h.engine.emit(
+      const EngineTimeEvent(position: 0.05, duration: 223, playing: true),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await h.flush();
+    expect(h.engine.loads, hasLength(1));
+    expect(h.state.status, PlaybackStatus.playing);
+    final events = KesongLog.instance.entries
+        .skip(before)
+        .map((entry) => entry.event)
+        .toList();
+    expect(
+      events,
+      containsAll(<String>['playback.engine.ready', 'playback.engine.started']),
+    );
+    expect(events, isNot(contains('playback.startup.timeout')));
+    h.dispose();
+  });
+
+  test('起播看门狗：playing 事件早于 ready / 缓冲恢复时，就绪后补确认不误超时', () async {
+    final before = KesongLog.instance.memoryCount;
+    final h = _Harness(startupTimeout: const Duration(milliseconds: 60));
+    await h.boot();
+    await h.controller.playTrack(kTrackA);
+    // playing 时间事件先到，此时还没 ready；随后进入缓冲、ready、缓冲恢复。
+    h.engine.emit(
+      const EngineTimeEvent(position: 0.03, duration: 223, playing: true),
+    );
+    h.engine.emit(const EngineBufferingEvent(true));
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(const EngineBufferingEvent(false));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await h.flush();
+    expect(h.engine.loads, hasLength(1));
+    expect(h.state.status, PlaybackStatus.playing);
+    final events = KesongLog.instance.entries
+        .skip(before)
+        .map((entry) => entry.event)
+        .toList();
+    expect(events, contains('playback.engine.started'));
     expect(events, isNot(contains('playback.startup.timeout')));
     h.dispose();
   });
@@ -2333,6 +2425,269 @@ void main() {
       expect(followStart.last.fields['qualityOrigin'], 'searchAudition');
       follow.dispose();
     });
+  });
+
+  test('播放中缓冲时冻结时钟，恢复缓冲后从冻结位置继续走', () async {
+    final h = _Harness();
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 4.0, duration: 223, playing: true),
+    );
+    await h.flush();
+    expect(h.clock.playing, isTrue);
+
+    h.engine.emit(const EngineBufferingEvent(true));
+    await h.flush();
+    expect(h.state.buffering, isTrue);
+    expect(h.clock.playing, isFalse);
+    // 模拟内核卡在等待数据 60 秒不吐时间事件，进度条不能再按真实时间空走。
+    h.now = 60000000;
+    expect(h.clock.position, closeTo(4.0, 0.001));
+
+    h.engine.emit(const EngineBufferingEvent(false));
+    await h.flush();
+    expect(h.state.buffering, isFalse);
+    expect(h.clock.playing, isTrue);
+    h.now += 2000000;
+    expect(h.clock.position, closeTo(6.0, 0.001));
+    await h.controller.pause();
+    h.dispose();
+  });
+
+  test('播放中缓冲超时：从冻结位置触发重试并优先切到备用地址', () async {
+    final before = KesongLog.instance.memoryCount;
+    final h = _Harness(
+      bufferingTimeout: const Duration(milliseconds: 60),
+      bufferingRetryDelays: const <Duration>[
+        Duration(milliseconds: 20),
+        Duration(milliseconds: 40),
+        Duration(milliseconds: 60),
+      ],
+    );
+    await h.boot();
+    const primary = 'https://bad-cdn.test/audio/hashA.mp3?sign=1';
+    const backup = 'https://backup-cdn.test/audio/hashA.mp3?sign=2';
+    var resolveCount = 0;
+    h.kugou.onResolve = (_) async {
+      resolveCount += 1;
+      return const PlayUrl(
+        url: primary,
+        backupUrls: <String>[backup],
+        format: 'mp3',
+        bitrate: 320000,
+      );
+    };
+
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 4.0, duration: 223, playing: true),
+    );
+    await h.flush();
+    h.engine.emit(const EngineBufferingEvent(true));
+    await h.flush();
+    // 卡住期间时间流逝，但冻结位置保持 4.0 秒。
+    h.now = 60000000;
+    expect(h.clock.position, closeTo(4.0, 0.001));
+
+    for (var i = 0; i < 80 && h.engine.loads.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await h.flush();
+    expect(h.engine.loads, hasLength(2));
+    expect(h.engine.loads.last.url, backup);
+    expect(resolveCount, 2);
+    expect(h.engine.loads.last.startAt, closeTo(4.0, 0.05));
+    expect(h.engine.seeks, isNotEmpty);
+    expect(h.engine.seeks.first, closeTo(4.0, 0.05));
+    final events = KesongLog.instance.entries
+        .skip(before)
+        .map((entry) => entry.event)
+        .toList();
+    expect(events, contains('playback.buffering.timeout'));
+    expect(events, contains('playback.stream.switch_backup'));
+    h.dispose();
+  });
+
+  test('播放中缓冲连续重试失败会停在当前曲错误态，不自动跳下一首', () async {
+    final before = KesongLog.instance.memoryCount;
+    final h = _Harness(
+      bufferingTimeout: const Duration(milliseconds: 50),
+      bufferingRetryDelays: const <Duration>[
+        Duration(milliseconds: 20),
+        Duration(milliseconds: 20),
+        Duration(milliseconds: 20),
+      ],
+    );
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 12.5, duration: 223, playing: true),
+    );
+    await h.flush();
+    // 从这一刻起模拟地铁彻底断网，任何重新取流都失败。
+    h.kugou.onResolve = (_) async => throw Exception('网络断开');
+    h.engine.emit(const EngineBufferingEvent(true));
+    await h.flush();
+    h.now = 50000000;
+    for (var i = 0; i < 100 && h.state.status != PlaybackStatus.error; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await h.flush();
+
+    expect(h.state.status, PlaybackStatus.error);
+    expect(h.state.track, kTrackA);
+    expect(h.state.index, 0);
+    expect(h.state.buffering, isFalse);
+    expect(h.state.errorMessage, contains('音频缓冲超时'));
+    expect(h.clock.playing, isFalse);
+    expect(h.clock.position, closeTo(12.5, 0.001));
+    expect(h.engine.loads, hasLength(1));
+    final retries = KesongLog.instance.entries
+        .skip(before)
+        .where((entry) => entry.event == 'playback.buffering.retry_wait')
+        .toList();
+    expect(retries, hasLength(3));
+    expect(retries.map((entry) => entry.fields['attempt']).toList(), <Object?>[
+      1,
+      2,
+      3,
+    ]);
+    final events = KesongLog.instance.entries
+        .skip(before)
+        .map((entry) => entry.event)
+        .toList();
+    expect(events, contains('playback.buffering.give_up'));
+    h.dispose();
+  });
+
+  test('缓冲重试失败后网络恢复，用户点播放会从冻结位置手动重试当前曲', () async {
+    final h = _Harness(
+      bufferingTimeout: const Duration(milliseconds: 50),
+      bufferingRetryDelays: const <Duration>[Duration(milliseconds: 20)],
+    );
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 12.5, duration: 223, playing: true),
+    );
+    await h.flush();
+    h.kugou.onResolve = (_) async => throw Exception('网络断开');
+    h.engine.emit(const EngineBufferingEvent(true));
+    await h.flush();
+    h.now = 50000000;
+    for (var i = 0; i < 60 && h.state.status != PlaybackStatus.error; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.error);
+    expect(h.state.track, kTrackA);
+    expect(h.engine.loads, hasLength(1));
+
+    // 网络恢复，用户点播放键：错误态 toggle 会走 retry，从冻结位置续播。
+    h.kugou.onResolve = (_) async => const PlayUrl(
+      url: 'https://example.test/recovered-hashA.mp3',
+      format: 'mp3',
+      bitrate: 320000,
+    );
+    await h.controller.toggle();
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.playing);
+    expect(h.state.track, kTrackA);
+    expect(h.state.index, 0);
+    expect(h.engine.loads, hasLength(2));
+    expect(h.engine.loads.last.url, 'https://example.test/recovered-hashA.mp3');
+    expect(h.engine.loads.last.startAt, closeTo(12.5, 0.05));
+    h.dispose();
+  });
+
+  test('缓冲中用户暂停会撤掉看门狗，缓冲恢复后也不自动续播', () async {
+    final h = _Harness(bufferingTimeout: const Duration(milliseconds: 40));
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 4.0, duration: 223, playing: true),
+    );
+    await h.flush();
+    h.engine.emit(const EngineBufferingEvent(true));
+    await h.flush();
+    h.now = 10000000;
+    await h.controller.pause();
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.state.buffering, isFalse);
+
+    h.engine.emit(const EngineBufferingEvent(false));
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.clock.playing, isFalse);
+    expect(h.clock.position, closeTo(4.0, 0.001));
+    expect(h.engine.loads, hasLength(1));
+    h.dispose();
+  });
+
+  test('安卓缓冲时回报 paused（isPlaying=false）仍按播放中缓冲超时重试', () async {
+    final h = _Harness(
+      bufferingTimeout: const Duration(milliseconds: 50),
+      bufferingRetryDelays: const <Duration>[
+        Duration(milliseconds: 20),
+        Duration(milliseconds: 20),
+        Duration(milliseconds: 20),
+      ],
+    );
+    await h.boot();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB],
+      index: 0,
+    );
+    h.engine.emit(const EngineStateEvent('ready', duration: 223));
+    h.engine.emit(
+      const EngineTimeEvent(position: 4.0, duration: 223, playing: true),
+    );
+    await h.flush();
+    h.engine.emit(const EngineBufferingEvent(true));
+    await h.flush();
+    h.now = 60000000;
+    // 安卓 ExoPlayer 缓冲时 isPlaying=false，会上报 paused；此时缓冲标志仍在。
+    h.engine.emit(const EngineStateEvent('paused'));
+    await h.flush();
+    expect(h.state.status, PlaybackStatus.paused);
+    expect(h.state.buffering, isTrue);
+
+    for (var i = 0; i < 80 && h.engine.loads.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await h.flush();
+    expect(h.engine.loads, hasLength(2));
+    expect(h.engine.loads.last.startAt, closeTo(4.0, 0.05));
+    h.dispose();
   });
 }
 

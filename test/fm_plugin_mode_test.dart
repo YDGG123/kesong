@@ -1304,6 +1304,57 @@ void main() {
     expect(second.gateway.fmTrackRequests.last.channelId, 'small');
   });
 
+  test('酷狗智能红心冷启动恢复后仍命中默认频道胶囊，点它会开播且保持选中态', () async {
+    final sharedStore = MemoryKeyValueStore();
+    final first = _Harness(
+      active: _active('kugou'),
+      storeOverride: sharedStore,
+    );
+    first.fm.reportDebounce = Duration.zero;
+    first.gateway.fmTracks = <Track>[kTrackA, kTrackB];
+    await first.fm.start();
+    await first.flush();
+    expect(first.state.mode, FmMode.normal);
+    first.dispose();
+
+    final second = _Harness(
+      active: _active('kugou'),
+      storeOverride: sharedStore,
+    );
+    addTearDown(second.dispose);
+    final keepAlive = second.container.listen(fmControllerProvider, (_, _) {});
+    addTearDown(keepAlive.close);
+    second.fm.reportDebounce = Duration.zero;
+    second.gateway.fmTracks = <Track>[kTrackC];
+    second.fm;
+    await second.flush();
+    await second.flush();
+    expect(second.state.active, isTrue);
+    expect(second.state.mode.id, 'normal');
+    // 页面胶囊用 `fm.mode == FmMode.normal` 判选中；恢复出来的对象必须判等。
+    expect(second.state.mode, FmMode.normal);
+
+    // 已开播时再点「智能红心」胶囊会重开一批，频道对象仍是恢复实例，也不能丢选中态。
+    second.gateway.fmTracks = <Track>[
+      Track(
+        id: 'kugou:hashD',
+        source: MusicSource.kugou,
+        title: '夜曲',
+        artist: '周杰伦',
+        ref: 'hashD',
+        album: '十一月的萧邦',
+        duration: 226,
+        quality: '320k',
+        cloudAudioId: 1004,
+      ),
+    ];
+    await second.fm.selectMode(FmMode.normal);
+    await second.flush();
+    expect(second.state.active, isTrue);
+    expect(second.state.mode, FmMode.normal);
+    expect(second.state.mode.id, 'normal');
+  });
+
   test('酷狗私人 FM 冷启动恢复：只装酷狗插件、来源一直未就绪后恢复也能接管', () async {
     final sharedStore = MemoryKeyValueStore();
     final first = _Harness(

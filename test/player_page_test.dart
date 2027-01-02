@@ -816,6 +816,214 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('迷你播放条可收起为旋转唱片，再点唱片展开', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    tester.view.physicalSize = const Size(360 * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    h.controller;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await h.controller.playTrack(
+      kTrackA,
+      queue: <Track>[kTrackA, kTrackB, kTrackC],
+      index: 0,
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: kesongLightTheme,
+          home: const Scaffold(body: Center(child: MiniPlayer())),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.bySemanticsLabel('收起迷你播放条'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.bySemanticsLabel('收起迷你播放条'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    expect(find.bySemanticsLabel('展开迷你播放条，当前歌曲 稻香'), findsOneWidget);
+    expect(find.bySemanticsLabel('上一首'), findsNothing);
+    expect(find.bySemanticsLabel('下一首'), findsNothing);
+    expect(h.container.read(appSettingsProvider).miniPlayerCollapsed, isTrue);
+    expect(tester.takeException(), isNull);
+
+    // 播放中 9 秒/圈缓慢旋转：隔一段时间角度应变化。
+    double turns() {
+      final rotation = tester.widget<RotationTransition>(
+        find.descendant(
+          of: find.byKey(const Key('mini-player-disc')),
+          matching: find.byType(RotationTransition),
+        ),
+      );
+      return rotation.turns.value;
+    }
+
+    final startTurns = turns();
+    await tester.pump(const Duration(seconds: 2));
+    final playingTurns = turns();
+    expect(playingTurns, isNot(closeTo(startTurns, 1e-6)));
+
+    // 暂停后停在当前角度，不再空转。
+    await h.controller.toggle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final pausedTurns = turns();
+    await tester.pump(const Duration(seconds: 2));
+    expect(turns(), closeTo(pausedTurns, 1e-6));
+
+    // 恢复播放后继续转。
+    await h.controller.toggle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final resumedTurns = turns();
+    await tester.pump(const Duration(seconds: 1));
+    expect(turns(), isNot(closeTo(resumedTurns, 1e-6)));
+
+    // 缓冲时同样停在当前角度，恢复后继续转。
+    h.engine.emit(const EngineBufferingEvent(true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final bufferingTurns = turns();
+    await tester.pump(const Duration(seconds: 2));
+    expect(turns(), closeTo(bufferingTurns, 1e-6));
+    h.engine.emit(const EngineBufferingEvent(false));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final recoveredTurns = turns();
+    await tester.pump(const Duration(seconds: 1));
+    expect(turns(), isNot(closeTo(recoveredTurns, 1e-6)));
+
+    // 收起态切歌：封面和读屏名称跟随新曲目，唱片保持同一枚不重建。
+    await h.controller.next();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    expect(find.bySemanticsLabel('展开迷你播放条，当前歌曲 晴天'), findsOneWidget);
+
+    // 点唱片只展开迷你条，不直接改变播放状态。
+    await tester.tap(find.byKey(const Key('mini-player-disc')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('mini-player-disc')), findsNothing);
+    expect(find.bySemanticsLabel('上一首'), findsOneWidget);
+    expect(find.bySemanticsLabel('暂停'), findsOneWidget);
+    expect(h.container.read(appSettingsProvider).miniPlayerCollapsed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('迷你播放条收起偏好持久化，跨页面重建后仍保持收起', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    h.container.read(appSettingsProvider.notifier).setMiniPlayerCollapsed(true);
+    await tester.pump();
+    final loaded = await AppSettings.load(h.store);
+    expect(loaded.miniPlayerCollapsed, isTrue);
+
+    await h.controller.playTrack(kTrackA, queue: <Track>[kTrackA], index: 0);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: kesongLightTheme,
+          home: const Scaffold(body: Center(child: MiniPlayer())),
+        ),
+      ),
+    );
+    // 冷启动后直接是收起态：不需要先出现展开态再点收起。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    expect(find.bySemanticsLabel('收起迷你播放条'), findsNothing);
+
+    // 切回展开偏好后立即恢复整条迷你条。
+    h.container
+        .read(appSettingsProvider.notifier)
+        .setMiniPlayerCollapsed(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('mini-player-disc')), findsNothing);
+    expect(find.bySemanticsLabel('上一首'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('无当前曲目时不显示收起唱片，开始播放后按偏好出现', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    h.container.read(appSettingsProvider.notifier).setMiniPlayerCollapsed(true);
+    h.controller;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: kesongLightTheme,
+          home: const Scaffold(body: Center(child: MiniPlayer())),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('mini-player-disc')), findsNothing);
+    expect(find.bySemanticsLabel('收起迷你播放条'), findsNothing);
+
+    await h.controller.playTrack(kTrackB, queue: <Track>[kTrackB], index: 0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('mini-player-disc')), findsOneWidget);
+    expect(find.bySemanticsLabel('展开迷你播放条，当前歌曲 晴天'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('开启减弱动态效果时收起唱片保持静止', (tester) async {
+    final h = _PageHarness();
+    _cleanup(tester, h);
+    h.container.read(appSettingsProvider.notifier).setReduceMotion(true);
+    h.container.read(appSettingsProvider.notifier).setMiniPlayerCollapsed(true);
+    await h.controller.playTrack(kTrackA);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: kesongLightTheme,
+          home: const Scaffold(body: Center(child: MiniPlayer())),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    final rotation = tester.widget<RotationTransition>(
+      find.descendant(
+        of: find.byKey(const Key('mini-player-disc')),
+        matching: find.byType(RotationTransition),
+      ),
+    );
+    final before = rotation.turns.value;
+    await tester.pump(const Duration(seconds: 3));
+    final after = tester.widget<RotationTransition>(
+      find.descendant(
+        of: find.byKey(const Key('mini-player-disc')),
+        matching: find.byType(RotationTransition),
+      ),
+    );
+    expect(after.turns.value, closeTo(before, 1e-6));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('歌词字号设置会传给歌词舞台', (tester) async {
     final h = _PageHarness();
     _cleanup(tester, h);

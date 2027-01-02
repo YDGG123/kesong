@@ -25,6 +25,7 @@ import '../account/cloud_library_controller.dart';
 import '../account/models/account_models.dart';
 import '../account/plugin_account_cloud.dart';
 import '../player/dislike_controller.dart';
+import '../local_music/local_music_controller.dart';
 import '../player/models/track.dart';
 import '../player/player_controller.dart';
 import '../player/widgets/cover_art.dart';
@@ -99,6 +100,9 @@ class LibraryPage extends ConsumerWidget {
     final playlistsExpanded = ref.watch(
       appSettingsProvider.select((state) => state.accountPlaylistsExpanded),
     );
+    final bottomNavLocalMusic = ref.watch(
+      appSettingsProvider.select((state) => state.bottomNavLocalMusic),
+    );
     final allLists = <CloudPlaylist>[
       ...cloud.ownPlaylists,
       ...cloud.savedPlaylists,
@@ -128,6 +132,7 @@ class LibraryPage extends ConsumerWidget {
         onTogglePlaylists: togglePlaylists,
         dislikeCount: dislike.items.length,
         dislikeSyncSupported: dislikeSyncSupported,
+        bottomNavLocalMusic: bottomNavLocalMusic,
       );
     }
 
@@ -257,6 +262,17 @@ class LibraryPage extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 26),
+            KesongSectionHeader(
+              title: '本机内容',
+              subtitle: bottomNavLocalMusic
+                  ? '本地音乐已放进底栏 · 这里不再重复'
+                  : '存在这台手机上的歌 · 不占云端',
+            ),
+            const SizedBox(height: KesongSpace.xs),
+            if (!bottomNavLocalMusic) ...<Widget>[
+              const _LocalMusicEntryCard(),
+              const SizedBox(height: KesongSpace.sm),
+            ],
             _DownloadOverviewCard(
               cache: cache,
               onTap: () => context.push('/cache'),
@@ -289,6 +305,7 @@ class LibraryPage extends ConsumerWidget {
     required VoidCallback onTogglePlaylists,
     required int dislikeCount,
     required bool dislikeSyncSupported,
+    required bool bottomNavLocalMusic,
   }) {
     final account = active.state as AccountState;
     final pluginReady = active.pluginReady;
@@ -457,6 +474,10 @@ class LibraryPage extends ConsumerWidget {
                 ),
               ],
             ),
+            if (!bottomNavLocalMusic) ...<Widget>[
+              const SizedBox(height: KesongSpace.sm),
+              const _LocalMusicEntryCard(landscape: true),
+            ],
             const SizedBox(height: KesongSpace.sm),
             LayoutBuilder(
               builder: (context, box) {
@@ -2144,6 +2165,85 @@ class _LandLoginPromptCard extends StatelessWidget {
             onTap: pluginReady ? onLogin : onEnablePlugins,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LocalMusicEntryCard extends ConsumerWidget {
+  const _LocalMusicEntryCard({this.landscape = false});
+
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = KesongColors.of(context);
+    final trackCount = ref.watch(
+      localMusicControllerProvider.select((state) => state.tracks.length),
+    );
+    final subtitle = trackCount > 0
+        ? '本机 $trackCount 首 · 搜歌名、歌手直接播'
+        : '扫描或导入手机里的音频，搜一搜就能播';
+    return KesongPressable(
+      key: ValueKey<String>(
+        landscape ? 'land-local-music-entry' : 'local-music-entry',
+      ),
+      onTap: () => context.push('/local-music'),
+      scale: 0.985,
+      semanticLabel: '本地音乐，$subtitle',
+      child: KesongCard(
+        padding: EdgeInsets.symmetric(
+          horizontal: KesongSpace.sm,
+          vertical: landscape ? 7 : 10,
+        ),
+        radius: KesongRadius.lg,
+        shadow: false,
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: landscape ? 32 : 38,
+              height: landscape ? 32 : 38,
+              decoration: BoxDecoration(
+                color: colors.accentSoft,
+                borderRadius: BorderRadius.circular(landscape ? 11 : 13),
+              ),
+              child: Icon(
+                Icons.library_music_rounded,
+                size: landscape ? 17 : 19,
+                color: colors.accentInk,
+              ),
+            ),
+            const SizedBox(width: KesongSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '本地音乐',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: landscape ? 12.5 : null,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.muted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: landscape ? 10 : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 20, color: colors.muted),
+          ],
+        ),
       ),
     );
   }

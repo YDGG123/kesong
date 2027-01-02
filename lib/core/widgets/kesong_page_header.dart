@@ -12,12 +12,16 @@ class KesongPageHeader extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onBack,
+    this.showBack = true,
   });
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onBack;
+
+  /// 作为底栏一级页面时隐藏返回按钮（例如「本地」Tab）。
+  final bool showBack;
 
   @override
   Widget build(BuildContext context) {
@@ -38,13 +42,15 @@ class KesongPageHeader extends StatelessWidget {
 
     return Row(
       children: <Widget>[
-        KesongIconButton(
-          icon: Icons.arrow_back_ios_new_rounded,
-          tooltip: '返回',
-          iconSize: 17,
-          onTap: handleBack,
-        ),
-        const SizedBox(width: KesongSpace.sm),
+        if (showBack) ...<Widget>[
+          KesongIconButton(
+            icon: Icons.arrow_back_ios_new_rounded,
+            tooltip: '返回',
+            iconSize: 17,
+            onTap: handleBack,
+          ),
+          const SizedBox(width: KesongSpace.sm),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

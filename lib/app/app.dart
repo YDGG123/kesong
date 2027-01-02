@@ -30,15 +30,22 @@ class KesongApp extends ConsumerStatefulWidget {
 class _KesongAppState extends ConsumerState<KesongApp>
     with WidgetsBindingObserver {
   final ValueNotifier<int> _shellPopupCount = ValueNotifier<int>(0);
-  late final GoRouter _router = createKesongRouter(
-    shellPopupCount: _shellPopupCount,
-  );
+  late GoRouter _router;
+  late bool _routerLocalMusicTab;
+  int _routerGeneration = 0;
   StreamSubscription<void>? _pluginImportSub;
   bool _handlingPluginImport = false;
 
   @override
   void initState() {
     super.initState();
+    _routerLocalMusicTab = ref.read(
+      appSettingsProvider.select((settings) => settings.bottomNavLocalMusic),
+    );
+    _router = createKesongRouter(
+      shellPopupCount: _shellPopupCount,
+      localMusicTab: _routerLocalMusicTab,
+    );
     WidgetsBinding.instance.addObserver(this);
     // 启动即挂起私人 FM 控制器：冷启动恢复「私人 FM / 猜你喜欢」会话后，
     // 播放到队尾时需要它继续按原频道和账号补歌，不能等进 FM 页面才初始化。
@@ -142,6 +149,42 @@ class _KesongAppState extends ConsumerState<KesongApp>
     }
   }
 
+  /// 「底栏显示本地音乐」切换后重建路由：双 Tab / 三 Tab 的 StatefulShellRoute
+  void _syncRouterForLocalTab(bool enabled) {
+    if (enabled == _routerLocalMusicTab) return;
+    final previous = _router;
+    final previousConfig = previous.routerDelegate.currentConfiguration;
+    final previousLocation = previousConfig.isEmpty
+        ? '/search'
+        : previousConfig.last.matchedLocation;
+    final branchRoots = enabled
+        ? const <String>{'/search', '/local-music', '/library'}
+        : const <String>{'/search', '/library'};
+    var initial = previousLocation;
+    String? pushAfter;
+    if (!branchRoots.contains(previousLocation)) {
+      initial = '/library';
+      if (!previousLocation.startsWith('/local-music')) {
+        pushAfter = previousLocation;
+      }
+    }
+    _routerLocalMusicTab = enabled;
+    _routerGeneration += 1;
+    final next = createKesongRouter(
+      shellPopupCount: _shellPopupCount,
+      localMusicTab: enabled,
+      initialLocation: initial,
+    );
+    _router = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      previous.dispose();
+      final target = pushAfter;
+      if (target != null && target.isNotEmpty) {
+        unawaited(next.push(target));
+      }
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -154,8 +197,10 @@ class _KesongAppState extends ConsumerState<KesongApp>
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
+    _syncRouterForLocalTab(settings.bottomNavLocalMusic);
 
     return MaterialApp.router(
+      key: ValueKey<String>('kesong-router-$_routerGeneration'),
       scaffoldMessengerKey: kesongScaffoldMessengerKey,
       title: '可颂音乐',
       debugShowCheckedModeBanner: false,

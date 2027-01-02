@@ -48,6 +48,9 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
     /// 与 Dart `_kNextTrackPrefetchLead` 对齐：后台播放时，剩余多少秒补发一次进度事件。
     private let prefetchLeadSeconds: Double = 30.0
     private var prefetchHintSent = false
+    /// 本曲真正进入 playing 后只补发一次进度事件：后台不推 20Hz 进度，
+    /// Dart 起播看门狗需要这一条事件确认「已经出声」，否则会在 10 秒后误判起播失败。
+    private var playbackStartedReported = false
 
     private lazy var artworkSession: URLSession = {
         let config = URLSessionConfiguration.default
@@ -147,6 +150,7 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         mainSeekGeneration += 1
         mainSeekInFlight = false
         prefetchHintSent = false
+        playbackStartedReported = false
         guard let rawUrl = args["url"] as? String, let url = resolveUrl(rawUrl) else {
             result(FlutterError(code: "bad_url", message: "缺少播放地址", details: nil))
             return
@@ -372,10 +376,22 @@ final class KesongPlayerCore: NSObject, FlutterStreamHandler {
         if let player = player {
             timeControlObserver = player.observe(\.timeControlStatus, options: [.new]) { [weak self] observed, _ in
                 guard let self = self else { return }
-                let waiting = observed.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                let status = observed.timeControlStatus
+                let waiting = status == .waitingToPlayAtSpecifiedRate
                 if waiting != self.lastBuffering {
                     self.lastBuffering = waiting
                     self.emit(["type": "buffering", "buffering": waiting])
+                }
+                if status == .playing && !self.playbackStartedReported {
+                    self.playbackStartedReported = true
+                    let pos = self.currentPosition()
+                    let total = self.duration.isFinite ? self.duration : 0
+                    self.emit([
+                        "type": "time",
+                        "position": pos,
+                        "duration": total,
+                        "playing": true,
+                    ])
                 }
             }
 

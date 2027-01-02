@@ -56,6 +56,8 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
 - **Word-by-word lyrics & posters**: KRC karaoke highlighting, tap-a-line to seek, swipe to skip, lyric offset calibration and three lyric poster styles.
 - **Real-time audio effects & headphone correction**: 10-band equalizer, low/high shelves, stereo width, preamp and limiter; 12 built-in presets, custom preset import/export and AutoEq profiles for 24 headphones.
 - **Offline playback**: automatic audio, cover and lyric caching; multi-select or whole-playlist batch downloads with pause, resume and retry. Downloaded tracks are kept and excluded from automatic cache eviction.
+- **Local music**: scan on-device audio on Android, import files and connect read-only to downloaded DRM-free songs in Apple Music library on iOS; supports covers, embedded lyrics and same-name `.lrc`, optional online cover/lyric fallback, tag editing, rename/delete, local-only playlists, and five-way browsing by songs / albums / artists / folders / playlists with sorting.
+- **Collapsible mini player**: collapse the mini player into a spinning record at the bottom-right that reflects playback progress, pauses on pause/buffering, expands on tap, and remembers its state across tabs, pages and restarts.
 - **Native audio core**: Android Kotlin + Media3 and iOS Swift + AVPlayer, with background playback, lock-screen controls, headset controls and Bluetooth lyrics.
 - **Two themes & Susu**: Cream Bakery and Jelly Glass, with light, dark and system modes.
 - **In-app updates**: check, download and verify new builds while keeping local data; Android opens the system installer, iOS hands off to the system share sheet.
@@ -67,11 +69,11 @@ Kesong Music is designed to feel warm and playful without sacrificing playback r
 
 Installers are published on [GitHub Releases](https://github.com/YDGG123/kesong/releases) and [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases). Users in mainland China may prefer Gitee.
 
-| Platform (current release 1.0.16) | Package | Notes |
+| Platform (current release 1.0.17) | Package | Notes |
 | --- | --- | --- |
-| Android | [`arm64-v8a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.16/kesong-1.0.16-arm64-v8a.apk) | Most modern 64-bit phones · 14.0 MB |
-| Android | [`armeabi-v7a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.16/kesong-1.0.16-armeabi-v7a.apk) | Older 32-bit devices · 13.8 MB |
-| iOS | [Unsigned IPA](https://github.com/YDGG123/kesong/releases/download/v1.0.16/kesong-1.0.16-unsigned.ipa) | 14.6 MB · install with a signing or sideloading tool |
+| Android | [`arm64-v8a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.17/kesong-1.0.17-arm64-v8a.apk) | Most modern 64-bit phones · 14.3 MB |
+| Android | [`armeabi-v7a` APK](https://github.com/YDGG123/kesong/releases/download/v1.0.17/kesong-1.0.17-armeabi-v7a.apk) | Older 32-bit devices · 14.1 MB |
+| iOS | [Unsigned IPA](https://github.com/YDGG123/kesong/releases/download/v1.0.17/kesong-1.0.17-unsigned.ipa) | 14.9 MB · install with a signing or sideloading tool |
 
 - Android 7.0+ (API 24+) and iOS 15.0+.
 - Checksums are available in [update.json](update.json) and on the Release pages; in-app updates verify file size and SHA-256 automatically.

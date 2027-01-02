@@ -53,6 +53,8 @@
 - **逐字歌词与海报**：KRC 逐字高亮、点句跳转、滑动切歌、歌词偏移校准与三风格歌词海报。
 - **实时音效与耳机校正**：内置 10 段均衡器、低/高频搁架、声场宽度、前级与限幅，12 个预设与自定义预设导入导出；支持 24 款耳机 AutoEq 校正。
 - **离线播放**：音频、封面与歌词自动缓存，断网也能继续听；账号歌单支持多选或整单批量离线下载，队列可暂停、恢复与重试，已下载歌曲长期保留、不参与自动淘汰。
+- **本地音乐**：Android 可直接扫描本机音频，iOS 可从「文件」导入音频，并只读连接 Apple Music 资料库中已下载的无 DRM 歌曲；支持封面、内嵌歌词与同名 `.lrc`、在线补齐开关、标签编辑、重命名、删除、纯本机歌单，以及歌曲 / 专辑 / 歌手 / 文件夹 / 歌单五段浏览与排序。
+- **迷你播放条收起态**：播放条可收起到右下角，只留一张会随播放进度旋转的唱片；暂停与缓冲时静止，外圈显示进度，轻点唱片即可展开，状态全局记忆。
 - **原生音频内核**：Android Kotlin + Media3，iOS Swift + AVPlayer；支持后台播放、锁屏控制、耳机线控与蓝牙歌词。
 - **双主题与酥酥**：奶油烘焙 / 琉璃果冻两套皮肤，支持浅色、深色与跟随系统，吉祥物「酥酥」贯穿全站。
 - **App 内更新**：检查新版、下载并校验安装包，覆盖安装保留本地数据；Android 调起系统安装器，iOS 交给系统分享面板。
@@ -63,11 +65,11 @@
 
 安装包同时发布在 [GitHub Releases](https://github.com/YDGG123/kesong/releases) 与 [Gitee Releases](https://gitee.com/DsgGyida/kesong/releases)，国内优先走 Gitee。
 
-| 平台（当前正式版 1.0.16） | 安装包 | 说明 |
+| 平台（当前正式版 1.0.17） | 安装包 | 说明 |
 | --- | --- | --- |
-| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.16/kesong-1.0.16-arm64-v8a.apk) | 大多数现代 64 位手机 · 14.0 MB |
-| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.16/kesong-1.0.16-armeabi-v7a.apk) | 32 位老设备 · 13.8 MB |
-| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.16/kesong-1.0.16-unsigned.ipa) | 14.6 MB · 通过信任的签名安装工具或侧载工具安装 |
+| Android | [`arm64-v8a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.17/kesong-1.0.17-arm64-v8a.apk) | 大多数现代 64 位手机 · 14.3 MB |
+| Android | [`armeabi-v7a` APK](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.17/kesong-1.0.17-armeabi-v7a.apk) | 32 位老设备 · 14.1 MB |
+| iOS | [未签名 IPA](https://gitee.com/DsgGyida/kesong/releases/download/v1.0.17/kesong-1.0.17-unsigned.ipa) | 14.9 MB · 通过信任的签名安装工具或侧载工具安装 |
 
 - Android 7.0 及以上（API 24+），iOS 15.0 及以上。
 - 安装包校验值见 [update.json](update.json) 或各 Release 页面；App 内更新会自动校验大小与 SHA-256。
@@ -131,7 +133,7 @@ node cli/kesong-plugin.mjs pack examples/minimal-source -o /tmp/acme-minimal-sou
 lib/
   app/            应用入口、路由、主题令牌与全局设置
   core/            通用组件、触感反馈、本地存储与版本信息
-  features/        功能模块：search / player / account / library / settings / update / design
+  features/        功能模块：search / player / account / local_music / library / plugins / audio_effects / settings / update / design
 android/           Kotlin 原生桥接、Media3 播放服务与系统集成
 ios/               Swift 原生播放内核、缓存、分享与权限桥接
 docs/              架构说明、更新记录与开源许可说明

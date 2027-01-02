@@ -36,6 +36,14 @@ class FmMode {
 
   bool get isPersonal => personal;
 
+  // 频道身份只看 id：冷启动从本地会话恢复出来的 FmMode 是重新构造的对象，
+  // 不能靠对象引用判断是不是同一个频道，否则胶囊选中态会丢。
+  @override
+  bool operator ==(Object other) => other is FmMode && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
   static const normal = FmMode(
     id: 'normal',
     label: '智能红心',

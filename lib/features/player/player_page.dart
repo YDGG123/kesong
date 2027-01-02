@@ -23,6 +23,7 @@ import '../../core/widgets/kesong_skeleton.dart';
 import '../../core/widgets/kesong_state_view.dart';
 import '../account/active_account.dart';
 import '../account/cloud_library_controller.dart';
+import '../account/widgets/account_track_tile.dart' show kesongLocalCoverPathOf;
 import '../library/cache_controller.dart';
 import '../library/models/cache_models.dart';
 import '../library/widgets/library_sheets.dart';
@@ -298,6 +299,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     }
 
     final track = state.track!;
+    final isLocalTrack = track.source.id == MusicSource.local.id;
     final compactLandscape = kesongIsCompactLandscape(context);
     final container = ProviderScope.containerOf(context, listen: false);
     final commentsGateway = ref.watch(pluginCommentsGatewayProvider);
@@ -316,10 +318,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final cacheProgress = ref.watch(
       cacheControllerProvider.select((value) => value.progress[track.id]),
     );
+    final effectiveLocalCover =
+        kesongLocalCoverPathOf(track) ?? cacheEntry?.coverPath;
     _resolvePalette(
-      '${cacheEntry?.coverPath ?? ''}|${track.cover ?? ''}',
+      '${effectiveLocalCover ?? ''}|${track.cover ?? ''}',
       cover: track.cover,
-      localPath: cacheEntry?.coverPath,
+      localPath: effectiveLocalCover,
     );
     Future<void> onToggleFavoriteAction() async {
       var loggedIn = ref.read(activeAccountProvider).state.isLoggedIn;
@@ -388,7 +392,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           offset: state.lyricOffset,
         ),
         palette: _palette,
-        localCoverPath: cacheEntry?.coverPath,
+        localCoverPath: kesongLocalCoverPathOf(track) ?? cacheEntry?.coverPath,
       );
     }
 
@@ -505,6 +509,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                 ? _LandscapePlayerStage(
                                     state: state,
                                     track: track,
+                                    isLocal: isLocalTrack,
                                     clock: clock,
                                     cacheEntry: cacheEntry,
                                     cacheProgress: cacheProgress,
@@ -606,6 +611,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                               'player',
                                             ),
                                             track: track,
+                                            isLocal: isLocalTrack,
                                             playing: state.isPlaying,
                                             loading: state.isLoading,
                                             buffering: state.buffering,
@@ -714,6 +720,7 @@ class _LandscapePlayerStage extends StatelessWidget {
   const _LandscapePlayerStage({
     required this.state,
     required this.track,
+    this.isLocal = false,
     required this.clock,
     required this.cacheEntry,
     required this.cacheProgress,
@@ -745,6 +752,7 @@ class _LandscapePlayerStage extends StatelessWidget {
 
   final PlayerState state;
   final Track track;
+  final bool isLocal;
   final PlaybackClock clock;
   final CacheEntry? cacheEntry;
   final CacheProgress? cacheProgress;
@@ -878,7 +886,9 @@ class _LandscapePlayerStage extends StatelessWidget {
                     child: _PlayerCover(
                       track: track,
                       coverSize: coverSize,
-                      localCoverPath: cacheEntry?.coverPath,
+                      localCoverPath:
+                          kesongLocalCoverPathOf(track) ??
+                          cacheEntry?.coverPath,
                       tint: tint,
                     ),
                   ),
@@ -983,27 +993,30 @@ class _LandscapePlayerStage extends StatelessWidget {
                         spacing: 5,
                         runSpacing: 0,
                         children: <Widget>[
-                          _LandToolChip(
-                            label: isFavorite ? '已喜欢' : '喜欢',
-                            icon: isFavorite
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            active: isFavorite,
-                            onTap: onToggleFavorite,
-                          ),
-                          _LandToolChip(
-                            tooltip: isDisliked ? '取消不喜欢' : '不喜欢',
-                            icon: isDisliked
-                                ? Icons.thumb_down_rounded
-                                : Icons.thumb_down_outlined,
-                            active: isDisliked,
-                            onTap: onToggleDislike,
-                          ),
-                          _LandToolChip(
-                            label: '加入歌单',
-                            icon: Icons.playlist_add_rounded,
-                            onTap: onAddToPlaylist,
-                          ),
+                          if (!isLocal)
+                            _LandToolChip(
+                              label: isFavorite ? '已喜欢' : '喜欢',
+                              icon: isFavorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              active: isFavorite,
+                              onTap: onToggleFavorite,
+                            ),
+                          if (!isLocal)
+                            _LandToolChip(
+                              tooltip: isDisliked ? '取消不喜欢' : '不喜欢',
+                              icon: isDisliked
+                                  ? Icons.thumb_down_rounded
+                                  : Icons.thumb_down_outlined,
+                              active: isDisliked,
+                              onTap: onToggleDislike,
+                            ),
+                          if (!isLocal)
+                            _LandToolChip(
+                              label: '加入歌单',
+                              icon: Icons.playlist_add_rounded,
+                              onTap: onAddToPlaylist,
+                            ),
                           _LandToolChip(
                             key: const ValueKey<String>(
                               'player-landscape-audio-effects-chip',
@@ -1773,6 +1786,7 @@ class _TopBar extends StatelessWidget {
   }
 
   String get _subtitle {
+    if (track.source.id == MusicSource.local.id) return '本地音乐';
     final source = activeSource ?? track.source;
     final quality = _quality;
     var base = quality.isEmpty ? source.label : '${source.label} · $quality';
@@ -2163,6 +2177,7 @@ class _PlayerPanel extends StatelessWidget {
   const _PlayerPanel({
     super.key,
     required this.track,
+    this.isLocal = false,
     required this.playing,
     required this.loading,
     required this.buffering,
@@ -2185,6 +2200,7 @@ class _PlayerPanel extends StatelessWidget {
   });
 
   final Track track;
+  final bool isLocal;
   final bool playing;
   final bool loading;
   final bool buffering;
@@ -2228,7 +2244,8 @@ class _PlayerPanel extends StatelessWidget {
                 child: _PlayerCover(
                   track: track,
                   coverSize: coverSize,
-                  localCoverPath: cacheEntry?.coverPath,
+                  localCoverPath:
+                      kesongLocalCoverPathOf(track) ?? cacheEntry?.coverPath,
                   tint: tint,
                 ),
               ),
@@ -2261,6 +2278,7 @@ class _PlayerPanel extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _TrackActionsRow(
+              isLocal: isLocal,
               isFavorite: isFavorite,
               isDisliked: isDisliked,
               reduceMotion: reduceMotion,
@@ -2729,6 +2747,7 @@ class _PlayerCacheStatusChip extends StatelessWidget {
 
 class _TrackActionsRow extends StatelessWidget {
   const _TrackActionsRow({
+    this.isLocal = false,
     required this.isFavorite,
     required this.isDisliked,
     required this.reduceMotion,
@@ -2739,6 +2758,7 @@ class _TrackActionsRow extends StatelessWidget {
     required this.onOpenAudioEffects,
   });
 
+  final bool isLocal;
   final bool isFavorite;
   final bool isDisliked;
   final bool reduceMotion;
@@ -2756,31 +2776,34 @@ class _TrackActionsRow extends StatelessWidget {
       spacing: 3,
       runSpacing: 6,
       children: <Widget>[
-        _PlayerActionPill(
-          icon: isFavorite
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
-          label: isFavorite ? '已喜欢' : '喜欢',
-          active: isFavorite,
-          pulseOnActivate: true,
-          reduceMotion: reduceMotion,
-          onTap: onToggleFavorite,
-        ),
-        _PlayerActionPill(
-          icon: isDisliked
-              ? Icons.thumb_down_rounded
-              : Icons.thumb_down_outlined,
-          label: isDisliked ? '已不喜欢' : '不喜欢',
-          active: isDisliked,
-          reduceMotion: reduceMotion,
-          compact: true,
-          onTap: onToggleDislike,
-        ),
-        _PlayerActionPill(
-          icon: Icons.playlist_add_rounded,
-          label: '加入歌单',
-          onTap: onAddToPlaylist,
-        ),
+        if (!isLocal)
+          _PlayerActionPill(
+            icon: isFavorite
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            label: isFavorite ? '已喜欢' : '喜欢',
+            active: isFavorite,
+            pulseOnActivate: true,
+            reduceMotion: reduceMotion,
+            onTap: onToggleFavorite,
+          ),
+        if (!isLocal)
+          _PlayerActionPill(
+            icon: isDisliked
+                ? Icons.thumb_down_rounded
+                : Icons.thumb_down_outlined,
+            label: isDisliked ? '已不喜欢' : '不喜欢',
+            active: isDisliked,
+            reduceMotion: reduceMotion,
+            compact: true,
+            onTap: onToggleDislike,
+          ),
+        if (!isLocal)
+          _PlayerActionPill(
+            icon: Icons.playlist_add_rounded,
+            label: '加入歌单',
+            onTap: onAddToPlaylist,
+          ),
         _PlayerActionPill(
           key: const ValueKey<String>('player-audio-effects-pill'),
           icon: Icons.tune_rounded,

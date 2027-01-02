@@ -13,6 +13,9 @@ class MusicSource {
   static const MusicSource kuwo = MusicSource('kuwo', '酷我');
   static const MusicSource netease = MusicSource('netease', '网易云音乐');
 
+  /// 本机音频文件（非插件源、不走在线取流/补源/缓存）。
+  static const MusicSource local = MusicSource('local', '本地音乐');
+
   /// 仅兼容旧代码；新代码不要依赖它，显示名称与颜色一律查 SourceRegistry。
   static const List<MusicSource> values = <MusicSource>[
     kugou,
@@ -24,6 +27,7 @@ class MusicSource {
   /// 未知 id 不再回退酷狗：返回以该 id 为名的对象，由 UI 显示「来源未启用」。
   static MusicSource fromId(String? id) {
     final value = id?.trim() ?? '';
+    if (value == local.id) return local;
     for (final source in values) {
       if (source.id == value) return source;
     }

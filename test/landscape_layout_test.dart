@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kesong/app/app.dart';
+import 'package:kesong/app/state/app_settings.dart';
 import 'package:kesong/app/theme/theme.dart';
 import 'package:kesong/app/theme/tokens.dart';
 import 'package:kesong/core/widgets/kesong_bottom_nav.dart';
@@ -342,6 +343,84 @@ void main() {
       );
       expect(dockRect.left, greaterThanOrEqualTo(railRect.right + 12));
       expect(dockRect.bottom, lessThanOrEqualTo(428 - 10));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('926x428 横屏 Dock 可收起为右下 66pt 唱片，再点唱片展开', (tester) async {
+      await pumpAppAt(tester, 926, 428);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tester.view.resetPhysicalSize();
+        tester.view.resetPadding();
+        tester.view.resetViewPadding();
+      });
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(KesongLandscapeRail)),
+      );
+      await container
+          .read(playerControllerProvider.notifier)
+          .playTrack(kTrackA, queue: <Track>[kTrackA, kTrackB], index: 0);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byKey(const Key('shell-landscape-dock')), findsOneWidget);
+      expect(find.bySemanticsLabel('收起迷你播放条'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('收起迷你播放条'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('shell-landscape-dock')), findsNothing);
+      expect(
+        find.byKey(const Key('shell-landscape-collapsed')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('landscape-mini-disc')), findsOneWidget);
+      expect(find.bySemanticsLabel('播放队列'), findsNothing);
+      expect(find.bySemanticsLabel('展开迷你播放条，当前歌曲 稻香'), findsOneWidget);
+      final discRect = tester.getRect(
+        find.byKey(const Key('landscape-mini-disc')),
+      );
+      expect(discRect.width, closeTo(66, 0.01));
+      expect(discRect.height, closeTo(66, 0.01));
+      expect(discRect.right, closeTo(926 - 22, 1.5));
+      expect(discRect.bottom, closeTo(428 - 12, 1.5));
+      expect(container.read(appSettingsProvider).miniPlayerCollapsed, isTrue);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('landscape-mini-disc')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('shell-landscape-dock')), findsOneWidget);
+      expect(find.byKey(const Key('landscape-mini-disc')), findsNothing);
+      expect(container.read(appSettingsProvider).miniPlayerCollapsed, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('568x320 超小横屏播放时 Dock 收起按钮与收起唱片不溢出', (tester) async {
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tester.view.resetPhysicalSize();
+        tester.view.resetPadding();
+        tester.view.resetViewPadding();
+      });
+      await pumpAppAt(tester, 568, 320);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(KesongLandscapeRail)),
+      );
+      await container
+          .read(playerControllerProvider.notifier)
+          .playTrack(kTrackA, queue: <Track>[kTrackA, kTrackB], index: 0);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byKey(const Key('shell-landscape-dock')), findsOneWidget);
+      expect(find.bySemanticsLabel('收起迷你播放条'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.bySemanticsLabel('收起迷你播放条'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('landscape-mini-disc')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
